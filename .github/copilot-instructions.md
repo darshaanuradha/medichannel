@@ -2,15 +2,17 @@
 
 ## Primary requirements authority
 
-The university assignment is the primary product requirements source. The requested `docs/assignment/assignment-specification.md` was empty (0 bytes) when reviewed. The user explicitly authorized using `docs/IT404050 Assignment 2 - MediChannel Brief.docx` as its substitute. Until the Markdown specification is populated, follow the full DOCX brief and the verified trace in `docs/engineering/requirements-traceability.md`. If both assignment sources later contain content, identify conflicts and ask for resolution; do not silently select one.
+The populated `docs/assignment/assignment-specification.md` is the requirements source for this audit. For deployment, the user explicitly selected its Section 15 over both its conflicting DEP-002 row and the original DOCX's Render/Railway target. Preserve both assignment files; record conflicts and the user's decisions in `docs/engineering/decision-log.md`. Do not silently substitute one source for the other.
 
 Before substantial work, read:
 
 - `docs/engineering/requirements-traceability.md`
 - `docs/engineering/architecture.md`
 - `docs/engineering/current-state.md`
+- `docs/engineering/progress.md`
 - `docs/engineering/technical-debt.md`
 - `docs/engineering/implementation-roadmap.md`
+- `docs/engineering/decision-log.md`
 
 Treat assignment requirements as the target and current source as evidence of actual implementation. The architecture diagrams in engineering docs distinguish target from current; never describe target behavior as already built.
 
@@ -28,8 +30,8 @@ Verified versions/dependencies are in `frontend/package.json` and `backend/pom.x
 - `backend/src/main/java/com/medichannel/backend/`: current health and CRUD-test Spring layers.
 - `backend/src/main/resources/db/migration/`: Flyway V1/V2; `database/schema.sql` is the standalone schema.
 - `backend/src/test/`: currently only a context-load test.
-- `docs/engineering/`: architecture, current state, debt, roadmap, and traceability.
-- `.github/workflows/ci.yml`: CI and current AWS-oriented frontend/backend deployment.
+- `docs/engineering/`: architecture, current state, debt, roadmap, progress, decisions, and traceability.
+- `.github/workflows/ci.yml`: CI and existing AWS-oriented frontend/backend deployment. Treat it as protected and read-only without explicit approval.
 
 Inspect relevant source, configuration, migrations, and tests before proposing or changing code. Do not infer implemented behavior from a route, mock dashboard, table, README, or dependency.
 
@@ -84,7 +86,7 @@ The current security filter chain permits all requests and disables CSRF, form l
 
 Assignment requirements:
 
-- Four authenticated roles: CUSTOMER, DOCTOR, MANAGER, ADMIN; Guest is public. Confirm role vocabulary against the blank Markdown spec/DOCX source before changing current patient/staff labels or migrations.
+- Four authenticated roles: CUSTOMER, DOCTOR, MANAGER, ADMIN; Guest is public. Use the populated Markdown specification as the selected authority before changing current patient/staff labels or migrations.
 - Signed expiring JWT in an HTTP-only, Secure cookie set by a Next.js Node.js route handler. The issuer, forwarding, validation, logout, and STOMP token hand-off details are not fully specified; do not invent them.
 - Enforce all permissions in backend REST and each STOMP subscription/message. Enforce resource ownership, especially that a CUSTOMER cannot read or alter another CUSTOMER's profile, appointments, or medical records.
 - MANAGER and ADMIN must never read consultation notes, prescriptions, reasons for visit, or chat. Only the patient and treating doctor can access the specified medical content.
@@ -105,23 +107,43 @@ Assignment requirements:
 ## 8. Git, academic integrity, and group work
 
 - The brief requires branches and pull requests, at least 60 meaningful commits with contributions from every member, and work the group can explain. Do not manufacture commits or claim another person's work.
-- The workflow targets PRs/pushes on `develop` and `main`; pushes to `main` can trigger production deployment. Treat main as production-impacting and obtain human approval before merge/push/deploy.
-- No branch naming or branch-protection policy is verified; follow maintainer guidance.
+- The workflow is configured for PRs/pushes on `develop` and `main`; its deployment job is gated to successful pushes to `main`. The checked-out branch and README use `dev`, so document this mismatch and follow maintainer guidance. Do not edit the workflow.
+- No branch-protection policy is verified; follow maintainer guidance.
 - Use only fictional patient data, acknowledge external sources, and disclose AI tools and their use in assignment materials.
 - Never commit credentials, secrets, environment files, private keys, test-account credentials, confidential peer-assessment data, or real patient information.
 - Do not rewrite shared history, force-push, or create commits unless explicitly requested.
 
 ## 9. Deployment and CI/CD precautions
 
-- Current README/CI describe AWS EC2 deployment for frontend/backend; CI does not provision PostgreSQL or define host service units/proxy routing.
-- The assignment target is free hosting: PostgreSQL on Neon/Supabase, Spring API/WebSockets on Render Docker/Railway, frontend on Vercel, in that order. Treat these as target choices, not as already configured.
+- The selected Markdown assignment target is Section 15: free services, with PostgreSQL on Neon or Supabase, Spring API/WebSockets on three AWS EC2 servers, then Next.js frontend on Vercel. The Markdown DEP-002 row and the DOCX instead name Render/Railway for the API; the user selected Section 15 for these conflicts.
+- The existing workflow deploys backend/frontend artifacts to its AWS hosts on successful pushes to `main`; do not replace or disable it. It does not provision PostgreSQL or establish that a live database, frontend, or API is available.
 - Before claiming deployment, verify live frontend/API URLs, same-origin API routing or approved CORS, DB connectivity, HTTPS/WSS, and WebSocket behavior.
 - Do not access production, deploy, alter host configuration, or run migrations without explicit authorization. Explain external prerequisites, affected artifacts, health checks, and rollback first.
 - The actual live provider, TLS termination, routing, database version, and URL status are unverified. Do not publish host credentials or secret values.
 
+## Existing CI/CD, Hosting and Deployment Protection
+
+MediChannel already has an established CI/CD pipeline, automatic deployment process, hosting infrastructure, and main/dev branch merge workflow.
+
+These are existing, working project components and must be preserved.
+
+MANDATORY RULES:
+
+1. Never replace, redesign, or recreate the existing CI/CD pipeline.
+2. Never disable or modify automatic deployment.
+3. Never change existing hosting infrastructure or deployment targets.
+4. Never modify GitHub Actions workflows or deployment scripts without explicit user approval.
+5. Preserve the existing main/dev branch and merge workflow.
+6. Do not change deployment secrets, environment variables, server configurations, or infrastructure settings.
+7. Inspect existing deployment configuration when necessary, but treat it as read-only.
+8. Any proposed deployment-related change must first include an explanation of its necessity, impact, risks, and rollback plan.
+9. Obtain explicit user approval before making any deployment-related changes.
+
+Priority: Preserve existing deployment functionality over introducing new infrastructure or tooling.
+
 ## 10. Rules for AI agents
 
-1. Read the assignment source and current engineering documents before substantial work. If the Markdown assignment spec is still empty, use the authorized DOCX brief and state that limitation.
+1. Read the populated Markdown assignment specification and current engineering documents before substantial work. Keep the Section 15 versus DEP-002/DOCX conflict and the user's source selection explicit.
 2. Inspect relevant source files and existing tests before proposing or changing code.
 3. Never assume a feature exists because it appears in documentation, a UI page, database table, dependency, or configuration.
 4. Never invent endpoints, database fields, environment-variable names, configuration, error contracts, role mappings, token forwarding, or WebSocket destinations. Identify unknowns and ask for a decision.
@@ -132,3 +154,79 @@ Assignment requirements:
 9. Do not make unrelated changes or disable security controls to pass tests.
 10. Run relevant tests after approved implementation and report actual results; never claim checks passed if they were not run.
 11. Preserve the assignment's 5 December 2026 deadline and freeze rule: do not change the live system or repository after the deadline until results are released.
+
+## Project Progress Tracking Rules
+
+MediChannel must follow a controlled, sequential Agentic Engineering workflow.
+
+### Mandatory development lifecycle
+
+1. Understand — Understand the task and assignment requirements.
+2. Inspect — Inspect existing implementation, dependencies, database, and documentation.
+3. Plan — Prepare an implementation plan before changing anything.
+4. Approve — Wait for explicit user approval before implementation.
+5. Implement — Implement only the approved scope.
+6. Test — Execute relevant tests and verify actual results.
+7. Review — Review security, code quality, and assignment compliance.
+8. Track — Update project progress documentation.
+9. Commit — Commit only after explicit user approval.
+
+### Progress documentation
+
+Maintain these project files:
+
+- `docs/engineering/current-state.md`
+- `docs/engineering/progress.md`
+- `docs/engineering/implementation-roadmap.md`
+- `docs/engineering/decision-log.md`
+- `docs/engineering/technical-debt.md`
+
+If a file does not exist, create it only when relevant to the completed task.
+
+### Progress tracking requirements
+
+- Record only work that has actually been implemented and verified.
+- Never mark generated but untested code as completed.
+- Use these statuses: NOT STARTED, IN PROGRESS, BLOCKED, PARTIALLY COMPLETED, COMPLETED.
+- Record test names, execution results, and failures.
+- Record files created, modified, or deleted.
+- Record unresolved issues, technical debt, and dependencies.
+- Record important architecture and implementation decisions with reasons.
+- Keep the roadmap synchronized with actual implementation progress.
+- Preserve previous progress history.
+- Never claim assignment compliance without evidence.
+- Do not mark a task completed just because its documentation exists.
+
+### Session continuity
+
+At the beginning of a new development task:
+
+1. Read the relevant project instructions.
+2. Read `current-state.md` and `progress.md`.
+3. Check the relevant roadmap section.
+4. Inspect the actual code before assuming previous work is complete.
+5. Identify the next appropriate task.
+6. Do not repeat completed work unnecessarily.
+
+### Task completion protocol
+
+Before finishing each task:
+
+1. Update relevant progress documentation.
+2. Update `current-state.md` when the actual implementation state changes.
+3. Update `implementation-roadmap.md` when task status changes.
+4. Update `decision-log.md` when a significant technical decision is made.
+5. Update `technical-debt.md` when issues are discovered or resolved.
+6. Run `git diff --check`.
+7. Summarize completed work, tests, failures, and remaining tasks.
+8. List all modified files.
+9. Wait for user approval before starting another task.
+
+### Safety and scope control
+
+- Never modify unrelated files.
+- Never perform destructive database operations without explicit approval.
+- Never commit or push without explicit approval.
+- Never expose credentials, secrets, or private environment variables.
+- Never silently skip tests or report tests as passed without executing them.
+- Never proceed to the next implementation task without user approval.

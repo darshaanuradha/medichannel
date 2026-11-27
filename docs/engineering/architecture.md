@@ -2,7 +2,7 @@
 
 ## Authority, scope, and evidence
 
-The requested `docs/assignment/assignment-specification.md` is empty (0 bytes). Following explicit user authorization, the university brief in `docs/IT404050 Assignment 2 - MediChannel Brief.docx` is the requirements source for this document. The requirements matrix is in [requirements-traceability.md](./requirements-traceability.md).
+The populated `docs/assignment/assignment-specification.md` is the requirements source selected by the user for this audit. For deployment, the user selected Section 15 (three AWS EC2 API servers) over the conflicting DEP-002 row in the same Markdown file and the original [DOCX brief](../IT404050%20Assignment%202%20-%20MediChannel%20Brief.docx); both alternatives name Render/Railway. Preserve this conflict and decision in the [decision log](./decision-log.md); the requirements matrix is in [requirements-traceability.md](./requirements-traceability.md).
 
 This document distinguishes:
 
@@ -147,8 +147,8 @@ Flyway is enabled at `classpath:db/migration`; JPA is set to validate mapped ent
 
 ## Deployment architecture
 
-**Assignment target:** free hosting, deployed in order: PostgreSQL on Neon or Supabase; Spring Boot API and WebSockets on Render (Docker) or Railway; Next.js frontend on Vercel; CORS updated to the selected frontend URL. Verify WebSocket support, sleeping/wake behavior, connectivity, TLS, and resource limits for selected services.
+**Selected assignment target:** per Section 15, free services in this order: PostgreSQL on Neon or Supabase; Spring Boot API and WebSockets on three AWS EC2 servers; Next.js frontend on Vercel, with CORS updated to the selected frontend URL. This differs from DEP-002 in the Markdown and the original DOCX API-hosting recommendation. Verify connectivity, TLS/WSS, routing, and the selected providers' limits before claiming a live deployment.
 
-**Current repository:** README and GitHub Actions describe AWS EC2 deployment of frontend and backend; the workflow deploys those two artifacts and probes health. It does not provision PostgreSQL, configure the assignment's free providers, or define the same-origin proxy required by its relative API base. Live infrastructure, cost, TLS, provider status, and runtime URLs remain unverified.
+**Current repository:** GitHub Actions configures backend/frontend artifact deployment to AWS hosts on a successful push to `main`, and probes health. It does not provision PostgreSQL or deploy the frontend to Vercel. No live infrastructure, provider status, API routing, TLS, or runtime URL was independently verified.
 
-Do not silently replace the existing deployment architecture. The assignment's free-host target must be planned and approved, then documented distinctly from the current AWS workflow until migration is verified.
+Do not silently replace the existing deployment architecture. The existing CI/CD and hosting configuration are protected; any assignment-target change requires the user's explicit approval and a documented impact and rollback plan.

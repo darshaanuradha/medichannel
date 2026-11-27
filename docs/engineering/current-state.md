@@ -1,86 +1,75 @@
-# MediChannel Current State Against the Assignment
+# MediChannel Current State
 
-## Source authority and review boundary
+**Review date:** 27 November 2026
+**Requirements authority:** The user selected the populated [`assignment-specification.md`](../assignment/assignment-specification.md) for this audit and selected its Section 15 deployment target over its conflicting DEP-002 row and the original DOCX. See the [decision log](./decision-log.md).
+**Evidence boundary:** Source/configuration was inspected. No database catalog session, production endpoint, or live user journey was independently verified.
 
-The requested `docs/assignment/assignment-specification.md` is empty (0 bytes). By explicit user authorization, this comparison uses the full brief in `docs/IT404050 Assignment 2 - MediChannel Brief.docx`. Reconcile again if the Markdown file is later populated.
+## Status vocabulary
 
-The status labels apply to application behavior, not to the existence of UI, schema, documentation, or dependencies:
+- **COMPLETED AND VERIFIED** — acceptance criteria are implemented and backed by relevant executed verification.
+- **IMPLEMENTED BUT NOT VERIFIED** — implementation exists, but required tests or runtime evidence are absent.
+- **PARTIALLY IMPLEMENTED** — some behavior exists; material acceptance criteria remain incomplete.
+- **NOT IMPLEMENTED** — no relevant working behavior was found.
+- **BLOCKED** — required access, evidence, or a decision is unavailable.
+- **NOT APPLICABLE** — the requirement does not apply.
 
-- **IMPLEMENTED**: behavior exists in application source.
-- **PARTIAL**: some real implementation exists, but acceptance criteria are incomplete. UI-only shells are explicitly called out and do not count as working workflows.
-- **MISSING**: no relevant working behavior was found.
-- **UNVERIFIED**: requires live, group, or external submission evidence.
-
-No live deployment was tested, no environment files were read, and no credentials are included.
-
-## Implemented
+## Verified implementation
 
 ### Backend
 
-- `GET /api/v1/health` and `GET /api/v1/db-health` are implemented in `HealthController`.
-- CRUD-test create/list/read/update/delete is implemented through `CrudTestController`, `CrudTestService`, `CrudTestRepository`, `CrudTestRecord`, and DTOs.
-- CRUD request validation uses Jakarta Validation; service methods use transactions.
-- Flyway is enabled, with V1 for `crud_test_records` and V2 for MediChannel domain tables/indexes. JPA validates mapped entities.
-- The Spring Boot application uses the assignment's backend/database technologies.
+- Maven configuration declares Java 25 and Spring Boot 4.1.2.
+- `HealthController` provides health and database-health routes under `/api/v1`.
+- The CRUD demonstration has controller, service, repository, entity, DTOs, request validation, and CRUD routes.
+- Flyway source includes V1 for `crud_test_records` and V2 for MediChannel tables; JPA is configured to validate mapped entities.
+- `SecurityConfig` permits all requests and disables CSRF, form login, and HTTP Basic. Authentication, role authorization, and ownership checks are absent.
+- `GlobalExceptionHandler` maps broad runtime exceptions to 404; do not treat it as a complete API error contract.
+- No domain API, STOMP endpoint/message mapping, JWT flow, password hashing, or cryptographic data handling was found in backend source.
+- A tracked `backend/flyway-error.txt` artifact exists. Its contents were not inspected because it may contain stack traces or connection details.
 
 ### Frontend
 
-- Next.js App Router and shared layout/navigation components exist.
-- The CRUD-test page is connected to the shared API helper and supports loading, validation/error feedback, and create/read/update/delete.
-- The frontend uses Next.js, React, TypeScript, and Tailwind CSS.
+- `frontend/package.json` declares Next.js 16.4.6, React 19.3.0, TypeScript, and Tailwind CSS 4.3.3.
+- App Router groups exist for public, auth, patient, doctor, staff, and admin pages. Shared layouts and components are present.
+- The CRUD demonstration is the only connected domain flow using `frontend/lib/api.ts`.
+- Login/register controls are not connected to authentication. Role pages are not protected by a server authorization flow; several screens are placeholders and dashboard figures are static.
+- No frontend test runner or frontend behavior tests are declared.
 
-### Configured CI
+### Database source (not live state)
 
-- GitHub Actions configures Maven verification using a PostgreSQL service, TypeScript checking, ESLint, and a Next.js production build.
-- The workflow packages and deploys backend/frontend artifacts to pre-existing hosts and runs health checks.
-- These are configured steps, not evidence that a recent run or live deployment succeeded.
+- V1 defines one CRUD table. V2 and `database/schema.sql` describe the same 14 domain tables and 11 explicit indexes; the standalone schema omits V1's CRUD table.
+- Only the CRUD table has a JPA entity/repository mapping. The presence of DDL does not implement domain behavior.
+- `DB_URL`, `DB_USERNAME`, and `DB_PASSWORD` are referenced by backend properties. No profile-specific Spring configuration file was found. The tracked properties file has an inline password fallback; its value is not recorded here.
+- The developer-provided PostgreSQL 18.6, database name, and V1/V2 success history were not independently verified. A prior local readiness probe did not lead to an authorized read-only catalog session. See the [database verification report](./database-verification-report.md).
 
-## Partial
+## Assignment compliance snapshot
 
-| Area | Verified partial behavior | What remains |
+| Area | Status | Evidence summary |
 |---|---|---|
-| Authentication UI | Login and registration pages render forms. | Buttons do not submit; no auth endpoint, JWT, cookie, BCrypt, or lockout service. |
-| Role pages | Patient, doctor, staff, and admin route/layout areas exist. | Assignment needs CUSTOMER and MANAGER; routes are not protected; several views are placeholders and dashboard values are static. |
-| Patient/doctor/manager screens | Appointment, patient, profile, staff, and admin route shells exist. | No real appointment, profile, session, reception, or role-backed API operations. |
-| REST foundations | CRUD controller/service/repository/DTO validation and health routes work in source. | No domain APIs, pagination, secure access controls, or demonstrated complete 401/403/409 contracts. |
-| Database design | V2/schema define 14 domain tables and 11 explicit indexes. | Only CRUD entity is mapped; no fictional seed dataset; business logic/constraints are incomplete or conflict with rules. |
-| Manager/admin dashboard/report surface | Dashboard pages/cards and admin report route exist. | Values are static/placeholders; no SQL/JPA report queries or account operations. |
-| Deployment | AWS EC2 deployment steps exist in README/workflow. | Assignment requires free providers; actual live host state, TLS, and same-origin API routing are unverified. |
+| Health and CRUD foundation | PARTIALLY IMPLEMENTED | Real source paths exist; no application tests were run for this audit. |
+| Authentication, roles, ownership, and privacy | NOT IMPLEMENTED | Security permits all; no auth or authorization services. |
+| Booking, sessions, and lifecycle | NOT IMPLEMENTED | No domain API/service/entity; SQL is only partial schema support. |
+| Medical records, encryption, and payment behavior | NOT IMPLEMENTED | Schema fields/tables exist; service and cryptographic behavior do not. |
+| WebSockets, chat, and notifications | NOT IMPLEMENTED | No broker, handlers, client, or authorization. |
+| Frontend healthcare workflows | NOT IMPLEMENTED | Route shells and static views exist, but no assignment healthcare workflow is connected; CRUD demo is separate. |
+| Live database structure and migration history | BLOCKED | No approved read-only catalog session was established. |
+| Live deployment, TLS, and API routing | BLOCKED | Workflow configuration is present; runtime URLs and behavior were not checked. |
+| Assignment 30-case test evidence | NOT IMPLEMENTED | One backend context-load test exists; no 30-case evidence or domain test suite was found. |
+| External assignment submission evidence | BLOCKED | Report, live accounts, confidential form, slides, recording, and submission status require external verification. |
 
-## Missing
+No assignment requirement is recorded as **COMPLETED AND VERIFIED** based on this source-only review.
 
-- Public doctor/session search and notice browsing.
-- Working CUSTOMER registration/login, account lockout, first-ADMIN bootstrap, user administration, and role/ownership enforcement.
-- Patient-data encryption with AES-256-GCM and random per-value IV; HMAC-SHA256 computations for email/NIC; BCrypt password hashing.
-- Doctor/specialisation/room/session CRUD and overlap checks.
-- Appointment booking, safe number allocation, customer ownership, cancellation policy, time estimates, state progression, check-in, and walk-ins.
-- Consultation access, summary/prescription, feedback submission/moderation, payment recording, notices, reports, audit logging, and notifications.
-- STOMP broker/handlers/client, RT-01 through RT-04, WebSocket token authentication and per-message authorization.
-- Public data TTL caching/invalidation, required response Cache-Control behavior, and response compression.
-- Assignment test suite of at least 30 cases, report, live demonstration flows, and application evidence.
+## CI/CD and Git evidence
 
-## Unverified
+- `.github/workflows/ci.yml` configures backend Maven `clean verify` with a PostgreSQL service, and frontend Node.js 24 setup, TypeScript checking, lint, and production build.
+- The workflow is configured for pushes and pull requests on `develop` and `main`. Its deployment job runs only after successful backend/frontend jobs on a push to `main`.
+- Current checkout is `dev`; the README's `dev`/`main` workflow therefore differs from CI's `develop`/`main` triggers. This is documented, not changed.
+- The workflow and hosting configuration are protected. Configured jobs do not prove a successful recent run or a live deployment.
 
-- Whether the documented AWS deployment or any frontend/API URL is currently live.
-- Whether an external host-level proxy routes the frontend's relative `/api/v1` calls to the separately deployed backend.
-- HTTPS/WSS behavior, production CORS, provider/database version, service configuration, and runtime availability.
-- Group size, member contributions, the required 60 meaningful commits, role test accounts, and submission-form content.
-- External report/slides/recording/peer-assessment submission and Week 16 schedule.
-- Whether migrations have been applied to any particular database.
+## Verification limitations
 
-## Assignment conflicts found in code/schema
+- No PostgreSQL catalog inspection, SQL write, Flyway execution, backend startup, or deployment test was performed.
+- The single discovered backend test is `BackendApplicationTests.contextLoads`; it was not run during the source audit.
+- No frontend unit, integration, or browser tests were found.
+- CI configuration is evidence of intended checks, not evidence that those checks passed in a recent run.
 
-1. Assignment roles are CUSTOMER, DOCTOR, MANAGER, ADMIN; frontend route/navigation labels and database role constraint use patient, doctor, staff, admin.
-2. Online sessions do not need a room per BR-01, but current schema requires `sessions.room_id`.
-3. BR-01 includes OPEN; current session status constraint omits it.
-4. BR-08 requires ARRIVED and IN_CONSULTATION; current appointment status constraint omits both and includes CONFIRMED.
-5. BR-03 has a uniqueness constraint on `(session_id, appointment_number)`, but no Java allocation service to guarantee never-reused numbers, capacity, or simultaneous booking correctness.
-6. The assignment requires payment recording but omits `payments` from its minimum table list; current schema includes a `payments` table.
-7. README describes AWS deployment and PATIENT/STAFF roles, whereas the assignment specifies free hosting and CUSTOMER/MANAGER.
-8. A tracked application property has a database password fallback, contrary to the assignment's environment-only secret requirement. Its value is intentionally not repeated here.
-
-## Test status
-
-The only backend test found is a Spring application context-load test. No frontend unit/browser test suite or feature-specific backend tests were found. CI build/type/lint steps are not substitutes for the assignment's 30+ scenario test table, which must include permission, booking, encryption, and real-time cases.
-
-For requirement-level statuses, acceptance criteria, and suggested tests, see [requirements-traceability.md](./requirements-traceability.md).
+See [requirements traceability](./requirements-traceability.md), [architecture](./architecture.md), [technical debt](./technical-debt.md), and the [implementation roadmap](./implementation-roadmap.md) for requirement details and next work.

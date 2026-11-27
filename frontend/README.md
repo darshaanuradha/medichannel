@@ -1,36 +1,26 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# MediChannel Frontend
 
-## Getting Started
+The frontend is a Next.js App Router application. The checked-in implementation includes shared layouts/components, role-labeled route shells, and a connected CRUD demonstration. Healthcare workflow pages are incomplete; login and registration are not connected to authentication, role routes are not server-authorized, and several dashboard values are static or placeholder content.
 
-First, run the development server:
+## Local development
+
+From this directory, install the locked dependencies and run the development server:
 
 ```bash
+npm ci
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+The application source is under `app/`, shared UI is under `components/`, and the shared request helper is `lib/api.ts`. Only the CRUD demonstration currently uses the helper for a backend flow. Do not infer implemented API contracts from placeholder pages.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Available checks
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```bash
+npx tsc --noEmit
+npm run lint
+npm run build
+```
 
-## Learn More
+These are type, lint, and build checks; no frontend unit or browser test framework is currently declared. A successful build does not verify healthcare workflows, authentication, authorization, or live API behavior.
 
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+See the repository [README](../README.md) and [engineering current state](../docs/engineering/current-state.md) for verified project status. The existing CI/CD and deployment workflow is protected; do not modify it without explicit approval.

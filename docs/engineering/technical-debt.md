@@ -1,124 +1,75 @@
-# MediChannel Technical Debt and Assignment Risks
+# MediChannel Technical Debt and Risks
 
-## Scope
+**Review date:** 27 November 2026
+**Requirements authority:** The user-selected populated [assignment specification](../assignment/assignment-specification.md). The user selected Section 15 over the conflicting DEP-002 row and DOCX API-hosting target; see the [decision log](./decision-log.md).
+**Scope:** Repository/source review only. No database or live deployment was accessed.
 
-This register compares repository evidence with the authorized assignment brief. The requested Markdown specification is empty; the user authorized use of `docs/IT404050 Assignment 2 - MediChannel Brief.docx`. Live deployment and group-submission evidence are not available from source review. No credentials or secret values are included.
+## Critical — security and privacy
 
-The assignment is worth 40% of the course continuous assessment, totals 100 marking points, is due 5 December 2026, and specifies a 10% late penalty. The remaining calendar time is short relative to the missing scope; prioritize critical-path and high-mark requirements, and report feasibility honestly.
+### Anonymous access and missing ownership enforcement
 
-## P0 — Security and privacy blockers
+`backend/src/main/java/com/medichannel/backend/config/SecurityConfig.java` permits all requests and disables CSRF, form login, and HTTP Basic. Authentication, role authorization, and patient-data ownership checks are absent. Do not expose protected healthcare APIs until backend enforcement and denial tests exist.
 
-### API permits anonymous access (C: 10 marks; D: 12 marks)
+### No clinical privacy boundary
 
-`SecurityConfig.securityFilterChain` permits all requests, disables form login and HTTP Basic, and disables CSRF. Authentication, role enforcement, and patient ownership checks are absent. Any reachable API using this configuration has no application-level authorization boundary for its CRUD writes.
+There is no implementation restricting consultation notes, prescriptions, visit reasons, or chat to the customer and treating doctor. MANAGER and ADMIN must be denied this clinical content in both REST and WebSocket paths.
 
-**Required direction:** Implement the assignment's identity design and enforce permissions in Spring Boot before adding sensitive domain APIs. Do not rely on frontend page guards.
+### Encryption is not implemented
 
-### No clinical privacy boundary (C and D)
+Schema fields named for ciphertext/HMAC are not evidence of encryption. No AES-256-GCM, per-value random IV, HMAC-SHA256, or BCrypt implementation was found in the inspected application source. Implement and test before claiming data protection.
 
-There are no backend policies preventing ADMIN/MANAGER from reading consultation notes, prescriptions, visit reasons, or chat messages. These tables are not yet exposed by domain APIs; the risk becomes critical when they are implemented without role/ownership checks.
+### Tracked database-password fallback
 
-**Required direction:** Make CUSTOMER ownership and treating-doctor access explicit; deny clinical-content access to MANAGER and ADMIN on REST and WebSocket paths; test denied access.
+`backend/src/main/resources/application.properties` includes an inline database-password fallback. Its value is intentionally omitted. This conflicts with the assignment secret-handling requirement. Remediation requires an approved secret-safe configuration and rotation plan; no application/configuration change was made during this audit.
 
-### Encryption and hashing are schema-only (D: 12 marks)
+## High — data integrity and required workflows
 
-Schema columns named for ciphertext/HMAC exist, but no AES-256-GCM, per-value random IV, HMAC-SHA256, or BCrypt implementation was found. The required ciphertext/database-to-application evidence is absent.
+### Schema vocabulary and behavior conflicts
 
-**Required direction:** Implement and test cryptographic behavior before claiming protection. Keep key material outside Git and logs; use only fictional records.
+Source SQL conflicts with the selected assignment on role names (`patient`/`staff` versus CUSTOMER/MANAGER), online-session room nullability, session status OPEN, appointment statuses ARRIVED/IN_CONSULTATION, and history preservation. Cascading foreign keys may remove history. Payment cardinality also needs confirmation.
 
-### Tracked password fallback conflicts with secret policy (D)
+**Evidence:** `backend/src/main/resources/db/migration/V2__create_medichannel_schema.sql` and `database/schema.sql`. Resolve semantics before proposing a migration. Do not edit V1/V2 in place or run migrations without explicit approval.
 
-`backend/src/main/resources/application.properties` contains a database-password fallback. The value is not reproduced. The assignment requires database/JWT/encryption secrets only from environment-based secret configuration and never committed.
+### No booking/session implementation
 
-**Risk/remediation:** Treat as a configuration exposure. Propose a safe removal and rotation plan; do not print the value or edit production configuration without approval.
+No appointment/session Java domain model, service, repository, or endpoint exists. A unique `(session_id, appointment_number)` constraint alone does not enforce capacity, number non-reuse, one active booking per customer/session, cutoffs, overlap prevention, or safe concurrent allocation.
 
-## P1 — High-value missing functionality and correctness
+### No STOMP/realtime implementation
 
-### Booking correctness and concurrency (E: 10 marks; B: 12 marks)
+The dependency is present, but no broker, endpoint, message mapping, client, authorization, reconnect behavior, or notification delivery was found. Implement only after identity and event/token contracts are approved.
 
-No appointment Java entity, service, repository, or endpoint exists. The schema's unique `(session_id, appointment_number)` constraint is useful but does not implement atomic allocation, enforce capacity in a booking operation, prevent reuse, or safely handle simultaneous requests. Doctor/room overlap, one-active-appointment, booking cutoffs, estimates, cancellation, and state transitions have no service logic.
+### Database state is unverified
 
-**Required direction:** Implement service transactions and appropriate database safeguards; test simultaneous final-slot requests, cancellation/rebooking, overlaps, and exact time boundaries before a live booking demo.
+The local database was not independently inspected. PostgreSQL 18.6, database name, and V1/V2 success history are developer-provided, not verified evidence. The read-only catalog review is blocked until authorized access is available. See [database-verification-report.md](./database-verification-report.md).
 
-### Schema vocabulary and constraints conflict with BR-01/BR-08 (A: 10 marks; E: 10 marks)
+## Medium — frontend, tests, and delivery
 
-- Current DB role constraint uses patient/staff vocabulary instead of CUSTOMER/MANAGER.
-- `sessions.room_id` is NOT NULL although online sessions need no room.
-- Session status constraint omits OPEN.
-- Appointment status constraint omits ARRIVED and IN_CONSULTATION and includes CONFIRMED.
-- Capacity/duration checks enforce positivity but not the full specified ranges.
-- Some cascade relationships conflict with preserving historical records.
+### UI shells are not domain workflows
 
-**Required direction:** Resolve role/state/room semantics against the instructor-approved brief before designing a new migration. Do not edit V1/V2 in place or silently alter the existing model.
+Login/register forms are inert, role routes are not server protected, several pages are placeholders, and dashboard figures are static. Only the CRUD demo is connected through the shared API helper. See [current-state.md](./current-state.md).
 
-### STOMP implementation and authorization absent (F: 12 marks)
+### Test coverage does not prove assignment behavior
 
-The WebSocket dependency exists, but no STOMP broker, endpoint, message mapping, client, token authentication, per-subscription/message authorization, reconnect behavior, or notification delivery exists.
+Only `BackendApplicationTests.contextLoads` was found. No frontend unit/browser test runner or domain tests exist. CI config includes Maven verification, TypeScript checking, lint, and frontend build; no recent CI result was independently checked. The assignment's 30-case test evidence is absent.
 
-**Required direction:** Secure the connection and every subscription/message; implement private consultation participants, 1000-character validation, RT-01..RT-04, and WSS deployment. Do not expose destination names/token hand-off details until designed.
+### Assignment hosting target and protected workflow need coordination
 
-### Required DB seed data absent (A: 10 marks)
+The selected Markdown Section 15 target specifies PostgreSQL on Neon/Supabase, API/WebSockets on AWS EC2, and frontend on Vercel. DEP-002 in that same specification and the DOCX instead name Render/Railway for the API. The existing workflow deploys backend/frontend artifacts to AWS hosts on successful `main` pushes; it does not provision PostgreSQL or deploy the frontend to Vercel. Preserve existing CI/CD and hosting; any deployment proposal requires explicit approval and an impact/risk/rollback plan.
 
-Schema/migrations contain domain tables and indexes but no seed script for fictional users in every role and appointments in every status. The assignment requires realistic fictional data.
+### Branch naming differs between documentation and workflow
 
-**Required direction:** Create reproducible, non-sensitive seed data and verify it against constraints; no real NICs, phone numbers, or health information.
+The current checkout/README use `dev`/`main`; `.github/workflows/ci.yml` triggers PRs and pushes on `develop`/`main`, with deployment gated to successful pushes to `main`. This mismatch is documented; no workflow change is authorized.
 
-## P2 — Integration, performance, evidence, and delivery
+### Documentation claims required correction
 
-### API and frontend are CRUD-only (B: 12 marks; G: 10 marks)
+The root README contained unsupported claims about completed healthcare features/live hosting and sensitive team/infrastructure details. This documentation synchronization corrects the implementation status and removes those details. Do not restore them without safe, verified evidence.
 
-The only demonstrated frontend/backend data flow is CRUD-test. Several role pages are placeholders, dashboards use static values, auth forms are inert, and route groups do not protect pages. No domain API or pagination exists.
+### Tracked Flyway diagnostic artifact needs safe review
 
-**Required direction:** Build complete vertical slices, not disconnected screens. Provide validation, field errors, loading/error/empty states, responsive behavior, and backend-driven results.
+`backend/flyway-error.txt` is tracked in the repository. Its contents were not inspected because it may contain stack traces or connection details. A maintainer should review it locally using secret-safe handling and ensure no credentials, tokens, personal data, or sensitive connection data are committed.
 
-### Weak automated test coverage (J: 8 marks)
+## External and deadline risks
 
-Only a Spring context-load test exists. TypeScript, lint, build, and CI health checks do not verify role permissions, booking rules, encryption, or real-time flows. No 30-case test table/report was found.
+Group contribution counts, live service health, provider limits, external report/slides/recording, role test accounts, and submission status are not verifiable from repository source. The assignment deadline is 5 December 2026; no completion estimate is asserted. Do not claim submission or deployment compliance without evidence.
 
-**Required direction:** Create at least 30 distinct test cases covering permissions, booking rules, encryption, and real-time behavior; run automated cases for core acceptance criteria and record actual results.
-
-### Deployment target differs from assignment (I: 6 marks)
-
-README and GitHub Actions describe AWS EC2. Assignment specifies free hosting with PostgreSQL first (Neon/Supabase), API/WebSockets (Render Docker/Railway), then frontend (Vercel). The workflow does not provision a DB, set up these providers, or define the `/api/v1` proxy; CI only probes that path on the frontend host.
-
-**Required direction:** Select a permitted free host, verify WebSocket support, sleep/wake behavior, TLS, CORS, database connectivity, and same-origin/API routing. Treat actual URLs and existing host state as unverified.
-
-### Performance requirements not implemented (I: 6 marks)
-
-No doctor/specialisation list API or TTL cache invalidation exists. Next.js component caching and a client fetch `no-store` option do not establish the required public-data TTL, personal-response Cache-Control headers, or compression.
-
-**Required direction:** Add and measure the specified cache behavior after public APIs exist; ensure personal/medical data is never publicly cached.
-
-### Assignment roles and payments mismatch (A, G, H)
-
-The README/frontend use PATIENT/STAFF terminology while the assignment uses CUSTOMER/MANAGER. Payment recording is required in manager features but `payments` is omitted from the assignment's minimum table list; it exists in the current schema.
-
-**Required direction:** Confirm terminology and schema/API ownership before making compatibility changes.
-
-### Submission and presentation evidence not in repository (J: 8 marks; K: 5 marks)
-
-The group report (4,000-6,000 words), slides PDF, 8-10 minute backup recording, per-role live accounts, confidential peer assessments, and Week 16 presentation are not verifiable from checked-in source. The specified live demo also depends on missing booking, queue, chat, encryption, cancellation notification, and authorization flows.
-
-**Required direction:** Track artifacts and external submission status separately from source completion. Never put test account credentials or peer assessments in GitHub.
-
-### Git contribution requirement unverified
-
-The brief requires branches/PRs and at least 60 meaningful commits with contributions from every member. CI is configured for PRs/pushes on `develop` and `main`; history and member contributions have not been audited.
-
-**Required direction:** Have the group verify genuine contribution evidence. Do not create meaningless commits to satisfy a count.
-
-## Specification and architecture uncertainties
-
-1. `docs/assignment/assignment-specification.md` is empty; the current trace uses the DOCX only under explicit user authorization.
-2. “Four roles” includes Guest plus four authenticated roles; confirm if the instructor expects a different interpretation.
-3. The assignment's minimum DB table list omits `payments`, though manager payment behavior is explicit.
-4. JWT issuer, REST token forwarding/validation, and STOMP token transport are not specified.
-5. Live hosting, TLS termination, API proxy, service configurations, and platform accounts are unverified.
-
-## Priority order
-
-1. Remove/contain secret fallback and establish authentication, role authorization, ownership, and clinical-data privacy.
-2. Resolve role/schema/state conflicts, then implement validated database/API foundations and concurrency-safe booking.
-3. Implement secure STOMP events and encryption evidence.
-4. Complete frontend vertical slices, manager/admin workflows, caching, and free-host deployment.
-5. Deliver the >=30-case test evidence, group report, and presentation/demo artifacts.
+See the [implementation roadmap](./implementation-roadmap.md) for prerequisite ordering and the [progress log](./progress.md) for tracked work and test evidence.
