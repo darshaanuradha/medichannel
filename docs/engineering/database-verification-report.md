@@ -7,16 +7,18 @@
 
 An earlier Copilot-led read-only inspection attempt did not establish a PostgreSQL session. A subsequent **user-performed** read-only connection succeeded, and the user supplied its terminal findings for this report. Copilot did not connect to PostgreSQL, run SQL, or independently inspect that terminal output.
 
-Source review found:
+Source review and comparison against the user-supplied PostgreSQL 18.6 schema-only dump found:
 
 - V1 defines `crud_test_records`; V2 defines 14 MediChannel domain tables and 11 explicit indexes.
 - Normalized DDL in V2 and `database/schema.sql` is equivalent. The standalone schema has transaction markers and omits V1's CRUD-test table.
+- All 15 application-table definitions in the dump match their V1/V2 definitions, including columns, types, nullability, defaults, identity properties, keys, constraints, foreign-key actions, and explicit indexes.
+- The dump contains one additional, expected Flyway metadata table, `flyway_schema_history`; it is not application schema.
 - Only `crud_test_records` is mapped by a JPA entity/repository.
 - Several source-level mismatches with the assignment affect role names, online sessions, booking integrity, lifecycle statuses, encryption assurance, and historical retention.
 
-The user-supplied terminal evidence reports PostgreSQL 18.6 on `medichannel_dev`, successful V1/V2 Flyway history, and this complete `public` table inventory: 15 application tables plus `flyway_schema_history`, for 16 total. It also reports a 10-column `public.users`, the legacy lowercase role constraint, no user rows, and no `locked_until` column.
+The user reports that the supplied schema-only dump was produced from `medichannel_dev` using PostgreSQL/pg_dump 18.6. Copilot inspected the dump file itself (not the database connection). It contains 15 application tables plus `flyway_schema_history`, 16 tables total. The dump confirms the 10-column `users` definition, legacy lowercase role constraint, and absence of `locked_until`. Earlier user terminal evidence reports successful V1/V2 Flyway history and zero user rows.
 
-**Verification outcome:** live-database facts below are attributed to the user-provided terminal evidence, not independent Copilot verification. Source review is independently established; a complete catalog-to-source comparison remains incomplete. This update does not approve or implement V3 changes. The authentication contract remains **APPROVED WITH CONDITIONS**: do not map/migrate roles before inspecting actual rows and Flyway history (the supplied evidence documents that inspection for this local database, but does not authorize a migration); first ADMIN creation must use a secure one-time server-side bootstrap with no hardcoded/default password; and the cookie-authenticated WebSocket handshake remains provisional pending assignment-wording and routing-compatibility verification.
+**Verification outcome:** Copilot did not connect to PostgreSQL or independently verify the dump's origin, capture time, data, or Flyway history rows. The supplied dump provides complete structural evidence for a source-to-dump comparison; no application-table structural differences were found. User-reported Flyway success and zero-row findings remain user-provided terminal evidence. This update does not approve or implement V3 changes. The authentication contract remains **APPROVED WITH CONDITIONS**: do not map/migrate roles before inspecting actual rows and Flyway history (the supplied evidence documents that inspection for this local database, but does not authorize a migration); first ADMIN creation must use a secure one-time server-side bootstrap with no hardcoded/default password; and the cookie-authenticated WebSocket handshake remains provisional pending assignment-wording and routing-compatibility verification.
 
 ## 2. Actual database structure
 
@@ -31,7 +33,9 @@ The user-supplied terminal evidence reports PostgreSQL 18.6 on `medichannel_dev`
 | `public.users` | User reports 10 columns, a primary key, unique `email_hmac`, a role CHECK allowing `admin`, `patient`, `doctor`, `staff`, and a non-negative failed-login CHECK. `\d+ public.users` reportedly confirmed the live table definition and foreign-key references. |
 | User-role distribution | User reports the query returned zero rows. |
 | Lock expiry | User reports no `locked_until` column. |
-| Copilot database access | None. These live facts are transcribed from user-provided terminal evidence and were not independently queried. |
+| Supplied schema-only dump | Copilot read `Desktop/medichannel-public-schema.sql` as a file. The user identifies it as a pg_dump 18.6 schema-only dump from `medichannel_dev`; Copilot did not establish that connection or independently verify the dump's origin. |
+| Counts verified directly in dump | 16 tables (15 application + 1 Flyway metadata), 17 FKs, 18 CHECKs, 12 additional UNIQUE constraints excluding PKs, and 12 explicit `CREATE INDEX` statements (11 application + 1 metadata). |
+| Copilot database access | None. Live database identity, data rows, and migration history remain user-reported; structural facts below are from direct inspection of the supplied dump file. |
 
 ### Complete user-supplied live table inventory
 
@@ -90,9 +94,9 @@ users
 
 The user reports that live Flyway history records both V1 and V2 as successful. Copilot did not query `flyway_schema_history`. The V2 DDL and [`database/schema.sql`](../../database/schema.sql) agree for all 14 domain tables and 11 explicit indexes after disregarding comments and the standalone file’s `BEGIN`/`COMMIT` wrapper. `schema.sql` does not include V1’s CRUD table, so it is a standalone domain schema rather than the union of all application migration DDL. This is a **Verified difference between source inventories**, not evidence of a live missing table: `crud_test_records` is present in V1 and the supplied live inventory.
 
-### Structural comparison by application table
+### Structural comparison by application table (initial evidence, before dump supplied)
 
-The source definitions below come from V1/V2; V2 and `schema.sql` agree as described above. `NN` means `NOT NULL`; omitted nullable columns have no `NOT NULL` declaration. Identity primary keys are shown explicitly. A **Source-only** structural definition means the SQL defines it but the supplied live evidence does not establish that detail. Live table-name presence is covered by the inventory above.
+The source definitions below come from V1/V2; V2 and `schema.sql` agree as described above. `NN` means `NOT NULL`; omitted nullable columns have no `NOT NULL` declaration. Identity primary keys are shown explicitly. The live findings in this initial matrix reflect evidence available before the schema-only dump was supplied; the dump-based reconciliation below supersedes its prior **Source-only** and **Not verified** structural labels.
 
 | Table | Source columns, types, nullability and defaults | Source keys, foreign keys, checks and explicit indexes | Live structural finding |
 |---|---|---|---|
@@ -112,9 +116,9 @@ The source definitions below come from V1/V2; V2 and `schema.sql` agree as descr
 | `notices` | `id BIGINT IDENTITY PK`; nullable `created_by BIGINT`; `title VARCHAR(255) NN`; `content TEXT NN`; `published BOOLEAN NN DEFAULT FALSE`; nullable `published_at TIMESTAMPTZ`; `created_at TIMESTAMPTZ NN DEFAULT CURRENT_TIMESTAMP`. | Creator FK to `users(id) ON DELETE SET NULL`; explicit index `idx_notices_published_date(published, published_at DESC)`. | Table name **Verified match**; definitions are **Source-only**; live structural equality **Not verified**. |
 | `audit_logs` | `id BIGINT IDENTITY PK`; nullable `user_id BIGINT`; `action VARCHAR(100) NN`; nullable `entity_type VARCHAR(100)`, `entity_id BIGINT`, `ip_address INET`; `created_at TIMESTAMPTZ NN DEFAULT CURRENT_TIMESTAMP`. | User FK `ON DELETE SET NULL`; explicit indexes `idx_audit_logs_user_created(user_id, created_at DESC)` and `idx_audit_logs_entity(entity_type, entity_id)`. | Table name **Verified match**; definitions are **Source-only**; live structural equality **Not verified**. |
 
-For every V2 row except the summarized `users` details, the supplied live evidence confirms table-name presence only. It does not provide live column definitions, nullability/defaults, identity details, PK/UNIQUE/CHECK definitions, FK targets/actions, or explicit indexes. Even for `users`, the summary does not provide the full FK and index definitions. Therefore, equality of all 15 application table structures is **Not verified**.
+At the time this initial matrix was prepared, the supplied live evidence confirmed table-name presence only for most tables. The later schema-only dump provides full structural evidence and is reconciled in the following addendum.
 
-### Findings using the required evidence labels
+### Findings using the required evidence labels (initial evidence, superseded below)
 
 - **Verified match:** all 15 application table names in V1/V2 appear in the supplied live inventory. The reported `users` columns and named constraints align with V2's source definition.
 - **Verified difference:** `database/schema.sql` omits `crud_test_records`, which V1 creates and the live inventory includes. This is a difference between the standalone schema and the full migration set; it is not a live missing table.
@@ -124,6 +128,60 @@ For every V2 row except the summarized `users` details, the supplied live eviden
 - **Verified difference from the approved role vocabulary:** the reported live/source `users_role_check` allows lowercase legacy values, not the approved canonical role names. The reported zero-row result means there were no local user values to map at the time of that query; it does not authorize changing the constraint or establish the state of other environments.
 
 References: [V1 migration](../../backend/src/main/resources/db/migration/V1__create_crud_test_records.sql), [V2 migration](../../backend/src/main/resources/db/migration/V2__create_medichannel_schema.sql), [standalone schema](../../database/schema.sql), [CrudTestRecord](../../backend/src/main/java/com/medichannel/backend/entity/CrudTestRecord.java), and [CrudTestRepository](../../backend/src/main/java/com/medichannel/backend/repository/CrudTestRepository.java).
+
+### Complete supplied-dump reconciliation
+
+The migration directory contains exactly two SQL files, following `V<version>__<description>.sql`: `V1__create_crud_test_records.sql` and `V2__create_medichannel_schema.sql`. No duplicate or conflicting migration file was found; V2 is the latest source migration. The user reports both versions succeeded in the local database. Because the supplied dump is schema-only, it does not include Flyway history rows; that success status is not independently verified by the dump.
+
+Counts below were checked from the dump's `CREATE TABLE`, `ADD CONSTRAINT`, and `CREATE INDEX` statements. Constraint-backed indexes are not counted as explicit `CREATE INDEX` statements.
+
+| Dump object | Count | Reconciliation |
+|---|---:|---|
+| Application tables | 15 | All are defined by V1/V2 and present in the dump. |
+| Flyway metadata tables | 1 | `flyway_schema_history`; expected metadata, separate from application tables. |
+| Primary-key constraints | 16 | One for each application table and one for the Flyway metadata table. |
+| Additional UNIQUE constraints (excluding PKs) | 12 | All 12 application constraints match V2; none is declared in V1. |
+| Foreign-key constraints | 17 | All 17 match V2, including referenced columns and `ON DELETE` actions. |
+| CHECK constraints | 18 | All 18 match V2. |
+| Explicit application indexes | 11 | All match V2 and `database/schema.sql`. |
+| Explicit Flyway metadata indexes | 1 | `flyway_schema_history_s_idx(success)`, separate from application indexes. |
+| Application identity columns | 15 | Each application table has a `BIGINT GENERATED BY DEFAULT AS IDENTITY` primary key; the metadata table does not. |
+
+PostgreSQL renders equivalent source aliases in canonical forms in the dump (for example, `TIMESTAMPTZ` as `timestamp with time zone`, and `VARCHAR(n)` as `character varying(n)`). For every application table, the dump's columns and their types, nullability, defaults, identity definitions, primary key, additional UNIQUE constraints, foreign keys/referenced columns/delete actions, CHECK constraints, and explicit indexes match the applicable migration source. Source FK declarations omit `ON UPDATE`, as does the dump; both therefore use PostgreSQL's default `NO ACTION`.
+
+| Application table | Columns | Additional UNIQUE | FKs | CHECKs | Explicit indexes | Structural result |
+|---|---:|---:|---:|---:|---:|---|
+| `appointments` | 10 | 2 | 2 | 3 | 2 | **Verified match** |
+| `audit_logs` | 7 | 0 | 1 | 0 | 2 | **Verified match** |
+| `chat_messages` | 6 | 0 | 2 | 0 | 1 | **Verified match** |
+| `consultations` | 8 | 1 | 1 | 1 | 0 | **Verified match** |
+| `crud_test_records` | 4 | 0 | 0 | 0 | 0 | **Verified match** with V1; absent from the domain-only `schema.sql` by design. |
+| `doctors` | 9 | 2 | 2 | 1 | 1 | **Verified match** |
+| `feedback` | 7 | 1 | 2 | 2 | 1 | **Verified match** |
+| `notices` | 7 | 0 | 1 | 0 | 1 | **Verified match** |
+| `notifications` | 6 | 0 | 1 | 0 | 1 | **Verified match** |
+| `patients` | 9 | 2 | 1 | 0 | 0 | **Verified match** |
+| `payments` | 7 | 1 | 2 | 2 | 0 | **Verified match** |
+| `rooms` | 4 | 1 | 0 | 0 | 0 | **Verified match** |
+| `sessions` | 15 | 0 | 2 | 7 | 2 | **Verified match** |
+| `specialisations` | 4 | 1 | 0 | 0 | 0 | **Verified match** |
+| `users` | 10 | 1 | 0 | 2 | 0 | **Verified match**, including the legacy role CHECK and absence of `locked_until`. |
+
+The counts total 113 application columns, 12 additional UNIQUE constraints, 17 FKs, 18 CHECKs, and 11 explicit application indexes. The unique constraints on `email_hmac` and `nic_hmac` match their source definitions; the dump does not contain a duplicate explicit uniqueness index for either.
+
+#### Flyway metadata table (not an application table)
+
+The dump defines `public.flyway_schema_history` with ten columns: `installed_rank INTEGER NOT NULL`; nullable `version VARCHAR(50)`; `description VARCHAR(200) NOT NULL`; `type VARCHAR(20) NOT NULL`; `script VARCHAR(1000) NOT NULL`; nullable `checksum INTEGER`; `installed_by VARCHAR(100) NOT NULL`; `installed_on TIMESTAMP WITHOUT TIME ZONE NOT NULL DEFAULT now()`; `execution_time INTEGER NOT NULL`; and `success BOOLEAN NOT NULL`. It has primary key `flyway_schema_history_pk(installed_rank)` and explicit btree index `flyway_schema_history_s_idx(success)`. No other UNIQUE, FK, or CHECK constraint appears in the dump. This is **Live-only** relative to the application migration/schema definitions and is expected Flyway metadata.
+
+#### Current evidence labels and limitations
+
+- **Verified match:** all 15 application tables and their complete structures match V1/V2; the 14 V2 domain tables also match `database/schema.sql`.
+- **Verified difference:** `database/schema.sql` omits V1's `crud_test_records`; this is the known difference between the standalone domain schema and the complete migration set, not a live missing table.
+- **Live-only:** `flyway_schema_history`, expected Flyway metadata rather than an application table.
+- **Source-only:** no application table or structural definition from V1/V2 is absent from the supplied dump.
+- **Not verified:** the dump's independent provenance/currentness and its Flyway history row contents. Those require trusted source/capture confirmation or separate user-provided evidence; Copilot did not connect to the database.
+
+No table, column, constraint, FK action, or explicit application-index difference between the supplied dump and the inspected V1/V2 source was found. This is a structural comparison only; the schema-only dump contains no application row data and does not prove runtime business behavior. No V3 change is approved or implemented.
 
 ## 4. Assignment requirement compliance matrix
 
@@ -152,7 +210,7 @@ The assignment baseline is the user-selected [Markdown specification](../assignm
 
 ## 5. Critical problems
 
-1. **Full live-schema comparison remains incomplete.** The user supplied successful V1/V2 history, the complete table-name inventory, and `users` details, but not per-table catalog definitions. Copilot did not connect to PostgreSQL; full column/type/constraint/index drift cannot be determined from the supplied summary.
+1. **Database connection and dump provenance were not independently verified by Copilot.** The user-supplied schema-only dump enables a complete source-to-dump structural comparison, with no application-table differences found. Copilot did not connect to PostgreSQL; the dump's origin/capture time and Flyway history rows remain user-supplied evidence.
 2. **Historical data can be removed by cascades.** Source FKs include cascade deletes for patient/doctor profiles, chat messages, notifications, and feedback. This conflicts with BR-11's “records with history are never deleted” requirement unless a separately enforced deletion policy prevents those paths. See V2 FK actions.
 3. **Schema labels are not evidence of encryption.** Ciphertext-named columns do not prove AES-256-GCM encryption, random IV use, or protection of stored values. The inspected Java entity/repository set contains no domain encryption mapping.
 
@@ -181,14 +239,14 @@ These are migration-planning implications only; **no V3 change is approved or im
 - **Timed lockout:** `locked` and `failed_login_attempts` exist, but the live `users` evidence reports no `locked_until`. A durable 15-minute lock expiry therefore remains a potential schema requirement; exact counter-reset/concurrency behavior is unresolved.
 - **Temporary staff passwords:** `active` supports account activation/deactivation, and `password_hash` supports storing a hash. The source/live `users` definition has no reported forced-password-change state. A persistent marker may be needed to enforce the required first-login password change.
 - **Logout revocation:** the supplied 16-table list has no dedicated token-revocation table. Server-side logout revocation is approved in the authentication contract, but its persistence mechanism is unresolved; a revocation table is only a candidate, not an approved V3 design.
-- **Existing fields:** `email_hmac` already has a unique constraint, so do not propose a duplicate uniqueness index without new evidence. `audit_logs` exists in the live inventory and source, but its full live definition and append-only enforcement were not supplied. No extra audit table is established as necessary.
+- **Existing fields:** `email_hmac` already has a unique constraint, so do not propose a duplicate uniqueness index without new evidence. The supplied dump confirms the `audit_logs` definition; append-only enforcement is not established by its DDL. No extra audit table is established as necessary.
 - **Application behavior:** BCrypt, bootstrap, authentication/authorization, HMAC calculation, cookie/CSRF handling, and audit event writing require application behavior; table presence alone does not provide them. First ADMIN must use a secure one-time server-side bootstrap with no hardcoded/default password. Cookie-authenticated WebSocket handshake remains provisional pending assignment and routing verification.
 
 Any future V3 proposal must remain forward-only, account for this reported database's V1/V2 success history, reconcile `schema.sql`, include a data-impact/rollout/recovery review, and receive separate user approval before implementation or execution.
 
 ## 9. Recommended correction order
 
-1. Obtain user-performed read-only catalog definitions for each of the 15 application tables and `flyway_schema_history`, covering columns/types/defaults/nullability, keys, constraints, FK actions, and indexes. Reconcile those definitions with the supplied V1/V2 history and source SQL. Do not claim Copilot independently verified them.
+1. Preserve the supplied schema-only dump and its user-reported provenance alongside this report; no additional table DDL is needed for this source-to-dump structural reconciliation. Keep Flyway success-history claims explicitly attributed to the user's terminal evidence.
 2. Resolve role names, physical/online room semantics, required status values, payment cardinality, and history-retention policy against the assignment before proposing schema changes.
 3. Design reviewed, ordered migrations only for subsequently approved changes; do not edit V1/V2 in place. Assess existing-data compatibility, rollout, and recovery before any migration execution.
 4. Implement and test service-level booking, authorization, privacy, encryption, and retention behavior; do not treat DDL presence as proof of these features.
@@ -198,7 +256,7 @@ No correction or migration was performed as part of this verification.
 
 ## 10. Questions requiring confirmation
 
-1. Can user-performed catalog definitions for all 16 listed tables be supplied for documentation reconciliation? Do not send credentials or connection strings.
+1. Is any independent verification of the supplied dump's origin or capture time required? Do not provide credentials or connection strings. This report does not claim Copilot independently connected to the database.
 2. Are other environments in scope, and have their user records and Flyway histories been inspected before any role mapping is proposed?
 3. Should canonical assignment roles replace the lowercase role constraint in a future, separately approved migration? The reported local role distribution is empty, but no migration is authorized here.
 4. Should online sessions have a nullable room, and what exact `session_type` values are approved?
