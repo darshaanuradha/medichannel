@@ -6,9 +6,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import com.medichannel.backend.config.JwtProperties;
 import com.medichannel.backend.service.JwtService;
+import com.medichannel.backend.service.RevokedTokenService;
 import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.JWSHeader;
 import com.nimbusds.jose.crypto.RSASSASigner;
@@ -26,6 +28,7 @@ import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -40,6 +43,7 @@ class JwtAuthenticationFilterTest {
     private static final String USER_ID = "42";
 
     private JwtService jwtService;
+    private RevokedTokenService revokedTokenService;
     private JwtAuthenticationFilter filter;
     private KeyPair keyPair;
 
@@ -56,7 +60,8 @@ class JwtAuthenticationFilterTest {
         properties.setIssuer(ISSUER);
         properties.setAudience(AUDIENCE);
         jwtService = new JwtService(properties);
-        filter = new JwtAuthenticationFilter(jwtService);
+        revokedTokenService = mock(RevokedTokenService.class);
+        filter = new JwtAuthenticationFilter(jwtService, revokedTokenService);
     }
 
     @AfterEach
@@ -79,6 +84,13 @@ class JwtAuthenticationFilterTest {
         assertEquals(
                 List.of(new SimpleGrantedAuthority("ROLE_DOCTOR")),
                 authentication.getAuthorities());
+        JWTClaimsSet validatedClaims = jwtService.validateToken(token);
+        assertEquals(
+                new JwtAuthenticationDetails(
+                        validatedClaims.getJWTID(),
+                        validatedClaims.getExpirationTime().toInstant()),
+                authentication.getDetails());
+        verify(revokedTokenService).isRevoked(validatedClaims.getJWTID());
         verify(chain).doFilter(request, response);
     }
 
@@ -99,6 +111,35 @@ class JwtAuthenticationFilterTest {
     @Test
     void expiredTokenIsRejectedWithoutAuthentication() throws Exception {
         assertRejected(signedToken("CUSTOMER", Instant.now().minusSeconds(120), Instant.now().minusSeconds(60)));
+        verify(revokedTokenService, never()).isRevoked("filter-test-jti");
+    }
+
+    @Test
+    void revokedTokenIsRejectedWithoutAuthentication() throws Exception {
+        String token = signedToken(
+                "CUSTOMER", Instant.now().minusSeconds(1), Instant.now().plusSeconds(60));
+        when(revokedTokenService.isRevoked("filter-test-jti")).thenReturn(true);
+
+        assertRejected(token);
+    }
+
+    @Test
+    void revocationLookupFailureFailsClosed() throws Exception {
+        String token = jwtService.generateToken(USER_ID, "CUSTOMER");
+        String jti = jwtService.validateToken(token).getJWTID();
+        when(revokedTokenService.isRevoked(jti))
+                .thenThrow(new DataAccessResourceFailureException("database unavailable"));
+        MockHttpServletRequest request = requestWithBearer(token);
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        FilterChain chain = mock(FilterChain.class);
+
+        SecurityContextHolder.getContext().setAuthentication(existingAuthentication());
+        filter.doFilter(request, response, chain);
+
+        assertEquals(HttpServletResponse.SC_SERVICE_UNAVAILABLE, response.getStatus());
+        assertEquals("", response.getContentAsString());
+        assertNull(SecurityContextHolder.getContext().getAuthentication());
+        verify(chain, never()).doFilter(request, response);
     }
 
     @Test
@@ -145,6 +186,7 @@ class JwtAuthenticationFilterTest {
                 .issuer(ISSUER)
                 .audience(AUDIENCE)
                 .subject(USER_ID)
+                .jwtID("filter-test-jti")
                 .issueTime(Date.from(issuedAt))
                 .expirationTime(Date.from(expiresAt))
                 .claim("role", role)

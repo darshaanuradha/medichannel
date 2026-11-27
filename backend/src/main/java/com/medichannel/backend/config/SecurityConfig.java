@@ -3,6 +3,7 @@ package com.medichannel.backend.config;
 
 import com.medichannel.backend.security.JwtAuthenticationFilter;
 import com.medichannel.backend.service.JwtService;
+import com.medichannel.backend.service.RevokedTokenService;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -18,11 +19,17 @@ public class SecurityConfig {
 
     @Bean
     public SecurityFilterChain securityFilterChain(
-            HttpSecurity http, JwtService jwtService) throws Exception {
+            HttpSecurity http,
+            JwtService jwtService,
+            RevokedTokenService revokedTokenService) throws Exception {
 
         http
                 .csrf(csrf -> csrf.disable())
                 .authorizeHttpRequests(auth -> auth
+                        .requestMatchers(HttpMethod.POST, "/api/v1/auth/login")
+                        .permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/auth/logout")
+                        .authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/v1/health", "/api/v1/db-health")
                         .permitAll()
                         .requestMatchers("/api/v1/crud-tests", "/api/v1/crud-tests/**")
@@ -38,7 +45,7 @@ public class SecurityConfig {
                                 response.setStatus(HttpServletResponse.SC_UNAUTHORIZED)));
 
         http.addFilterBefore(
-                new JwtAuthenticationFilter(jwtService),
+                new JwtAuthenticationFilter(jwtService, revokedTokenService),
                 UsernamePasswordAuthenticationFilter.class);
 
         return http.build();

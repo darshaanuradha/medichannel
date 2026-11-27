@@ -1,12 +1,15 @@
 package com.medichannel.backend.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import com.medichannel.backend.config.JwtConfiguration;
 import com.medichannel.backend.config.JwtProperties;
 import com.nimbusds.jose.JWSAlgorithm;
+import com.nimbusds.jose.JWSHeader;
+import com.nimbusds.jose.crypto.RSASSASigner;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
 import java.security.KeyPair;
@@ -17,6 +20,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Base64;
+import java.util.Date;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -71,6 +75,7 @@ class JwtServiceTest {
         assertEquals("medichannel-api", claims.getIssuer());
         assertEquals("medichannel-bff", claims.getAudience().getFirst());
         assertEquals("synthetic-subject", claims.getSubject());
+        assertNotNull(claims.getJWTID());
         assertEquals(ISSUED_AT, claims.getIssueTime().toInstant());
         assertEquals(ISSUED_AT.plus(Duration.ofMinutes(15)), claims.getExpirationTime().toInstant());
     }
@@ -102,8 +107,46 @@ class JwtServiceTest {
         JWTClaimsSet claims = jwtService.validateToken(token);
 
         assertEquals("synthetic-subject", claims.getSubject());
+        assertNotNull(claims.getJWTID());
         assertEquals("medichannel-api", claims.getIssuer());
         assertEquals("medichannel-bff", claims.getAudience().getFirst());
+    }
+
+    @Test
+    void everyIssuedTokenHasAUniqueJwtId() throws Exception {
+        String first = jwtService.generateToken("synthetic-subject");
+        String second = jwtService.generateToken("synthetic-subject");
+
+        String firstJti = SignedJWT.parse(first).getJWTClaimsSet().getJWTID();
+        String secondJti = SignedJWT.parse(second).getJWTClaimsSet().getJWTID();
+
+        assertNotNull(firstJti);
+        assertNotNull(secondJti);
+        assertNotEquals(firstJti, secondJti);
+        assertEquals(43, firstJti.length());
+    }
+
+    @Test
+    void rejectsMissingOrInvalidJwtId() throws Exception {
+        JWTClaimsSet baseClaims = new JWTClaimsSet.Builder()
+                .issuer("medichannel-api")
+                .audience("medichannel-bff")
+                .subject("synthetic-subject")
+                .issueTime(Date.from(ISSUED_AT))
+                .expirationTime(Date.from(ISSUED_AT.plus(Duration.ofMinutes(15))))
+                .build();
+
+        String missingId = signClaims(baseClaims);
+        String blankId = signClaims(new JWTClaimsSet.Builder(baseClaims).jwtID(" ").build());
+        String oversizedId = signClaims(
+                new JWTClaimsSet.Builder(baseClaims).jwtID("x".repeat(129)).build());
+
+        assertThrows(JwtService.TokenValidationException.class,
+                () -> jwtService.validateToken(missingId));
+        assertThrows(JwtService.TokenValidationException.class,
+                () -> jwtService.validateToken(blankId));
+        assertThrows(JwtService.TokenValidationException.class,
+                () -> jwtService.validateToken(oversizedId));
     }
 
     @Test
@@ -177,5 +220,11 @@ class JwtServiceTest {
         return "-----BEGIN " + label + "-----\n"
                 + body
                 + "\n-----END " + label + "-----";
+    }
+
+    private static String signClaims(JWTClaimsSet claims) throws Exception {
+        SignedJWT signedJwt = new SignedJWT(new JWSHeader(JWSAlgorithm.RS256), claims);
+        signedJwt.sign(new RSASSASigner(signingKeyPair.getPrivate()));
+        return signedJwt.serialize();
     }
 }

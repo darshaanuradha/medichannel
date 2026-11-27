@@ -1,6 +1,7 @@
 package com.medichannel.backend.security;
 
 import com.medichannel.backend.service.JwtService;
+import com.medichannel.backend.service.RevokedTokenService;
 import com.nimbusds.jwt.JWTClaimsSet;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -9,6 +10,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.List;
 import java.util.Set;
+import org.springframework.dao.DataAccessException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContext;
@@ -23,9 +25,11 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             Set.of("ADMIN", "CUSTOMER", "DOCTOR", "MANAGER");
 
     private final JwtService jwtService;
+    private final RevokedTokenService revokedTokenService;
 
-    public JwtAuthenticationFilter(JwtService jwtService) {
+    public JwtAuthenticationFilter(JwtService jwtService, RevokedTokenService revokedTokenService) {
         this.jwtService = jwtService;
+        this.revokedTokenService = revokedTokenService;
     }
 
     @Override
@@ -80,11 +84,24 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             return;
         }
 
+        String jti = claims.getJWTID();
+        try {
+            if (revokedTokenService.isRevoked(jti)) {
+                reject(response);
+                return;
+            }
+        } catch (DataAccessException exception) {
+            rejectUnavailable(response);
+            return;
+        }
+
         UsernamePasswordAuthenticationToken authentication =
                 new UsernamePasswordAuthenticationToken(
                         userId,
                         null,
                         List.of(new SimpleGrantedAuthority("ROLE_" + role)));
+        authentication.setDetails(new JwtAuthenticationDetails(
+                jti, claims.getExpirationTime().toInstant()));
         SecurityContext context = SecurityContextHolder.createEmptyContext();
         context.setAuthentication(authentication);
         SecurityContextHolder.setContext(context);
@@ -125,5 +142,10 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private static void reject(HttpServletResponse response) {
         SecurityContextHolder.clearContext();
         response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+    }
+
+    private static void rejectUnavailable(HttpServletResponse response) {
+        SecurityContextHolder.clearContext();
+        response.setStatus(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
     }
 }

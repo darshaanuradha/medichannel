@@ -10,10 +10,10 @@
 |---|---|---|
 | Health/CRUD foundation | PARTIALLY COMPLETED | Backend source contains health and CRUD-test routes; the source audit did not execute its test. |
 | MediChannel domain workflows | NOT STARTED | Schema and UI route shells exist, but no assignment healthcare workflow is implemented. |
-| Authentication, authorization, privacy, and encryption | PARTIALLY COMPLETED | BCrypt `PasswordEncoder`, RS256 `JwtService`, `User` mapping/repository, email HMAC-SHA256 helper, and a unit-tested credential-verification service are present. No login controller, JWT issuance from login, role mapping/authorization, registration, lockout, privacy enforcement, NIC HMAC, or AES-256-GCM field encryption exists; do not expose protected workflows. |
-| Authentication/security contract | PARTIALLY COMPLETED | Architecture approved with conditions and recorded in [authentication-security-contract.md](./authentication-security-contract.md); a backend credential-verification foundation is implemented, but full authentication and mandatory conditions remain incomplete. |
+| Authentication, authorization, privacy, and encryption | PARTIALLY COMPLETED | Login, random JWT `jti`, revocation-aware filtering, current-token logout, route authorization, and five-failure/15-minute lockout have focused test coverage. Registration, domain ownership/privacy enforcement, NIC HMAC, and AES-256-GCM remain incomplete. V4/V5 are created but not applied; database persistence is not verified. |
+| Authentication/security contract | PARTIALLY COMPLETED | The conditional approval is recorded in [authentication-security-contract.md](./authentication-security-contract.md). Login/logout foundations are implemented; bootstrap, cookie/CSRF flow, WebSocket hand-off, and database migration/integration verification remain outstanding. |
 | Sessions, booking, payments, medical records, and realtime | NOT STARTED | No implemented domain services/APIs or STOMP flows were found. |
-| Database schema/source reconciliation | COMPLETED | The user-supplied schema-only dump was structurally compared with V1/V2 and `database/schema.sql` and matches. A separate approved V3 role-check migration file is now created but not applied; this is not evidence of a database update. |
+| Database schema/source reconciliation | COMPLETED | The user-supplied schema-only dump was structurally compared with V1/V2 and `database/schema.sql` and matches. V3, V4, and V5 migration files are created but not applied; none is evidence of a database update. |
 | Current database rows and other environments | BLOCKED | The schema-only dump has no table rows. Data in other tables, current state, and other environments are not established by the supplied evidence. |
 | Assignment test/delivery evidence | NOT STARTED | No 30-case test report or assignment delivery artifacts were found in the repository. |
 | Documentation audit and synchronization | COMPLETED | Maintained documentation was updated from repository evidence; no application, SQL, CI/CD, hosting, or infrastructure files were changed. |
@@ -56,6 +56,10 @@ These are project progress statuses, not claims that assignment requirements are
 | Focused BCrypt/JWT tests | PASS | `Set-Location backend; .\mvnw.cmd '-Dtest=PasswordEncoderConfigTest,JwtServiceTest' test` passed: 12 tests, 0 failures, 0 errors, 0 skipped. The selected tests use explicit unit-test configurations and do not start the full application context or access PostgreSQL. |
 | Focused email HMAC, BCrypt, and JWT tests | PASS | `Set-Location backend; .\mvnw.cmd '-Dtest=EmailHmacServiceTest,PasswordEncoderConfigTest,JwtServiceTest' test` passed: 18 tests, 0 failures, 0 errors, 0 skipped. Tests use synthetic inputs and do not access PostgreSQL. |
 | Focused authentication, email HMAC, BCrypt, and JWT tests | PASS | `Set-Location backend; .\mvnw.cmd '-Dtest=AuthenticationServiceTest,EmailHmacServiceTest,PasswordEncoderConfigTest,JwtServiceTest' test` passed: 24 tests, 0 failures, 0 errors, 0 skipped. Authentication tests mock the repository/security collaborators and use synthetic data; no PostgreSQL access occurred. |
+| Focused lockout, authentication, HMAC, BCrypt, and JWT tests | PASS | `Set-Location backend; .\mvnw.cmd clean '-Dtest=AuthenticationServiceTest,JwtServiceTest,EmailHmacServiceTest,PasswordEncoderConfigTest' test` passed: 45 tests, 0 failures, 0 errors, 0 skipped. Includes 25 authentication-service tests; all collaborators are mocked and no PostgreSQL access occurred. |
+| Focused JWT, filter, logout, authentication, and authorization tests | PASS | `Set-Location backend; .\mvnw.cmd clean '-Dtest=JwtServiceTest,JwtAuthenticationFilterTest,SecurityConfigAuthorizationTest,AuthenticationServiceTest,RevokedTokenServiceTest,EmailHmacServiceTest,PasswordEncoderConfigTest' test` passed: 76 tests, 0 failures, 0 errors, 0 skipped. The MVC test slice ran; no database connection or Flyway execution occurred. |
+| Persistent-lockout PostgreSQL/concurrency verification | NOT RUN | Unit tests verify service behavior and lock/transaction annotations, but no PostgreSQL integration test or simultaneous-login test ran. |
+| JWT revocation PostgreSQL integration/concurrency verification | NOT RUN | Repository behavior is mocked in unit tests; V5 was not applied and no PostgreSQL revocation lookup/write or concurrent logout test ran. |
 | Frontend unit/browser tests | NOT RUN | No frontend test framework or test script was found. |
 | CI backend/frontend jobs | NOT RUN | Workflow configuration was inspected only; no recent workflow result was checked. |
 | Supplied schema-only dump vs migration/schema source | COMPLETED | Copilot compared the provided SQL dump file with V1/V2 and `database/schema.sql`; no database connection or SQL execution occurred. |
@@ -93,11 +97,27 @@ No failure is claimed for tests that were not run. The focused authentication te
 - The service returns only the user ID. It does not issue JWTs, map legacy roles, change login counters, or implement the five-failure/15-minute lockout.
 - Focused tests mock the repository and security collaborators; results are recorded in the test evidence table. No controller, frontend integration, database access, or Flyway execution occurred.
 
+## Persistent login lockout — 28 November 2026
+
+- Implemented the approved five-failure/15-minute lockout in `AuthenticationService`: failed attempts increment once; reaching five sets `locked` and `locked_until`; a lock is active until its exact expiry; expired locks reset before password verification; successful authentication clears lockout state. Unknown users use the dummy BCrypt check without a user write, inactive users do not increment, and legacy `locked=true` rows with no expiry remain locked.
+- `UserRepository` adds a pessimistic-write lookup by email HMAC, used within the service's write transaction. `User.lockedUntil` maps nullable `locked_until` as `OffsetDateTime`; failed-credential exceptions are configured not to roll back the attempt update.
+- Created `backend/src/main/resources/db/migration/V4__add_user_locked_until.sql`, which adds only `public.users.locked_until TIMESTAMPTZ NULL`. **V4 is CREATED, NOT APPLIED.** No database, SQL, or Flyway operation was performed. The supplied schema evidence reports no such column, so application/JPA compatibility remains unverified until separately authorized migration and target verification.
+- Focused test command and 45-pass result are recorded above. Tests use synthetic inputs and mocked persistence; no true concurrent PostgreSQL behavior was tested. The lockout implementation is not production-ready until V4 is separately applied and verified.
+
+## JWT logout and token revocation — 28 November 2026
+
+- Every newly issued RS256 token now has a cryptographically random `jti`; token validation rejects missing, blank, or overlength IDs while retaining issuer, audience, subject, role, issued-at, and expiry validation.
+- The JWT filter preserves the existing `Long` principal and stores only validated `jti`/expiry metadata in authentication details. It checks revocation on every accepted Bearer request before setting the security context; a revoked token receives 401 and a revocation-store data-access failure fails closed with a generic 503.
+- `POST /api/v1/auth/logout` requires authentication, obtains the current token's `jti` and expiry from filter-validated details, and returns 204 after revoking that token. Replays are denied by the filter after revocation; the repository uses an idempotent `ON CONFLICT DO NOTHING` insert for duplicate revocation attempts.
+- Created `backend/src/main/resources/db/migration/V5__create_revoked_tokens.sql` for `public.revoked_tokens(jti, revoked_at, expires_at)` and an `expires_at` index for future cleanup. **V5 is CREATED, NOT APPLIED.** No database connection, SQL, or Flyway execution occurred. No raw JWT is persisted.
+- The focused suite passed 76 tests as recorded above. There was no PostgreSQL integration/concurrency test, so transaction behavior, the native insert, lookup availability, and schema compatibility remain unverified. Logout/revocation is not production-ready until V4 and V5 are applied and PostgreSQL integration is verified.
+- No cleanup scheduler was added. A later reviewed maintenance task can remove records with `expires_at <= CURRENT_TIMESTAMP`; expired JWTs remain invalid because JWT expiry is checked before revocation lookup.
+
 ## Pending and blocked work
 
-- **BLOCKED:** Before any role mapping or migration, confirm that supplied account-row and Flyway-history evidence applies to the exact target and is sufficiently current. User-reported local outputs do not establish other environments; no mapping or migration is approved.
-- **BLOCKED:** Resolve identity/token, role mapping, schema, and deployment decisions before dependent implementation.
-- **IN PROGRESS:** Complete authentication only after resolving canonical role/JWT claim handling and approved lockout persistence; then implement authorization, ownership, encryption, domain APIs, booking rules, STOMP, and connected role workflows.
+- **BLOCKED:** Before applying V3, V4, or V5, inspect user rows and Flyway history for the exact target and confirm current migration state. User-reported local outputs do not establish other environments. No migration execution is approved by creating these files.
+- **BLOCKED:** Resolve remaining bootstrap, cookie/CSRF, WebSocket hand-off, and deployment decisions before their dependent implementation.
+- **IN PROGRESS:** Complete authentication hardening and database verification; then implement domain ownership/privacy, encryption, booking rules, STOMP, and connected role workflows.
 - **NOT STARTED:** Create and execute the assignment's 30+ test cases and required external delivery materials.
 
 See the [roadmap](./implementation-roadmap.md) for dependencies and the [technical-debt register](./technical-debt.md) for risks.

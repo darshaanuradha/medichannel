@@ -11,6 +11,7 @@ import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
 import java.security.GeneralSecurityException;
 import java.security.KeyFactory;
+import java.security.SecureRandom;
 import java.security.interfaces.RSAPrivateKey;
 import java.security.interfaces.RSAPublicKey;
 import java.security.spec.PKCS8EncodedKeySpec;
@@ -29,6 +30,8 @@ public class JwtService {
     private static final String PRIVATE_KEY_PROPERTY = "medichannel.security.jwt.private-key-pem";
     private static final String PUBLIC_KEY_PROPERTY = "medichannel.security.jwt.public-key-pem";
     private static final String ROLE_CLAIM = "role";
+    private static final int MAX_JWT_ID_LENGTH = 128;
+    private static final SecureRandom JTI_RANDOM = new SecureRandom();
     private static final Set<String> CANONICAL_ROLES =
             Set.of("ADMIN", "CUSTOMER", "DOCTOR", "MANAGER");
 
@@ -69,6 +72,7 @@ public class JwtService {
                 .issuer(issuer)
                 .audience(audience)
                 .subject(subject)
+                .jwtID(generateJwtId())
                 .issueTime(Date.from(issuedAt))
                 .expirationTime(Date.from(issuedAt.plus(lifetime)));
         if (role != null) {
@@ -112,6 +116,7 @@ public class JwtService {
                     || !claims.getAudience().contains(requiredValue(properties.getAudience(), "audience"))
                     || claims.getSubject() == null
                     || claims.getSubject().isBlank()
+                    || !isValidJwtId(claims.getJWTID())
                     || issuedAt == null
                     || issuedAt.toInstant().isAfter(now)
                     || expiration == null
@@ -203,6 +208,18 @@ public class JwtService {
             throw new IllegalStateException("JWT token lifetime must be a positive duration");
         }
         return lifetime;
+    }
+
+    private static String generateJwtId() {
+        byte[] randomBytes = new byte[32];
+        JTI_RANDOM.nextBytes(randomBytes);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(randomBytes);
+    }
+
+    private static boolean isValidJwtId(String jwtId) {
+        return jwtId != null
+                && !jwtId.isBlank()
+                && jwtId.length() <= MAX_JWT_ID_LENGTH;
     }
 
     public static final class TokenValidationException extends RuntimeException {

@@ -60,3 +60,14 @@ Record significant project decisions with their reason and effect. Each entry st
 - **Data impact and compatibility:** Creating the SQL file changes no data. Applying it will fail if existing values do not satisfy the new check. The user-reported zero-row result applies only to one historical local query; the target's current data and other environments are not verified. Do not infer mappings, and verify application writers are compatible before execution.
 - **Rollout and recovery:** Do not execute V3 without separate authorization and target-specific row/history inspection. PostgreSQL/Flyway transactional DDL is expected to roll back a failed constraint validation; verify on a disposable database before any real run. After successful application, restoring the legacy constraint may fail if canonical values exist; plan recovery through a reviewed forward migration/data plan.
 - **Effect:** V3 was created at `backend/src/main/resources/db/migration/V3__enforce_canonical_user_roles.sql` and was not applied by this task. No database update is claimed. This approval does not authorize role mapping, database access, or migration execution.
+
+## DEC-007 — Approve JWT ID revocation and logout
+
+- **Date:** 28 November 2026
+- **Decision maker:** User.
+- **Status:** APPROVED FOR IMPLEMENTATION AND V5 CREATION; NOT APPLIED.
+- **Decision:** Issue each access token with a cryptographically random unique `jti`; persist revoked IDs only (never raw JWTs) with `revoked_at` and `expires_at`; check revocation on every authenticated request; have logout revoke only the current validated token. Keep the existing `Long` user-ID principal, carrying validated `jti` and expiry separately in authentication details.
+- **Migration:** Create V5 for `public.revoked_tokens(jti VARCHAR(128) PRIMARY KEY, revoked_at TIMESTAMPTZ NOT NULL, expires_at TIMESTAMPTZ NOT NULL)`. An `expires_at` index is included to support later cleanup. **V5 is created but not applied.** No database access, SQL execution, or Flyway run is authorized by this decision.
+- **Duplicate requests and cleanup:** Revocation inserts are idempotent on `jti`. No cleanup scheduler is included. A later reviewed maintenance task may delete records after expiry; expired JWTs remain invalid because JWT expiry is checked before revocation lookup.
+- **Verification boundary:** Focused unit/MVC tests may use synthetic keys and mocked repositories. The feature is not production-ready until V4 and V5 are separately applied and PostgreSQL persistence, availability/fail-closed behavior, and relevant concurrency are verified.
+- **Effect:** Do not store raw JWTs or change role mapping, lockout behavior, frontend, CI/CD, deployment, or infrastructure. Do not execute V4/V5 or access a database under this approval.

@@ -4,6 +4,9 @@ import com.medichannel.backend.dto.AuthenticationResult;
 import com.medichannel.backend.dto.LoginRequest;
 import com.medichannel.backend.entity.User;
 import com.medichannel.backend.repository.UserRepository;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.OffsetDateTime;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -16,11 +19,14 @@ import org.springframework.transaction.annotation.Transactional;
 public class AuthenticationService {
 
     private static final String INVALID_CREDENTIALS_MESSAGE = "Invalid email or password";
+    private static final int MAX_FAILED_LOGIN_ATTEMPTS = 5;
+    private static final Duration LOCK_DURATION = Duration.ofMinutes(15);
 
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final EmailHmacService emailHmacService;
     private final JwtService jwtService;
+    private final Clock clock;
     private final String dummyPasswordHash;
 
     public AuthenticationService(
@@ -28,19 +34,29 @@ public class AuthenticationService {
             PasswordEncoder passwordEncoder,
             EmailHmacService emailHmacService,
             JwtService jwtService) {
+        this(userRepository, passwordEncoder, emailHmacService, jwtService, Clock.systemUTC());
+    }
+
+    AuthenticationService(
+            UserRepository userRepository,
+            PasswordEncoder passwordEncoder,
+            EmailHmacService emailHmacService,
+            JwtService jwtService,
+            Clock clock) {
         this.userRepository = Objects.requireNonNull(userRepository);
         this.passwordEncoder = Objects.requireNonNull(passwordEncoder);
         this.emailHmacService = Objects.requireNonNull(emailHmacService);
         this.jwtService = Objects.requireNonNull(jwtService);
+        this.clock = Objects.requireNonNull(clock);
         this.dummyPasswordHash = passwordEncoder.encode(UUID.randomUUID().toString());
     }
 
-    @Transactional(readOnly = true)
+    @Transactional(noRollbackFor = BadCredentialsException.class)
     public AuthenticationResult authenticate(LoginRequest request) {
         Objects.requireNonNull(request, "Login request must not be null");
 
         String emailHmac = emailHmacService.computeEmailHmac(request.email());
-        Optional<User> userResult = userRepository.findByEmailHmac(emailHmac);
+        Optional<User> userResult = userRepository.findByEmailHmacForUpdate(emailHmac);
         String passwordHash = userResult
                 .map(User::getPasswordHash)
                 .orElse(dummyPasswordHash);
@@ -51,10 +67,34 @@ public class AuthenticationService {
         }
 
         User user = userResult.get();
-        if (!passwordMatches || !user.isActive() || user.isLocked()) {
+        if (!user.isActive()) {
             throw new BadCredentialsException(INVALID_CREDENTIALS_MESSAGE);
         }
 
+        OffsetDateTime now = OffsetDateTime.now(clock);
+        boolean expiredLock = false;
+        if (user.isLocked()) {
+            OffsetDateTime lockedUntil = user.getLockedUntil();
+            if (lockedUntil == null || lockedUntil.isAfter(now)) {
+                throw new BadCredentialsException(INVALID_CREDENTIALS_MESSAGE);
+            }
+            resetLockout(user);
+            expiredLock = true;
+        }
+
+        if (!passwordMatches) {
+            int failedAttempts = Math.addExact(user.getFailedLoginAttempts(), 1);
+            user.setFailedLoginAttempts(failedAttempts);
+            if (failedAttempts >= MAX_FAILED_LOGIN_ATTEMPTS) {
+                user.setLocked(true);
+                user.setLockedUntil(now.plus(LOCK_DURATION));
+            }
+            throw new BadCredentialsException(INVALID_CREDENTIALS_MESSAGE);
+        }
+
+        if (!expiredLock) {
+            resetLockout(user);
+        }
         String canonicalRole = resolveCanonicalRole(user.getRole());
         Long userId = user.getId();
         if (userId == null) {
@@ -63,6 +103,12 @@ public class AuthenticationService {
 
         return new AuthenticationResult(
                 jwtService.generateToken(userId.toString(), canonicalRole));
+    }
+
+    private static void resetLockout(User user) {
+        user.setFailedLoginAttempts(0);
+        user.setLocked(false);
+        user.setLockedUntil(null);
     }
 
     private static String resolveCanonicalRole(String storedRole) {

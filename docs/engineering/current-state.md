@@ -21,9 +21,9 @@
 - `HealthController` provides health and database-health routes under `/api/v1`.
 - The CRUD demonstration has controller, service, repository, entity, DTOs, request validation, and CRUD routes.
 - Flyway source includes V1 for `crud_test_records` and V2 for MediChannel tables; JPA is configured to validate mapped entities.
-- `SecurityConfig` permits all requests and disables CSRF, form login, and HTTP Basic. Authentication, role authorization, and ownership checks are absent.
+- `SecurityConfig` uses stateless JWT authentication, allows login and health checks publicly, restricts the CRUD demonstration to the four canonical roles, and denies unmatched routes. No MediChannel domain endpoints exist yet; assignment-specific ownership and clinical-data authorization are therefore not implemented. CSRF, form login, and HTTP Basic are disabled.
 - `GlobalExceptionHandler` maps broad runtime exceptions to 404; do not treat it as a complete API error contract.
-- A Spring-managed BCrypt `PasswordEncoder` with strength 12, an RS256 `JwtService`, an email HMAC-SHA256 helper, and a login credential-verification service are implemented and unit tested. The service uses the HMAC lookup and BCrypt, rejects unknown/inactive/locked accounts with a generic error, and returns only the user ID. No login controller, JWT issuance from login, role mapping/authorization, or lockout counter/expiry handling is implemented. No registration flow, AES-256-GCM field encryption, NIC HMAC flow, STOMP endpoint/message mapping, ownership checks, or HTTP cookie flow was found in backend source.
+- A Spring-managed BCrypt `PasswordEncoder` with strength 12, an RS256 `JwtService`, an email HMAC-SHA256 helper, and `POST /api/v1/auth/login` are implemented. Issued JWTs have unique random `jti` values. The JWT filter validates tokens and checks server-side revocation before authenticating; `POST /api/v1/auth/logout` revokes only the current token ID and expiry while preserving the `Long` user-ID principal. V5 adds the revocation table but is **created, not applied**. V4 is also created but not applied for `locked_until`; the supplied database evidence predates both and does not contain either addition. The focused tests pass, but PostgreSQL persistence/concurrency and schema compatibility are unverified. Registration, AES-256-GCM field encryption, NIC HMAC, STOMP endpoint/message mapping, assignment-specific ownership enforcement, and the HTTP cookie flow remain unimplemented.
 - A tracked `backend/flyway-error.txt` artifact exists. Its contents were not inspected because it may contain stack traces or connection details.
 
 ### Frontend
@@ -36,17 +36,17 @@
 
 ### Database source (not live state)
 
-- V1 defines one CRUD table. V2 and `database/schema.sql` describe the same 14 domain tables and 11 explicit indexes; the standalone schema omits V1's CRUD table. V3 has been created to replace only `users_role_check` with the canonical uppercase role set; it was not applied by this task.
-- The CRUD-test table and `users` have JPA entity/repository mappings; other domain tables remain unmapped. The `User` mapping has not been verified against a live database, and its presence does not implement authentication behavior.
+- V1 defines one CRUD table. V2 and `database/schema.sql` describe the same 14 domain tables and 11 explicit indexes; the standalone schema omits V1's CRUD table. V3 (canonical role constraint), V4 (`locked_until`), and V5 (revoked-token records) have been created but not applied by this task.
+- The CRUD-test table, `users`, and the new `revoked_tokens` table have JPA entity/repository mappings; other domain tables remain unmapped. The supplied database evidence predates V4/V5 and does not establish that either column/table exists in the current database. No live database compatibility check was performed.
 - `DB_URL`, `DB_USERNAME`, and `DB_PASSWORD` are referenced by backend properties. No profile-specific Spring configuration file was found. The tracked properties file has an inline password fallback; its value is not recorded here.
-- The user reports a successful local PostgreSQL 18.6 read-only connection; supplied query outputs report successful V1/V2 history and zero users at query time. Copilot did not establish that connection or independently verify those outputs. Copilot inspected the supplied schema-only dump as a file and compared it with V1/V2; the structures match, but the dump's origin/capture time and currentness were not independently verified. V3 is a created migration file only; no database update is claimed, and current database state remains unverified. The dump contains no row data. See the [database verification report](./database-verification-report.md).
+- The user reports a successful local PostgreSQL 18.6 read-only connection; supplied query outputs report successful V1/V2 history and zero users at query time. Copilot did not establish that connection or independently verify those outputs. Copilot inspected the supplied schema-only dump as a file and compared it with V1/V2; the structures match, but the dump's origin/capture time and currentness were not independently verified. V3 and V4 are created but not applied; no database update is claimed, and current database state remains unverified. The dump contains no row data. See the [database verification report](./database-verification-report.md).
 
 ## Assignment compliance snapshot
 
 | Area | Status | Evidence summary |
 |---|---|---|
 | Health and CRUD foundation | PARTIALLY IMPLEMENTED | Real source paths exist; no application tests were run for this audit. |
-| Authentication, roles, ownership, and privacy | PARTIALLY IMPLEMENTED | Credential verification exists in a backend service, but no login controller, JWT issuance from login, role authorization, ownership enforcement, or clinical-data privacy boundary exists. |
+| Authentication, roles, ownership, and privacy | PARTIALLY IMPLEMENTED | Login, canonical-role JWT issuance, revocation-aware filtering, logout, route authorization, and lockout logic have focused unit coverage. Registration, domain ownership/privacy enforcement, PostgreSQL integration, and V4/V5 application/verification remain incomplete. |
 | Booking, sessions, and lifecycle | NOT IMPLEMENTED | No domain API/service/entity; SQL is only partial schema support. |
 | Medical records, encryption, and payment behavior | NOT IMPLEMENTED | Schema fields/tables exist; service and cryptographic behavior do not. |
 | WebSockets, chat, and notifications | NOT IMPLEMENTED | No broker, handlers, client, or authorization. |
@@ -69,7 +69,9 @@ No assignment requirement is recorded as **COMPLETED AND VERIFIED** based on thi
 ## Verification limitations
 
 - Copilot did not perform a PostgreSQL catalog inspection or execute SQL. The user supplied outputs from a successful local read-only session and a schema-only dump that Copilot compared with source SQL. No SQL write, Flyway execution, backend startup, or deployment test was performed.
-- The only discovered application-context test is `BackendApplicationTests.contextLoads`; it was not run. Focused authentication, HMAC, BCrypt, and JWT unit tests passed on 28 November 2026, but do not verify database persistence or HTTP integration.
+- The only discovered application-context test is `BackendApplicationTests.contextLoads`; it was not run. On 28 November 2026, `Set-Location backend; .\mvnw.cmd clean '-Dtest=AuthenticationServiceTest,JwtServiceTest,EmailHmacServiceTest,PasswordEncoderConfigTest' test` passed 45 tests (0 failures/errors/skips). These are focused unit tests; they do not verify PostgreSQL persistence, actual concurrent logins, HTTP integration, or application startup.
+- V4 is **created, not applied**. No Flyway command, database connection, SQL execution, or data change occurred for the lockout task. The pessimistic lock/transaction annotations were inspected in unit tests, but a PostgreSQL concurrency test was not performed.
+- On 28 November 2026, `Set-Location backend; .\mvnw.cmd clean '-Dtest=JwtServiceTest,JwtAuthenticationFilterTest,SecurityConfigAuthorizationTest,AuthenticationServiceTest,RevokedTokenServiceTest,EmailHmacServiceTest,PasswordEncoderConfigTest' test` passed 76 tests (0 failures/errors/skips). The MVC test slice started, but no full backend startup, database connection, Flyway execution, or PostgreSQL integration/concurrency test occurred. V5 is **created, not applied**.
 - No frontend unit, integration, or browser tests were found.
 - CI configuration is evidence of intended checks, not evidence that those checks passed in a recent run.
 
