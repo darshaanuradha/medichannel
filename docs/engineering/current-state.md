@@ -23,7 +23,7 @@
 - Flyway source includes V1 for `crud_test_records` and V2 for MediChannel tables; JPA is configured to validate mapped entities.
 - `SecurityConfig` permits all requests and disables CSRF, form login, and HTTP Basic. Authentication, role authorization, and ownership checks are absent.
 - `GlobalExceptionHandler` maps broad runtime exceptions to 404; do not treat it as a complete API error contract.
-- A Spring-managed BCrypt `PasswordEncoder` with strength 12 and a backend `JwtService` for RS256 signing/validation are implemented and unit tested. Neither is wired into login, registration, password persistence, or an HTTP cookie flow. No domain API, STOMP endpoint/message mapping, role authorization, ownership checks, or personal/medical-data cryptographic handling was found in backend source.
+- A Spring-managed BCrypt `PasswordEncoder` with strength 12, an RS256 `JwtService`, an email HMAC-SHA256 helper, and a login credential-verification service are implemented and unit tested. The service uses the HMAC lookup and BCrypt, rejects unknown/inactive/locked accounts with a generic error, and returns only the user ID. No login controller, JWT issuance from login, role mapping/authorization, or lockout counter/expiry handling is implemented. No registration flow, AES-256-GCM field encryption, NIC HMAC flow, STOMP endpoint/message mapping, ownership checks, or HTTP cookie flow was found in backend source.
 - A tracked `backend/flyway-error.txt` artifact exists. Its contents were not inspected because it may contain stack traces or connection details.
 
 ### Frontend
@@ -46,7 +46,7 @@
 | Area | Status | Evidence summary |
 |---|---|---|
 | Health and CRUD foundation | PARTIALLY IMPLEMENTED | Real source paths exist; no application tests were run for this audit. |
-| Authentication, roles, ownership, and privacy | NOT IMPLEMENTED | Security permits all; no auth or authorization services. |
+| Authentication, roles, ownership, and privacy | PARTIALLY IMPLEMENTED | Credential verification exists in a backend service, but no login controller, JWT issuance from login, role authorization, ownership enforcement, or clinical-data privacy boundary exists. |
 | Booking, sessions, and lifecycle | NOT IMPLEMENTED | No domain API/service/entity; SQL is only partial schema support. |
 | Medical records, encryption, and payment behavior | NOT IMPLEMENTED | Schema fields/tables exist; service and cryptographic behavior do not. |
 | WebSockets, chat, and notifications | NOT IMPLEMENTED | No broker, handlers, client, or authorization. |
@@ -69,7 +69,7 @@ No assignment requirement is recorded as **COMPLETED AND VERIFIED** based on thi
 ## Verification limitations
 
 - Copilot did not perform a PostgreSQL catalog inspection or execute SQL. The user supplied outputs from a successful local read-only session and a schema-only dump that Copilot compared with source SQL. No SQL write, Flyway execution, backend startup, or deployment test was performed.
-- The only discovered application-context test is `BackendApplicationTests.contextLoads`; it was not run. Focused BCrypt/JWT unit tests passed on 28 November 2026, but do not verify database persistence or authentication flows.
+- The only discovered application-context test is `BackendApplicationTests.contextLoads`; it was not run. Focused authentication, HMAC, BCrypt, and JWT unit tests passed on 28 November 2026, but do not verify database persistence or HTTP integration.
 - No frontend unit, integration, or browser tests were found.
 - CI configuration is evidence of intended checks, not evidence that those checks passed in a recent run.
 
