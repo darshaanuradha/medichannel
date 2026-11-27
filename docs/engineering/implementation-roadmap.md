@@ -10,7 +10,7 @@ The repository currently has health checks and a CRUD demonstration; most health
 
 | Priority | Work item | Status | Dependencies and exit evidence |
 |---|---|---|---|
-| P0 | Approve the authentication/security contract: identity/token issuer and validation, Next.js cookie boundary, REST forwarding, logout, STOMP hand-off, and assignment-role mapping. | NOT STARTED | Confirm unknowns before defining endpoints or token transport. Record the approved design in the decision log. |
+| P0 | Approve the authentication/security contract: identity/token issuer and validation, Next.js cookie boundary, REST forwarding, logout, STOMP hand-off, and assignment-role mapping. | PARTIALLY COMPLETED | Architecture is approved with conditions in [authentication-security-contract.md](./authentication-security-contract.md). Before any role mapping/migration, inspect actual database records and Flyway history; finalize secure one-time bootstrap details; verify assignment wording and routing before treating WebSocket handshake as final. Authentication implementation remains NOT STARTED and needs separate authorization. |
 | P0 | Establish protected backend authentication, role authorization, resource ownership, and clinical-data privacy. | NOT STARTED | Depends on P0 design. Test anonymous, wrong-role, wrong-owner, and MANAGER/ADMIN clinical-data denial before adding sensitive APIs. |
 | P0 | Reconcile role/session/appointment schema semantics with the selected assignment and reviewed source SQL. | BLOCKED | Resolve CUSTOMER/MANAGER, online-session room nullability, required statuses, payment cardinality, and history retention. Obtain migration impact/rollout/recovery review and approval before any migration execution. Live schema is unverified. |
 | P1 | Implement encryption, HMAC lookup, password hashing, and safe secret configuration. | NOT STARTED | Key custody and field format must be approved. Include randomized-IV, tamper, lookup, password-hash, logging, and secret-handling tests. |
@@ -23,7 +23,7 @@ The repository currently has health checks and a CRUD demonstration; most health
 
 ## Dependency order
 
-1. Approve identity, token, role, schema, and deployment decisions that the source documents do not settle.
+1. Satisfy the approved contract's gates: authorized read-only review of actual account rows and Flyway history before any role mapping/migration; finalize secure one-time ADMIN bootstrap details; verify WebSocket wording and routing compatibility. Then obtain separate authorization for implementation.
 2. Implement and verify backend authorization/privacy and persistence/security foundations.
 3. Implement a secure doctor/session/booking vertical slice and test business-rule boundaries and concurrency.
 4. Connect frontend workflows, then implement secured realtime features.

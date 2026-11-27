@@ -11,6 +11,7 @@
 | Health/CRUD foundation | PARTIALLY COMPLETED | Backend source contains health and CRUD-test routes; the source audit did not execute its test. |
 | MediChannel domain workflows | NOT STARTED | Schema and UI route shells exist, but no assignment healthcare workflow is implemented. |
 | Authentication, authorization, privacy, and encryption | NOT STARTED | No working authentication/role/ownership or crypto implementation was found; do not expose protected workflows. |
+| Authentication/security contract | PARTIALLY COMPLETED | Architecture approved with conditions and recorded in [authentication-security-contract.md](./authentication-security-contract.md); implementation remains NOT STARTED pending those conditions and separate task authorization. |
 | Sessions, booking, payments, medical records, and realtime | NOT STARTED | No implemented domain services/APIs or STOMP flows were found. |
 | Actual database verification | BLOCKED | No authorized read-only catalog session was established. Developer-supplied database/version/history details remain unverified. |
 | Assignment test/delivery evidence | NOT STARTED | No 30-case test report or assignment delivery artifacts were found in the repository. |
@@ -27,6 +28,15 @@ These are project progress statuses, not claims that assignment requirements are
 - Removed unsupported live-feature/deployment claims and sensitive team/infrastructure details from the root README without changing runtime configuration.
 - Noted the tracked `backend/flyway-error.txt` filename; its contents were not inspected because it may contain stack traces or connection details.
 
+## Authentication/security contract approval — 27 November 2026
+
+- **Status:** PARTIALLY COMPLETED; the user approved the architecture with conditions. This records a design decision only, not implementation.
+- Updated [authentication-security-contract.md](./authentication-security-contract.md) to distinguish approved decisions, mandatory conditions, and unresolved implementation details.
+- Recorded the approval and conditions in [decision-log.md](./decision-log.md); updated the roadmap approval gate. Authentication implementation remains NOT STARTED.
+- **Conditions:** inspect actual database records and Flyway migration history before any role mapping/migration; use secure one-time server-side first-ADMIN bootstrap with no hardcoded/default password; keep cookie-authenticated WebSocket handshake provisional until assignment wording and routing compatibility are verified.
+- No application source, tests, SQL/migrations, manifests, environment files, CI/CD, hosting, or infrastructure were changed. No database access, application startup, or migration was performed.
+- No application tests were run; this was documentation-only work.
+
 ## Test and verification record
 
 | Check | Result | Notes |
@@ -36,7 +46,10 @@ These are project progress statuses, not claims that assignment requirements are
 | CI backend/frontend jobs | NOT RUN | Workflow configuration was inspected only; no recent workflow result was checked. |
 | Live database/catalog comparison | BLOCKED | Read-only connection could not be established; no SQL or migration was run. |
 | Live deployment/HTTPS/WSS/API routing | NOT RUN | No endpoint was contacted. |
-| `git diff --check` | PASS | Executed after the documentation edits; no whitespace errors were reported. |
+| Prior audit `git diff --check` | PASS | Executed after the earlier documentation synchronization; this is historical evidence, not the current proposal check. |
+| Prior contract proposal `git diff --check` | PASS | Historical check before this approval update; the current update is checked separately below. |
+| Current approval update `git diff --check` | PASS | Run after updating this record; no whitespace errors were reported. |
+| Authentication contract source/document consistency | PASS | Reviewed the proposal against current security/CORS/schema/frontend evidence and the assignment; unresolved points remain explicitly marked. |
 
 No test failure is claimed because no application test command was run. Do not treat configured CI jobs, schema presence, or generated UI as passing behavior.
 
@@ -67,6 +80,20 @@ Documentation modified or created by the audit:
 
 The worktree already contained an edited `.github/copilot-instructions.md` and an untracked `database-verification-report.md` from earlier user-authorized work; both were preserved and integrated. No changes were made to application source, tests, SQL/migrations, package manifests, environment files, assignment sources, generated `frontend/AGENTS.md`, CI workflows, hosting, or infrastructure. Nothing was committed or pushed.
 
-## Next recommended task
+### Files changed for the authentication/security contract proposal
 
-Approve the authentication/security contract (token issuer and validation, Next.js cookie boundary, REST forwarding, logout, STOMP hand-off, and assignment-role mapping) before implementing protected healthcare APIs. This is the single prerequisite for safely building the assignment's protected domain workflows.
+- `docs/engineering/authentication-security-contract.md` — created as a proposed contract.
+- `docs/engineering/progress.md` — recorded proposal status and verification boundaries.
+- `docs/engineering/decision-log.md` — added DEC-004 as proposed and not approved.
+- `docs/engineering/implementation-roadmap.md` — marked contract approval IN PROGRESS; implementation remains NOT STARTED.
+
+### Files changed to record conditional approval
+
+- `docs/engineering/authentication-security-contract.md` — records APPROVED WITH CONDITIONS, approved decisions, mandatory conditions, and unresolved details.
+- `docs/engineering/progress.md` — records conditional approval; authentication implementation remains NOT STARTED.
+- `docs/engineering/decision-log.md` — updates DEC-004 to APPROVED WITH CONDITIONS.
+- `docs/engineering/implementation-roadmap.md` — marks contract approval PARTIALLY COMPLETED; implementation remains NOT STARTED.
+
+## Next prerequisite (not started)
+
+Obtain separate authorization for read-only inspection of actual account-role records and Flyway history before any role mapping or migration. This prerequisite has not been started; approval of the architecture does not authorize implementation.
