@@ -10,7 +10,7 @@
 |---|---|---|
 | Health/CRUD foundation | PARTIALLY COMPLETED | Backend source contains health and CRUD-test routes; the source audit did not execute its test. |
 | MediChannel domain workflows | NOT STARTED | Schema and UI route shells exist, but no assignment healthcare workflow is implemented. |
-| Authentication, authorization, privacy, and encryption | NOT STARTED | No working authentication/role/ownership or crypto implementation was found; do not expose protected workflows. |
+| Authentication, authorization, privacy, and encryption | NOT STARTED | A standalone BCrypt `PasswordEncoder` bean at strength 12 is tested but not connected to authentication or password persistence. Login/registration, authorization, privacy enforcement, and personal/medical-data encryption remain unimplemented; do not expose protected workflows. |
 | Authentication/security contract | PARTIALLY COMPLETED | Architecture approved with conditions and recorded in [authentication-security-contract.md](./authentication-security-contract.md); implementation remains NOT STARTED pending those conditions and separate task authorization. |
 | Sessions, booking, payments, medical records, and realtime | NOT STARTED | No implemented domain services/APIs or STOMP flows were found. |
 | Database schema/source reconciliation | COMPLETED | The user-supplied schema-only dump was structurally compared with V1/V2 and `database/schema.sql` and matches. This is a file-to-source comparison, not a Copilot database connection. |

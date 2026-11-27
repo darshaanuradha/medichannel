@@ -1,6 +1,6 @@
 # MediChannel Current State
 
-**Review date:** 27 November 2026
+**Review date:** 28 November 2026
 **Requirements authority:** The user selected the populated [`assignment-specification.md`](../assignment/assignment-specification.md) for this audit and selected its Section 15 deployment target over its conflicting DEP-002 row and the original DOCX. See the [decision log](./decision-log.md).
 **Evidence boundary:** Repository/source/configuration was inspected. The user supplied a schema-only PostgreSQL dump and outputs from a successful local read-only connection. Copilot inspected the dump as a file and compared it with source SQL, but did not connect to PostgreSQL or independently verify the dump's origin/capture time, a production endpoint, or a live user journey.
 
@@ -23,7 +23,7 @@
 - Flyway source includes V1 for `crud_test_records` and V2 for MediChannel tables; JPA is configured to validate mapped entities.
 - `SecurityConfig` permits all requests and disables CSRF, form login, and HTTP Basic. Authentication, role authorization, and ownership checks are absent.
 - `GlobalExceptionHandler` maps broad runtime exceptions to 404; do not treat it as a complete API error contract.
-- No domain API, STOMP endpoint/message mapping, JWT flow, password hashing, or cryptographic data handling was found in backend source.
+- A Spring-managed BCrypt `PasswordEncoder` with strength 12 is implemented and unit tested, but is not wired into login, registration, or password persistence. No domain API, STOMP endpoint/message mapping, JWT flow, role authorization, ownership checks, or personal/medical-data cryptographic handling was found in backend source.
 - A tracked `backend/flyway-error.txt` artifact exists. Its contents were not inspected because it may contain stack traces or connection details.
 
 ### Frontend
