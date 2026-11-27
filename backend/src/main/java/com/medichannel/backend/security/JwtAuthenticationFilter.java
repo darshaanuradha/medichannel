@@ -1,0 +1,129 @@
+package com.medichannel.backend.security;
+
+import com.medichannel.backend.service.JwtService;
+import com.nimbusds.jwt.JWTClaimsSet;
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
+import java.util.List;
+import java.util.Set;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContext;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.web.filter.OncePerRequestFilter;
+
+public class JwtAuthenticationFilter extends OncePerRequestFilter {
+
+    private static final String AUTHORIZATION_HEADER = "Authorization";
+    private static final String BEARER_SCHEME = "Bearer";
+    private static final Set<String> CANONICAL_ROLES =
+            Set.of("ADMIN", "CUSTOMER", "DOCTOR", "MANAGER");
+
+    private final JwtService jwtService;
+
+    public JwtAuthenticationFilter(JwtService jwtService) {
+        this.jwtService = jwtService;
+    }
+
+    @Override
+    protected void doFilterInternal(
+            HttpServletRequest request,
+            HttpServletResponse response,
+            FilterChain filterChain) throws ServletException, IOException {
+        SecurityContextHolder.clearContext();
+
+        String authorizationHeader = request.getHeader(AUTHORIZATION_HEADER);
+        if (authorizationHeader == null) {
+            filterChain.doFilter(request, response);
+            return;
+        }
+
+        String header = authorizationHeader.trim();
+        int separator = firstWhitespaceIndex(header);
+        String scheme = separator < 0 ? header : header.substring(0, separator);
+        if (!BEARER_SCHEME.equalsIgnoreCase(scheme)) {
+            filterChain.doFilter(request, response);
+            return;
+        }
+
+        if (separator < 0) {
+            reject(response);
+            return;
+        }
+
+        String token = header.substring(separator).trim();
+        if (token.isEmpty() || containsWhitespace(token)) {
+            reject(response);
+            return;
+        }
+
+        JWTClaimsSet claims;
+        try {
+            claims = jwtService.validateToken(token);
+        } catch (JwtService.TokenValidationException exception) {
+            reject(response);
+            return;
+        }
+
+        Object roleClaim = claims.getClaim("role");
+        if (!(roleClaim instanceof String role) || !CANONICAL_ROLES.contains(role)) {
+            reject(response);
+            return;
+        }
+
+        Long userId = parseUserId(claims.getSubject());
+        if (userId == null) {
+            reject(response);
+            return;
+        }
+
+        UsernamePasswordAuthenticationToken authentication =
+                new UsernamePasswordAuthenticationToken(
+                        userId,
+                        null,
+                        List.of(new SimpleGrantedAuthority("ROLE_" + role)));
+        SecurityContext context = SecurityContextHolder.createEmptyContext();
+        context.setAuthentication(authentication);
+        SecurityContextHolder.setContext(context);
+        filterChain.doFilter(request, response);
+    }
+
+    private static int firstWhitespaceIndex(String value) {
+        for (int index = 0; index < value.length(); index++) {
+            if (Character.isWhitespace(value.charAt(index))) {
+                return index;
+            }
+        }
+        return -1;
+    }
+
+    private static boolean containsWhitespace(String value) {
+        for (int index = 0; index < value.length(); index++) {
+            if (Character.isWhitespace(value.charAt(index))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static Long parseUserId(String subject) {
+        if (subject == null) {
+            return null;
+        }
+
+        try {
+            long userId = Long.parseLong(subject);
+            return userId > 0 && Long.toString(userId).equals(subject) ? userId : null;
+        } catch (NumberFormatException exception) {
+            return null;
+        }
+    }
+
+    private static void reject(HttpServletResponse response) {
+        SecurityContextHolder.clearContext();
+        response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+    }
+}

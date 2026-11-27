@@ -1,6 +1,6 @@
 # MediChannel Database Schema Verification Report
 
-**Review date:** 27 November 2026
+**Review date:** 28 November 2026
 **Scope:** Read-only verification; no database or application data was changed. The user selected the populated `docs/assignment/assignment-specification.md` as the assignment authority and its Section 15 deployment target over DEP-002 and the DOCX; see `decision-log.md`.
 
 ## 1. Executive summary
@@ -13,12 +13,12 @@ Source review and comparison against the user-supplied PostgreSQL 18.6 schema-on
 - Normalized DDL in V2 and `database/schema.sql` is equivalent. The standalone schema has transaction markers and omits V1's CRUD-test table.
 - All 15 application-table definitions in the dump match their V1/V2 definitions, including columns, types, nullability, defaults, identity properties, keys, constraints, foreign-key actions, and explicit indexes.
 - The dump contains one additional, expected Flyway metadata table, `flyway_schema_history`; it is not application schema.
-- Only `crud_test_records` is mapped by a JPA entity/repository.
+- `crud_test_records` and `users` are mapped by JPA entities/repositories; other domain tables remain unmapped.
 - Several source-level mismatches with the assignment affect role names, online sessions, booking integrity, lifecycle statuses, encryption assurance, and historical retention.
 
 The user reports that the supplied schema-only dump was produced from `medichannel_dev` using PostgreSQL/pg_dump 18.6. Copilot inspected the dump file itself (not the database connection). It contains 15 application tables plus `flyway_schema_history`, 16 tables total. The dump confirms the 10-column `users` definition, legacy lowercase role constraint, and absence of `locked_until`. Earlier user terminal evidence reports successful V1/V2 Flyway history and zero user rows.
 
-**Verification outcome:** Copilot did not connect to PostgreSQL or independently verify the dump's origin, capture time, data, or Flyway history rows. The supplied dump provides complete structural evidence for a source-to-dump comparison; no application-table structural differences were found. User-reported Flyway success and zero-row findings remain user-provided terminal evidence. This update does not approve or implement V3 changes. The authentication contract remains **APPROVED WITH CONDITIONS**: do not map/migrate roles before inspecting actual rows and Flyway history (the supplied evidence documents that inspection for this local database, but does not authorize a migration); first ADMIN creation must use a secure one-time server-side bootstrap with no hardcoded/default password; and the cookie-authenticated WebSocket handshake remains provisional pending assignment-wording and routing-compatibility verification.
+**Verification outcome:** Copilot did not connect to PostgreSQL or independently verify the dump's origin, capture time, data, or Flyway history rows. The supplied dump provides complete structural evidence for a source-to-dump comparison; no application-table structural differences were found. User-reported Flyway success and zero-row findings remain user-provided terminal evidence. A subsequent user approval authorized creation of V3 to replace only `users_role_check`; [V3](../../backend/src/main/resources/db/migration/V3__enforce_canonical_user_roles.sql) is created but was not applied by this task. No database update is claimed. The authentication contract remains **APPROVED WITH CONDITIONS**: do not map/migrate role values before inspecting actual target rows and Flyway history; first ADMIN creation must use a secure one-time server-side bootstrap with no hardcoded/default password; and the cookie-authenticated WebSocket handshake remains provisional pending assignment-wording and routing-compatibility verification.
 
 ## 2. Actual database structure
 
@@ -181,7 +181,7 @@ The dump defines `public.flyway_schema_history` with ten columns: `installed_ran
 - **Source-only:** no application table or structural definition from V1/V2 is absent from the supplied dump.
 - **Not verified:** the dump's independent provenance/currentness and its Flyway history row contents. Those require trusted source/capture confirmation or separate user-provided evidence; Copilot did not connect to the database.
 
-No table, column, constraint, FK action, or explicit application-index difference between the supplied dump and the inspected V1/V2 source was found. This is a structural comparison only; the schema-only dump contains no application row data and does not prove runtime business behavior. No V3 change is approved or implemented.
+No table, column, constraint, FK action, or explicit application-index difference between the supplied dump and the inspected V1/V2 source was found. This is a structural comparison only; the schema-only dump contains no application row data and does not prove runtime business behavior. After this comparison, V3 was created under separate approval to replace only `users_role_check`; it was not applied and does not alter the supplied dump evidence.
 
 ## 4. Assignment requirement compliance matrix
 
@@ -189,7 +189,7 @@ No table, column, constraint, FK action, or explicit application-index differenc
 
 | Requirement | Source-schema evidence | Assessment |
 |---|---|---|
-| Roles `ADMIN`, `CUSTOMER`, `DOCTOR`, `MANAGER` | Source and user-reported live `users_role_check` allow lowercase `admin`, `patient`, `doctor`, `staff`; the user reports zero user rows. | **Mismatch.** No existing local rows were reported for mapping, but the constraint still conflicts with the approved canonical roles. No mapping or migration is approved by this report. Other environments remain unverified. |
+| Roles `ADMIN`, `CUSTOMER`, `DOCTOR`, `MANAGER` | V2 and the user-reported live `users_role_check` allow lowercase `admin`, `patient`, `doctor`, `staff`; the user reported zero local user rows at query time. | **Mismatch in the supplied V2/dump evidence.** V3 has been created and approved to enforce the canonical values, but was not applied. No automatic legacy-role mapping is approved; current data and other environments remain unverified. |
 | Doctor sessions and session types | `sessions` has `doctor_id`, date/time, `session_type`, capacity, slot duration, fee and status. | **Partial.** `session_type` has no allowed-value check; bounds are only positive, not the required capacity 1–60 and duration 5–30. |
 | Physical and online sessions | `sessions.room_id` is required for every row; `session_type` is a free-form string. | **Mismatch/partial.** Online sessions cannot omit a room under this schema; no source constraint distinguishes the two types. |
 | Session statuses and overlap | Session check permits `scheduled`, `in_progress`, `completed`, `cancelled`; doctor/room FKs exist. | **Incomplete.** Required `OPEN` is absent; no overlap constraint or service logic is established by these SQL files. |
@@ -220,7 +220,7 @@ The assignment baseline is the user-selected [Markdown specification](../assignm
 2. **Session model cannot represent the stated online case cleanly:** `sessions.room_id NOT NULL`; status check omits `OPEN`; capacity/duration checks do not enforce upper/lower assignment ranges; session type is unconstrained. Source: V2 `sessions`.
 3. **Booking correctness is not guaranteed by the schema:** no active-booking uniqueness, capacity linkage, overlap protection, or transactional allocator is present. Existing uniqueness on `(session_id, appointment_number)` prevents duplicate pairs but does not guarantee no reuse or safe allocation. Source: V2 `appointments` and `sessions`.
 4. **Appointment statuses conflict with required workflow:** `ARRIVED` and `IN_CONSULTATION` are missing from the check constraint. Source: V2 `appointments_status_check`.
-5. **Application mapping does not cover domain schema:** only the CRUD demonstration has an entity/repository. The existing JPA mapping cannot validate the domain tables. Source: [entity](../../backend/src/main/java/com/medichannel/backend/entity/CrudTestRecord.java) and [repository](../../backend/src/main/java/com/medichannel/backend/repository/CrudTestRepository.java).
+5. **Application mapping does not cover most domain schema:** the CRUD demonstration and `users` have entity/repository mappings; the other domain tables remain unmapped. Existing JPA mappings do not validate those tables. Sources: [CrudTestRecord](../../backend/src/main/java/com/medichannel/backend/entity/CrudTestRecord.java), [CrudTestRepository](../../backend/src/main/java/com/medichannel/backend/repository/CrudTestRepository.java), [User](../../backend/src/main/java/com/medichannel/backend/entity/User.java), and [UserRepository](../../backend/src/main/java/com/medichannel/backend/repository/UserRepository.java).
 6. **Database credential fallback is tracked:** [application.properties](../../backend/src/main/resources/application.properties) contains an inline database-password fallback. Its value is intentionally omitted. This conflicts with the assignment's environment-only secret requirement.
 
 ## 7. Medium-priority problems
@@ -231,34 +231,35 @@ The assignment baseline is the user-selected [Markdown specification](../assignm
 4. **Chat length and privacy are not constrained in schema.** The assignment specifies messages up to 1000 characters and strict patient/treating-doctor access; neither follows from the present columns/FKs.
 5. **Deployment configuration only partially matches the selected assignment target.** The user selected Section 15 of the Markdown (Neon/Supabase, API/WebSockets on AWS EC2, frontend on Vercel) over the conflicting DEP-002 row and DOCX (Render/Railway for the API). The existing workflow deploys backend/frontend artifacts to AWS and does not provision PostgreSQL or deploy the frontend to Vercel. This does not identify which database the local instance is; confirm deployment separately before comparing it.
 
-## 8. Implications for future V3 planning
+## 8. V3 planning and migration status
 
-These are migration-planning implications only; **no V3 change is approved or implemented here**. The approved authentication contract and all three mandatory conditions remain in force.
+The canonical `users.role` constraint change is approved for migration-file creation and the V3 file is created; **it was not applied by this task**. Other V3 changes remain unapproved. The approved authentication contract and all three mandatory conditions remain in force.
 
-- **Role constraint:** the supplied local query reported zero user rows, so there were no local role values to map at that time. The existing constraint still permits only legacy lowercase values and conflicts with the approved canonical roles. A future migration may need to replace that constraint, but changing it requires separate approval and does not authorize assuming mappings in other environments. The user's V1/V2 history evidence satisfies the inspection precondition for this reported local database only; it is not migration approval.
+- **Role constraint and data compatibility:** V3 drops only `users_role_check` and adds a case-sensitive check for `ADMIN`, `CUSTOMER`, `DOCTOR`, and `MANAGER`; `role VARCHAR(30) NOT NULL` and all other objects remain unchanged. V3 performs no row conversion. Applying it will fail validation if any existing row contains a legacy or otherwise disallowed value. The user-reported zero-row result is historical evidence for one local query only, not proof of current data or other environments. Inspect the exact target's user rows and Flyway history before execution; do not infer role mappings.
+- **Rollout and recovery:** do not apply V3 until the target data is compatible and the application version that writes canonical values is ready. PostgreSQL/Flyway normally runs this DDL transactionally, so a failed constraint validation should roll back the constraint replacement; verify this with a disposable-database migration test before any real execution. After a successful application, restoring the legacy constraint may fail if canonical values have been written; recovery must be planned as a reviewed forward migration/data plan, not an automatic rollback.
 - **Timed lockout:** `locked` and `failed_login_attempts` exist, but the live `users` evidence reports no `locked_until`. A durable 15-minute lock expiry therefore remains a potential schema requirement; exact counter-reset/concurrency behavior is unresolved.
 - **Temporary staff passwords:** `active` supports account activation/deactivation, and `password_hash` supports storing a hash. The source/live `users` definition has no reported forced-password-change state. A persistent marker may be needed to enforce the required first-login password change.
 - **Logout revocation:** the supplied 16-table list has no dedicated token-revocation table. Server-side logout revocation is approved in the authentication contract, but its persistence mechanism is unresolved; a revocation table is only a candidate, not an approved V3 design.
 - **Existing fields:** `email_hmac` already has a unique constraint, so do not propose a duplicate uniqueness index without new evidence. The supplied dump confirms the `audit_logs` definition; append-only enforcement is not established by its DDL. No extra audit table is established as necessary.
 - **Application behavior:** BCrypt, bootstrap, authentication/authorization, HMAC calculation, cookie/CSRF handling, and audit event writing require application behavior; table presence alone does not provide them. First ADMIN must use a secure one-time server-side bootstrap with no hardcoded/default password. Cookie-authenticated WebSocket handshake remains provisional pending assignment and routing verification.
 
-Any future V3 proposal must remain forward-only, account for this reported database's V1/V2 success history, reconcile `schema.sql`, include a data-impact/rollout/recovery review, and receive separate user approval before implementation or execution.
+Any further migration proposal must remain forward-only, account for the reported database's V1/V2 history, reconcile `schema.sql`, include a data-impact/rollout/recovery review, and receive separate user approval before creation or execution. V3's creation approval does not authorize execution.
 
 ## 9. Recommended correction order
 
 1. Preserve the supplied schema-only dump and its user-reported provenance alongside this report; no additional table DDL is needed for this source-to-dump structural reconciliation. Keep Flyway success-history claims explicitly attributed to the user's terminal evidence.
-2. Resolve role names, physical/online room semantics, required status values, payment cardinality, and history-retention policy against the assignment before proposing schema changes.
+2. The canonical role names are approved and V3's role-check file is created; inspect exact target rows/history and resolve any legacy values before V3 execution. Resolve remaining physical/online room semantics, required status values, payment cardinality, and history-retention policy before proposing other schema changes.
 3. Design reviewed, ordered migrations only for subsequently approved changes; do not edit V1/V2 in place. Assess existing-data compatibility, rollout, and recovery before any migration execution.
 4. Implement and test service-level booking, authorization, privacy, encryption, and retention behavior; do not treat DDL presence as proof of these features.
 5. Validate any later approved migrations and constraints against a disposable PostgreSQL 18.6 database, including concurrency and lifecycle boundaries, before deployment.
 
-No correction or migration was performed as part of this verification.
+No database correction or migration execution was performed as part of this verification; the separately approved V3 file was created but not applied.
 
 ## 10. Questions requiring confirmation
 
 1. Is any independent verification of the supplied dump's origin or capture time required? Do not provide credentials or connection strings. This report does not claim Copilot independently connected to the database.
 2. Are other environments in scope, and have their user records and Flyway histories been inspected before any role mapping is proposed?
-3. Should canonical assignment roles replace the lowercase role constraint in a future, separately approved migration? The reported local role distribution is empty, but no migration is authorized here.
+3. Before V3 execution, has the exact target's `users` data and Flyway history been inspected, and how should any legacy role values be handled? No automatic mapping is authorized.
 4. Should online sessions have a nullable room, and what exact `session_type` values are approved?
 5. Does the payment workflow permit one payment record per appointment, or can it require multiple/partial payment records?
 6. Which historical records must survive account/session deletion, and should cascade paths be disallowed?

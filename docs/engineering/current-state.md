@@ -36,10 +36,10 @@
 
 ### Database source (not live state)
 
-- V1 defines one CRUD table. V2 and `database/schema.sql` describe the same 14 domain tables and 11 explicit indexes; the standalone schema omits V1's CRUD table.
+- V1 defines one CRUD table. V2 and `database/schema.sql` describe the same 14 domain tables and 11 explicit indexes; the standalone schema omits V1's CRUD table. V3 has been created to replace only `users_role_check` with the canonical uppercase role set; it was not applied by this task.
 - The CRUD-test table and `users` have JPA entity/repository mappings; other domain tables remain unmapped. The `User` mapping has not been verified against a live database, and its presence does not implement authentication behavior.
 - `DB_URL`, `DB_USERNAME`, and `DB_PASSWORD` are referenced by backend properties. No profile-specific Spring configuration file was found. The tracked properties file has an inline password fallback; its value is not recorded here.
-- The user reports a successful local PostgreSQL 18.6 read-only connection; supplied query outputs report successful V1/V2 history and zero users at query time. Copilot did not establish that connection or independently verify those outputs. Copilot inspected the supplied schema-only dump as a file and compared it with V1/V2; the structures match, but the dump's origin/capture time and currentness were not independently verified. The dump contains no row data. See the [database verification report](./database-verification-report.md).
+- The user reports a successful local PostgreSQL 18.6 read-only connection; supplied query outputs report successful V1/V2 history and zero users at query time. Copilot did not establish that connection or independently verify those outputs. Copilot inspected the supplied schema-only dump as a file and compared it with V1/V2; the structures match, but the dump's origin/capture time and currentness were not independently verified. V3 is a created migration file only; no database update is claimed, and current database state remains unverified. The dump contains no row data. See the [database verification report](./database-verification-report.md).
 
 ## Assignment compliance snapshot
 

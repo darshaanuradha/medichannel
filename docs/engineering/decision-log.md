@@ -1,6 +1,6 @@
 # MediChannel Decision Log
 
-Record significant project decisions with their reason and effect. This log preserves the source decision made for the 27 November 2026 audit; it does not authorize implementation, migration, or deployment work.
+Record significant project decisions with their reason and effect. Each entry states its authorization scope; no entry authorizes migration execution or deployment unless explicitly stated.
 
 ## DEC-001 — Use populated Markdown specification and Section 15 deployment target
 
@@ -38,7 +38,7 @@ Record significant project decisions with their reason and effect. This log pres
 - **Mandatory conditions:** (1) Do not map or migrate existing database role values until actual database records and Flyway migration history have both been inspected. (2) First ADMIN creation must use a secure, one-time server-side bootstrap; never use a hardcoded/default administrator password. (3) Cookie-authenticated WebSocket handshake remains provisional until assignment wording and existing deployment/routing compatibility are verified.
 - **Reason:** Record the user's security architecture approval while retaining safeguards for unknown database contents, bootstrap secrets, and WebSocket routing.
 - **Known unresolved matters:** Exact issuer/audience identifiers, claim serialization, key custody/rotation values, bootstrap inputs and trigger, CSRF token mechanism and trusted origin, lockout concurrency/reset semantics, revocation persistence, customer password recovery, actual role mapping, and WebSocket routing/assignment interpretation.
-- **Effect:** Architectural direction is approved with conditions; authentication implementation remains NOT STARTED. This approval does not authorize application/source changes, schema changes, migration execution, database access, environment changes, CI/CD, hosting, infrastructure, or deployment work.
+- **Effect:** Architectural direction is approved with conditions; this decision alone does not authorize application/source changes, schema changes, migration execution, database access, environment changes, CI/CD, hosting, infrastructure, or deployment work. DEC-006 separately authorizes creation of the canonical role-check migration only.
 - **Next gate:** Resolve the conditions and implementation details, then obtain a separate implementation-task authorization. Do not begin implementation under this decision-log update.
 
 ## DEC-005 — Record BR-01/04/08 semantics for future design
@@ -48,4 +48,15 @@ Record significant project decisions with their reason and effect. This log pres
 - **Status:** APPROVED FOR DOCUMENTATION/DESIGN ONLY.
 - **Decision:** For future schema design, PHYSICAL sessions require a physical room and ONLINE sessions may have `room_id` NULL. BR-04 active appointment statuses are `BOOKED`, `ARRIVED`, and `IN_CONSULTATION`; `COMPLETED`, `CANCELLED`, and `NO_SHOW` are terminal. The online lifecycle is `BOOKED` → `IN_CONSULTATION` → `COMPLETED`; an unattended appointment may become `NO_SHOW` under applicable session rules, and cancellation follows BR-07. Do not introduce `CONFIRMED`.
 - **Reason:** Record the user's approved interpretation of the assignment wording without changing the assignment source or treating current schema values as compliant.
-- **Effect:** Documentation/design semantics only. The existing schema, application, and migration history are unchanged. This decision does not approve V3, a migration, implementation, or migration execution.
+- **Effect:** Documentation/design semantics only. The existing schema, application, and migration history were unchanged by this decision. It does not itself approve V3 or migration execution; DEC-006 separately approves creation of the role-check migration only.
+
+## DEC-006 — Approve creation of canonical user-role constraint migration
+
+- **Date:** 28 November 2026
+- **Decision maker:** User.
+- **Status:** APPROVED FOR MIGRATION CREATION ONLY; NOT APPLIED.
+- **Decision:** Create V3 replacing only `users_role_check` so `users.role` allows exactly `ADMIN`, `CUSTOMER`, `DOCTOR`, and `MANAGER`. Keep `VARCHAR(30) NOT NULL`; do not rename columns, alter other constraints, or convert legacy role values.
+- **Reason:** Enforce the approved canonical role vocabulary at the schema constraint.
+- **Data impact and compatibility:** Creating the SQL file changes no data. Applying it will fail if existing values do not satisfy the new check. The user-reported zero-row result applies only to one historical local query; the target's current data and other environments are not verified. Do not infer mappings, and verify application writers are compatible before execution.
+- **Rollout and recovery:** Do not execute V3 without separate authorization and target-specific row/history inspection. PostgreSQL/Flyway transactional DDL is expected to roll back a failed constraint validation; verify on a disposable database before any real run. After successful application, restoring the legacy constraint may fail if canonical values exist; plan recovery through a reviewed forward migration/data plan.
+- **Effect:** V3 was created at `backend/src/main/resources/db/migration/V3__enforce_canonical_user_roles.sql` and was not applied by this task. No database update is claimed. This approval does not authorize role mapping, database access, or migration execution.

@@ -22,11 +22,15 @@ import java.time.Instant;
 import java.util.Base64;
 import java.util.Date;
 import java.util.Objects;
+import java.util.Set;
 
 public class JwtService {
 
     private static final String PRIVATE_KEY_PROPERTY = "medichannel.security.jwt.private-key-pem";
     private static final String PUBLIC_KEY_PROPERTY = "medichannel.security.jwt.public-key-pem";
+    private static final String ROLE_CLAIM = "role";
+    private static final Set<String> CANONICAL_ROLES =
+            Set.of("ADMIN", "CUSTOMER", "DOCTOR", "MANAGER");
 
     private final JwtProperties properties;
     private final Clock clock;
@@ -41,6 +45,17 @@ public class JwtService {
     }
 
     public String generateToken(String subject) {
+        return generateTokenInternal(subject, null);
+    }
+
+    public String generateToken(String subject, String role) {
+        if (!CANONICAL_ROLES.contains(role)) {
+            throw new IllegalArgumentException("JWT role must be canonical");
+        }
+        return generateTokenInternal(subject, role);
+    }
+
+    private String generateTokenInternal(String subject, String role) {
         if (subject == null || subject.isBlank()) {
             throw new IllegalArgumentException("JWT subject must not be blank");
         }
@@ -50,13 +65,16 @@ public class JwtService {
         Duration lifetime = requiredLifetime();
         Instant issuedAt = clock.instant();
 
-        JWTClaimsSet claims = new JWTClaimsSet.Builder()
+        JWTClaimsSet.Builder claimsBuilder = new JWTClaimsSet.Builder()
                 .issuer(issuer)
                 .audience(audience)
                 .subject(subject)
                 .issueTime(Date.from(issuedAt))
-                .expirationTime(Date.from(issuedAt.plus(lifetime)))
-                .build();
+                .expirationTime(Date.from(issuedAt.plus(lifetime)));
+        if (role != null) {
+            claimsBuilder.claim(ROLE_CLAIM, role);
+        }
+        JWTClaimsSet claims = claimsBuilder.build();
         SignedJWT signedJwt = new SignedJWT(
                 new JWSHeader.Builder(JWSAlgorithm.RS256)
                         .type(JOSEObjectType.JWT)

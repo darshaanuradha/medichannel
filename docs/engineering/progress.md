@@ -13,7 +13,7 @@
 | Authentication, authorization, privacy, and encryption | PARTIALLY COMPLETED | BCrypt `PasswordEncoder`, RS256 `JwtService`, `User` mapping/repository, email HMAC-SHA256 helper, and a unit-tested credential-verification service are present. No login controller, JWT issuance from login, role mapping/authorization, registration, lockout, privacy enforcement, NIC HMAC, or AES-256-GCM field encryption exists; do not expose protected workflows. |
 | Authentication/security contract | PARTIALLY COMPLETED | Architecture approved with conditions and recorded in [authentication-security-contract.md](./authentication-security-contract.md); a backend credential-verification foundation is implemented, but full authentication and mandatory conditions remain incomplete. |
 | Sessions, booking, payments, medical records, and realtime | NOT STARTED | No implemented domain services/APIs or STOMP flows were found. |
-| Database schema/source reconciliation | COMPLETED | The user-supplied schema-only dump was structurally compared with V1/V2 and `database/schema.sql` and matches. This is a file-to-source comparison, not a Copilot database connection. |
+| Database schema/source reconciliation | COMPLETED | The user-supplied schema-only dump was structurally compared with V1/V2 and `database/schema.sql` and matches. A separate approved V3 role-check migration file is now created but not applied; this is not evidence of a database update. |
 | Current database rows and other environments | BLOCKED | The schema-only dump has no table rows. Data in other tables, current state, and other environments are not established by the supplied evidence. |
 | Assignment test/delivery evidence | NOT STARTED | No 30-case test report or assignment delivery artifacts were found in the repository. |
 | Documentation audit and synchronization | COMPLETED | Maintained documentation was updated from repository evidence; no application, SQL, CI/CD, hosting, or infrastructure files were changed. |
@@ -45,7 +45,7 @@ These are project progress statuses, not claims that assignment requirements are
 - The dump structurally matches the V1/V2 application-table definitions, as documented in [database-verification-report.md](./database-verification-report.md). The schema-only dump contains no application rows and cannot establish current rows in other tables or data in other environments.
 - A schema object alone does not establish runtime behavior. Domain workflows and authentication remain NOT STARTED.
 - Recorded for future design only: PHYSICAL sessions require a physical room; ONLINE sessions may have `room_id` NULL. BR-04 active statuses are BOOKED, ARRIVED, IN_CONSULTATION; COMPLETED, CANCELLED, NO_SHOW are terminal. Online flow is BOOKED -> IN_CONSULTATION -> COMPLETED; NO_SHOW and cancellation follow the assignment's applicable rules. Do not introduce CONFIRMED.
-- These decisions authorize documentation/design only, not implementation, V3, schema changes, or migration execution.
+- These BR decisions authorize documentation/design only and do not themselves authorize V3 or migration execution. The later V3 role-check file creation is separately approved under DEC-006; it was not applied.
 
 ## Test and verification record
 
@@ -60,6 +60,7 @@ These are project progress statuses, not claims that assignment requirements are
 | CI backend/frontend jobs | NOT RUN | Workflow configuration was inspected only; no recent workflow result was checked. |
 | Supplied schema-only dump vs migration/schema source | COMPLETED | Copilot compared the provided SQL dump file with V1/V2 and `database/schema.sql`; no database connection or SQL execution occurred. |
 | Copilot direct PostgreSQL inspection | NOT RUN | Copilot did not connect or execute SQL. User terminal outputs report local V1/V2 success and zero users at query time; other table data and other environments remain unverified. |
+| V3 role-check migration static inspection | PASS | Confirmed the file drops and re-adds only `users_role_check`, keeps the existing `role VARCHAR(30) NOT NULL`, and permits only the four approved uppercase values. No migration was executed. |
 | Live deployment/HTTPS/WSS/API routing | NOT RUN | No endpoint was contacted. |
 | Prior audit `git diff --check` | PASS | Executed after the earlier documentation synchronization; this is historical evidence, not the current proposal check. |
 | Prior contract proposal `git diff --check` | PASS | Historical check before this approval update; the current update is checked separately below. |
@@ -79,6 +80,12 @@ No failure is claimed for tests that were not run. The focused authentication te
 - Added a standalone HMAC-SHA256 helper for email lookup. It applies the approved `trim()` and `toLowerCase(Locale.ROOT)` normalization and returns lowercase hexadecimal.
 - The dedicated key is read from `medichannel.security.email-hmac.key` or the approved `MEDICCHANNEL_SECURITY_EMAIL_HMAC_KEY` environment variable. No key value is recorded; missing and shorter-than-32-byte UTF-8 keys fail explicitly.
 - The helper is used by the credential-verification service for repository lookup. Registration, NIC HMAC, AES-256-GCM field encryption, and authorization remain NOT IMPLEMENTED. No database or Flyway access occurred.
+
+## Canonical role-check migration — 28 November 2026
+
+- Created `backend/src/main/resources/db/migration/V3__enforce_canonical_user_roles.sql` under explicit user approval. It replaces only `users_role_check` with a case-sensitive check permitting `ADMIN`, `CUSTOMER`, `DOCTOR`, and `MANAGER`; `role VARCHAR(30) NOT NULL` is unchanged.
+- **Created, not applied.** No Flyway command, database connection, SQL execution, or data change occurred. Do not claim the database has been updated.
+- Applying V3 will fail if existing rows contain legacy lowercase or other disallowed values. The user-reported zero-row output is historical and does not establish current or other-environment data. Inspect the exact target's rows and migration history and plan application compatibility/recovery before any separately authorized execution. No automatic role mapping is approved.
 
 ## Login credential-verification foundation — 28 November 2026
 

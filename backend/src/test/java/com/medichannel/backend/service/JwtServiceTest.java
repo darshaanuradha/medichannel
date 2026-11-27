@@ -76,6 +76,26 @@ class JwtServiceTest {
     }
 
     @Test
+    void generatesTokenWithCanonicalRoleClaim() throws Exception {
+        String token = jwtService.generateToken("42", "DOCTOR");
+        SignedJWT signedJwt = SignedJWT.parse(token);
+        JWTClaimsSet claims = signedJwt.getJWTClaimsSet();
+
+        assertEquals(JWSAlgorithm.RS256, signedJwt.getHeader().getAlgorithm());
+        assertEquals("42", claims.getSubject());
+        assertEquals("DOCTOR", claims.getStringClaim("role"));
+        assertEquals("medichannel-api", claims.getIssuer());
+        assertEquals("medichannel-bff", claims.getAudience().getFirst());
+        assertEquals(ISSUED_AT, claims.getIssueTime().toInstant());
+        assertEquals(ISSUED_AT.plus(Duration.ofMinutes(15)), claims.getExpirationTime().toInstant());
+    }
+
+    @Test
+    void rejectsNonCanonicalRoleClaim() {
+        assertThrows(IllegalArgumentException.class, () -> jwtService.generateToken("42", "doctor"));
+    }
+
+    @Test
     void validatesSignatureAndReturnsClaims() {
         String token = jwtService.generateToken("synthetic-subject");
 

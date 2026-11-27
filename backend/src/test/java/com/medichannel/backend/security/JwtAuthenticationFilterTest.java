@@ -1,0 +1,174 @@
+package com.medichannel.backend.security;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+
+import com.medichannel.backend.config.JwtProperties;
+import com.medichannel.backend.service.JwtService;
+import com.nimbusds.jose.JWSAlgorithm;
+import com.nimbusds.jose.JWSHeader;
+import com.nimbusds.jose.crypto.RSASSASigner;
+import com.nimbusds.jwt.JWTClaimsSet;
+import com.nimbusds.jwt.SignedJWT;
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.http.HttpServletResponse;
+import java.security.KeyPair;
+import java.security.KeyPairGenerator;
+import java.security.interfaces.RSAPrivateKey;
+import java.time.Instant;
+import java.util.Base64;
+import java.util.Date;
+import java.util.List;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContextHolder;
+
+class JwtAuthenticationFilterTest {
+
+    private static final String ISSUER = "medichannel-api";
+    private static final String AUDIENCE = "medichannel-bff";
+    private static final String USER_ID = "42";
+
+    private JwtService jwtService;
+    private JwtAuthenticationFilter filter;
+    private KeyPair keyPair;
+
+    @BeforeEach
+    void setUp() throws Exception {
+        SecurityContextHolder.clearContext();
+        KeyPairGenerator generator = KeyPairGenerator.getInstance("RSA");
+        generator.initialize(2048);
+        keyPair = generator.generateKeyPair();
+
+        JwtProperties properties = new JwtProperties();
+        properties.setPrivateKeyPem(toPem("PRIVATE KEY", keyPair.getPrivate().getEncoded()));
+        properties.setPublicKeyPem(toPem("PUBLIC KEY", keyPair.getPublic().getEncoded()));
+        properties.setIssuer(ISSUER);
+        properties.setAudience(AUDIENCE);
+        jwtService = new JwtService(properties);
+        filter = new JwtAuthenticationFilter(jwtService);
+    }
+
+    @AfterEach
+    void tearDown() {
+        SecurityContextHolder.clearContext();
+    }
+
+    @Test
+    void validTokenCreatesAuthenticatedPrincipalAndRoleAuthority() throws Exception {
+        String token = jwtService.generateToken(USER_ID, "DOCTOR");
+        MockHttpServletRequest request = requestWithBearer(token);
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        FilterChain chain = mock(FilterChain.class);
+
+        filter.doFilter(request, response, chain);
+
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        assertTrue(authentication.isAuthenticated());
+        assertEquals(42L, authentication.getPrincipal());
+        assertEquals(
+                List.of(new SimpleGrantedAuthority("ROLE_DOCTOR")),
+                authentication.getAuthorities());
+        verify(chain).doFilter(request, response);
+    }
+
+    @Test
+    void missingTokenContinuesUnauthenticated() throws Exception {
+        SecurityContextHolder.getContext().setAuthentication(existingAuthentication());
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        FilterChain chain = mock(FilterChain.class);
+
+        filter.doFilter(request, response, chain);
+
+        assertNull(SecurityContextHolder.getContext().getAuthentication());
+        assertEquals(HttpServletResponse.SC_OK, response.getStatus());
+        verify(chain).doFilter(request, response);
+    }
+
+    @Test
+    void expiredTokenIsRejectedWithoutAuthentication() throws Exception {
+        assertRejected(signedToken("CUSTOMER", Instant.now().minusSeconds(120), Instant.now().minusSeconds(60)));
+    }
+
+    @Test
+    void malformedTokenIsRejectedWithoutLeakingValidationDetails() throws Exception {
+        assertRejected("not.a.jwt");
+    }
+
+    @Test
+    void unsupportedRoleIsRejectedAfterSignatureValidation() throws Exception {
+        String token = signedToken("staff", Instant.now().minusSeconds(1), Instant.now().plusSeconds(60));
+
+        assertRejected(token);
+    }
+
+    @Test
+    void nonBearerAuthorizationSchemeIsNotAccepted() throws Exception {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.addHeader("Authorization", "Basic synthetic");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        FilterChain chain = mock(FilterChain.class);
+
+        filter.doFilter(request, response, chain);
+
+        assertNull(SecurityContextHolder.getContext().getAuthentication());
+        verify(chain).doFilter(request, response);
+    }
+
+    private void assertRejected(String token) throws Exception {
+        SecurityContextHolder.getContext().setAuthentication(existingAuthentication());
+        MockHttpServletRequest request = requestWithBearer(token);
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        FilterChain chain = mock(FilterChain.class);
+
+        filter.doFilter(request, response, chain);
+
+        assertEquals(HttpServletResponse.SC_UNAUTHORIZED, response.getStatus());
+        assertEquals("", response.getContentAsString());
+        assertNull(SecurityContextHolder.getContext().getAuthentication());
+        verify(chain, never()).doFilter(request, response);
+    }
+
+    private String signedToken(String role, Instant issuedAt, Instant expiresAt) throws Exception {
+        JWTClaimsSet claims = new JWTClaimsSet.Builder()
+                .issuer(ISSUER)
+                .audience(AUDIENCE)
+                .subject(USER_ID)
+                .issueTime(Date.from(issuedAt))
+                .expirationTime(Date.from(expiresAt))
+                .claim("role", role)
+                .build();
+        SignedJWT signedJwt = new SignedJWT(new JWSHeader(JWSAlgorithm.RS256), claims);
+        signedJwt.sign(new RSASSASigner((RSAPrivateKey) keyPair.getPrivate()));
+        return signedJwt.serialize();
+    }
+
+    private static MockHttpServletRequest requestWithBearer(String token) {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.addHeader("Authorization", "Bearer " + token);
+        return request;
+    }
+
+    private static Authentication existingAuthentication() {
+        return UsernamePasswordAuthenticationToken.authenticated(
+                "prior-principal", null, List.of(new SimpleGrantedAuthority("ROLE_ADMIN")));
+    }
+
+    private static String toPem(String label, byte[] encodedKey) {
+        String body = Base64.getMimeEncoder(64, new byte[] {'\n'}).encodeToString(encodedKey);
+        return "-----BEGIN " + label + "-----\n"
+                + body
+                + "\n-----END " + label + "-----";
+    }
+}
