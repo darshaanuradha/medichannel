@@ -204,7 +204,7 @@ No table, column, constraint, FK action, or explicit application-index differenc
 | Feedback | `feedback` has appointment/doctor FKs, rating check 1–5, comment and status. | **Partial schema only.** No submit/moderation behavior is established. Its appointment FK cascades on delete. |
 | Audit logs | `audit_logs` records user/action/entity/IP/time fields. | **Partial schema only.** No append-only enforcement or audit events are established. User deletion sets the FK to null. |
 | Historical retention | Several FKs use `ON DELETE RESTRICT` or `SET NULL`; others use `CASCADE`. | **Mismatch/risk.** Cascades from users to patients/doctors, appointments to chat/feedback, and users to notifications can remove related history. No general status-only retention policy is encoded. |
-| Required keys, constraints, indexes | Source declares PK/FK/UNIQUE/NOT NULL/CHECK constraints and 11 explicit indexes. | **Present in source; live presence unverified.** |
+| Required keys, constraints, indexes | Source declares PK/FK/UNIQUE/NOT NULL/CHECK constraints and 11 explicit application indexes. | **Present in source; their definitions structurally match the user-supplied schema-only dump.** Copilot did not connect to PostgreSQL or independently verify the dump's origin/capture time. |
 
 The assignment baseline is the user-selected [Markdown specification](../assignment/assignment-specification.md), particularly its business rules, privacy, encryption, and database sections. The engineering interpretation is also recorded in [requirements-traceability.md](./requirements-traceability.md).
 

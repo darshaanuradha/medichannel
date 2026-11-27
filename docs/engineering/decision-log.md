@@ -24,9 +24,10 @@ Record significant project decisions with their reason and effect. This log pres
 
 - **Date:** 27 November 2026
 - **Decision maker:** Audit evidence rule
-- **Decision:** Treat database name/version/Flyway history supplied by a developer as unverified until confirmed through approved read-only access. Treat workflow configuration as configuration evidence, not proof of a successful or live deployment.
-- **Reason:** The read-only catalog session was not established and no production/live endpoint was tested.
-- **Impact:** Current-state and database reports explicitly distinguish source definitions, supplied evidence, and independently verified runtime evidence.
+- **Decision:** Distinguish repository/source inspection, user-performed read-only database outputs, user-supplied database artifacts, and direct Copilot database inspection. Never claim direct Copilot inspection unless it occurred. Treat workflow configuration as configuration evidence, not proof of a successful or live deployment.
+- **Evidence update — 28 November 2026:** The user supplied local PostgreSQL query outputs reporting successful V1/V2 history and zero users at query time, and a schema-only dump. Copilot inspected the dump as a file and compared it with V1/V2; the database verification report records a structural match. Copilot did not connect to PostgreSQL or execute SQL. The dump contains no table rows and does not establish current data in other tables or any other environment.
+- **Reason:** An earlier Copilot-led catalog session was not established; later user-performed read-only evidence and the supplied dump must retain their distinct provenance.
+- **Impact:** Documentation records what the user reported and what Copilot inspected without converting either into a claim of independent live verification or runtime behavior.
 
 ## DEC-004 — Approve authentication and security architecture with conditions
 
@@ -39,3 +40,12 @@ Record significant project decisions with their reason and effect. This log pres
 - **Known unresolved matters:** Exact issuer/audience identifiers, claim serialization, key custody/rotation values, bootstrap inputs and trigger, CSRF token mechanism and trusted origin, lockout concurrency/reset semantics, revocation persistence, customer password recovery, actual role mapping, and WebSocket routing/assignment interpretation.
 - **Effect:** Architectural direction is approved with conditions; authentication implementation remains NOT STARTED. This approval does not authorize application/source changes, schema changes, migration execution, database access, environment changes, CI/CD, hosting, infrastructure, or deployment work.
 - **Next gate:** Resolve the conditions and implementation details, then obtain a separate implementation-task authorization. Do not begin implementation under this decision-log update.
+
+## DEC-005 — Record BR-01/04/08 semantics for future design
+
+- **Date:** 28 November 2026
+- **Decision maker:** User.
+- **Status:** APPROVED FOR DOCUMENTATION/DESIGN ONLY.
+- **Decision:** For future schema design, PHYSICAL sessions require a physical room and ONLINE sessions may have `room_id` NULL. BR-04 active appointment statuses are `BOOKED`, `ARRIVED`, and `IN_CONSULTATION`; `COMPLETED`, `CANCELLED`, and `NO_SHOW` are terminal. The online lifecycle is `BOOKED` → `IN_CONSULTATION` → `COMPLETED`; an unattended appointment may become `NO_SHOW` under applicable session rules, and cancellation follows BR-07. Do not introduce `CONFIRMED`.
+- **Reason:** Record the user's approved interpretation of the assignment wording without changing the assignment source or treating current schema values as compliant.
+- **Effect:** Documentation/design semantics only. The existing schema, application, and migration history are unchanged. This decision does not approve V3, a migration, implementation, or migration execution.

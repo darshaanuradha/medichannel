@@ -2,7 +2,7 @@
 
 **Review date:** 27 November 2026
 **Requirements authority:** The user selected the populated [`assignment-specification.md`](../assignment/assignment-specification.md) for this audit and selected its Section 15 deployment target over its conflicting DEP-002 row and the original DOCX. See the [decision log](./decision-log.md).
-**Evidence boundary:** Source/configuration was inspected. No database catalog session, production endpoint, or live user journey was independently verified.
+**Evidence boundary:** Repository/source/configuration was inspected. The user supplied a schema-only PostgreSQL dump and outputs from a successful local read-only connection. Copilot inspected the dump as a file and compared it with source SQL, but did not connect to PostgreSQL or independently verify the dump's origin/capture time, a production endpoint, or a live user journey.
 
 ## Status vocabulary
 
@@ -39,7 +39,7 @@
 - V1 defines one CRUD table. V2 and `database/schema.sql` describe the same 14 domain tables and 11 explicit indexes; the standalone schema omits V1's CRUD table.
 - Only the CRUD table has a JPA entity/repository mapping. The presence of DDL does not implement domain behavior.
 - `DB_URL`, `DB_USERNAME`, and `DB_PASSWORD` are referenced by backend properties. No profile-specific Spring configuration file was found. The tracked properties file has an inline password fallback; its value is not recorded here.
-- The developer-provided PostgreSQL 18.6, database name, and V1/V2 success history were not independently verified. A prior local readiness probe did not lead to an authorized read-only catalog session. See the [database verification report](./database-verification-report.md).
+- The user reports a successful local PostgreSQL 18.6 read-only connection; supplied query outputs report successful V1/V2 history and zero users at query time. Copilot did not establish that connection or independently verify those outputs. Copilot inspected the supplied schema-only dump as a file and compared it with V1/V2; the structures match, but the dump's origin/capture time and currentness were not independently verified. The dump contains no row data. See the [database verification report](./database-verification-report.md).
 
 ## Assignment compliance snapshot
 
@@ -51,7 +51,8 @@
 | Medical records, encryption, and payment behavior | NOT IMPLEMENTED | Schema fields/tables exist; service and cryptographic behavior do not. |
 | WebSockets, chat, and notifications | NOT IMPLEMENTED | No broker, handlers, client, or authorization. |
 | Frontend healthcare workflows | NOT IMPLEMENTED | Route shells and static views exist, but no assignment healthcare workflow is connected; CRUD demo is separate. |
-| Live database structure and migration history | BLOCKED | No approved read-only catalog session was established. |
+| Supplied dump/source structural reconciliation | COMPLETED | Copilot compared the user-supplied schema-only dump with V1/V2 and found a structural match; this does not verify the dump's origin, capture time, or runtime behavior. |
+| Direct Copilot database verification | BLOCKED | Copilot did not connect to PostgreSQL. User-supplied local query outputs report successful V1/V2 history and zero users at query time; current data in other tables and other environments is not established. |
 | Live deployment, TLS, and API routing | BLOCKED | Workflow configuration is present; runtime URLs and behavior were not checked. |
 | Assignment 30-case test evidence | NOT IMPLEMENTED | One backend context-load test exists; no 30-case evidence or domain test suite was found. |
 | External assignment submission evidence | BLOCKED | Report, live accounts, confidential form, slides, recording, and submission status require external verification. |
@@ -67,7 +68,7 @@ No assignment requirement is recorded as **COMPLETED AND VERIFIED** based on thi
 
 ## Verification limitations
 
-- No PostgreSQL catalog inspection, SQL write, Flyway execution, backend startup, or deployment test was performed.
+- Copilot did not perform a PostgreSQL catalog inspection or execute SQL. The user supplied outputs from a successful local read-only session and a schema-only dump that Copilot compared with source SQL. No SQL write, Flyway execution, backend startup, or deployment test was performed.
 - The single discovered backend test is `BackendApplicationTests.contextLoads`; it was not run during the source audit.
 - No frontend unit, integration, or browser tests were found.
 - CI configuration is evidence of intended checks, not evidence that those checks passed in a recent run.

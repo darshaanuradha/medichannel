@@ -2,7 +2,7 @@
 
 **Review date:** 27 November 2026
 **Requirements authority:** The user-selected populated [assignment specification](../assignment/assignment-specification.md). The user selected Section 15 over the conflicting DEP-002 row and DOCX API-hosting target; see the [decision log](./decision-log.md).
-**Scope:** Repository/source review only. No database or live deployment was accessed.
+**Scope:** Repository/source review only by Copilot; Copilot did not access the database or live deployment. The user-supplied database evidence is described below and in the [database verification report](./database-verification-report.md).
 
 ## Critical — security and privacy
 
@@ -38,9 +38,9 @@ No appointment/session Java domain model, service, repository, or endpoint exist
 
 The dependency is present, but no broker, endpoint, message mapping, client, authorization, reconnect behavior, or notification delivery was found. Implement only after identity and event/token contracts are approved.
 
-### Database state is unverified
+### Database evidence is user-supplied; direct Copilot verification was not performed
 
-The local database was not independently inspected. PostgreSQL 18.6, database name, and V1/V2 success history are developer-provided, not verified evidence. The read-only catalog review is blocked until authorized access is available. See [database-verification-report.md](./database-verification-report.md).
+The user reports a successful local PostgreSQL 18.6 read-only connection. Supplied query outputs report successful V1/V2 history and zero users at query time. Copilot inspected the supplied schema-only dump as a file and compared it with V1/V2 and `database/schema.sql`; the structures match. Copilot did not connect to PostgreSQL or execute SQL. The dump's origin/capture time and currentness are not independently verified, it contains no row data, and current data in other tables or environments is not established by the supplied evidence. See [database-verification-report.md](./database-verification-report.md).
 
 ## Medium — frontend, tests, and delivery
 

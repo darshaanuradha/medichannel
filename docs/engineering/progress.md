@@ -1,6 +1,6 @@
 # MediChannel Project Progress
 
-**Last updated:** 27 November 2026
+**Last updated:** 28 November 2026
 **Current branch:** `dev`
 **Assignment authority:** The user-selected populated Markdown specification; the Section 15 choice over DEP-002 and the DOCX is recorded in [decision-log.md](./decision-log.md).
 
@@ -13,7 +13,8 @@
 | Authentication, authorization, privacy, and encryption | NOT STARTED | No working authentication/role/ownership or crypto implementation was found; do not expose protected workflows. |
 | Authentication/security contract | PARTIALLY COMPLETED | Architecture approved with conditions and recorded in [authentication-security-contract.md](./authentication-security-contract.md); implementation remains NOT STARTED pending those conditions and separate task authorization. |
 | Sessions, booking, payments, medical records, and realtime | NOT STARTED | No implemented domain services/APIs or STOMP flows were found. |
-| Actual database verification | BLOCKED | No authorized read-only catalog session was established. Developer-supplied database/version/history details remain unverified. |
+| Database schema/source reconciliation | COMPLETED | The user-supplied schema-only dump was structurally compared with V1/V2 and `database/schema.sql` and matches. This is a file-to-source comparison, not a Copilot database connection. |
+| Current database rows and other environments | BLOCKED | The schema-only dump has no table rows. Data in other tables, current state, and other environments are not established by the supplied evidence. |
 | Assignment test/delivery evidence | NOT STARTED | No 30-case test report or assignment delivery artifacts were found in the repository. |
 | Documentation audit and synchronization | COMPLETED | Maintained documentation was updated from repository evidence; no application, SQL, CI/CD, hosting, or infrastructure files were changed. |
 
@@ -24,6 +25,7 @@ These are project progress statuses, not claims that assignment requirements are
 - Read-only inspection of backend, frontend, schema/migrations, tests, Maven/npm configuration, CI/deployment configuration, Git state, and maintained Markdown inventory.
 - Corrected assignment authority references to the user-selected populated Markdown specification and recorded the user's Section 15 choice over DEP-002 and the DOCX.
 - Synchronized current state, architecture, roadmap, technical debt, requirement statuses, database verification context, root/frontend READMEs, and Copilot instructions.
+- Reconciled the user-supplied schema-only dump against V1/V2 and `database/schema.sql`; the comparison is structural evidence, not proof of runtime behavior or table data.
 - Created this progress log and a decision log; preserved the original assignment files and protected workflow.
 - Removed unsupported live-feature/deployment claims and sensitive team/infrastructure details from the root README without changing runtime configuration.
 - Noted the tracked `backend/flyway-error.txt` filename; its contents were not inspected because it may contain stack traces or connection details.
@@ -37,6 +39,14 @@ These are project progress statuses, not claims that assignment requirements are
 - No application source, tests, SQL/migrations, manifests, environment files, CI/CD, hosting, or infrastructure were changed. No database access, application startup, or migration was performed.
 - No application tests were run; this was documentation-only work.
 
+## Database evidence and business-rule decisions — 28 November 2026
+
+- **Evidence provenance:** the user supplied a PostgreSQL schema-only dump and prior local query outputs. The outputs report successful V1/V2 history and zero users at the time queried. Copilot inspected the dump as a file and compared it with source SQL, but did not connect to PostgreSQL or execute SQL.
+- The dump structurally matches the V1/V2 application-table definitions, as documented in [database-verification-report.md](./database-verification-report.md). The schema-only dump contains no application rows and cannot establish current rows in other tables or data in other environments.
+- A schema object alone does not establish runtime behavior. Domain workflows and authentication remain NOT STARTED.
+- Recorded for future design only: PHYSICAL sessions require a physical room; ONLINE sessions may have `room_id` NULL. BR-04 active statuses are BOOKED, ARRIVED, IN_CONSULTATION; COMPLETED, CANCELLED, NO_SHOW are terminal. Online flow is BOOKED -> IN_CONSULTATION -> COMPLETED; NO_SHOW and cancellation follow the assignment's applicable rules. Do not introduce CONFIRMED.
+- These decisions authorize documentation/design only, not implementation, V3, schema changes, or migration execution.
+
 ## Test and verification record
 
 | Check | Result | Notes |
@@ -44,7 +54,8 @@ These are project progress statuses, not claims that assignment requirements are
 | Backend `BackendApplicationTests.contextLoads` | NOT RUN | One context-load test exists. No backend startup/test was performed; database/Flyway runtime state is unverified. |
 | Frontend unit/browser tests | NOT RUN | No frontend test framework or test script was found. |
 | CI backend/frontend jobs | NOT RUN | Workflow configuration was inspected only; no recent workflow result was checked. |
-| Live database/catalog comparison | BLOCKED | Read-only connection could not be established; no SQL or migration was run. |
+| Supplied schema-only dump vs migration/schema source | COMPLETED | Copilot compared the provided SQL dump file with V1/V2 and `database/schema.sql`; no database connection or SQL execution occurred. |
+| Copilot direct PostgreSQL inspection | NOT RUN | Copilot did not connect or execute SQL. User terminal outputs report local V1/V2 success and zero users at query time; other table data and other environments remain unverified. |
 | Live deployment/HTTPS/WSS/API routing | NOT RUN | No endpoint was contacted. |
 | Prior audit `git diff --check` | PASS | Executed after the earlier documentation synchronization; this is historical evidence, not the current proposal check. |
 | Prior contract proposal `git diff --check` | PASS | Historical check before this approval update; the current update is checked separately below. |
@@ -55,7 +66,7 @@ No test failure is claimed because no application test command was run. Do not t
 
 ## Pending and blocked work
 
-- **BLOCKED:** Obtain approved read-only access to the intended database and compare its catalog/Flyway history with source.
+- **BLOCKED:** Before any role mapping or migration, confirm that supplied account-row and Flyway-history evidence applies to the exact target and is sufficiently current. User-reported local outputs do not establish other environments; no mapping or migration is approved.
 - **BLOCKED:** Resolve identity/token, role mapping, schema, and deployment decisions before dependent implementation.
 - **NOT STARTED:** Implement and test authentication, authorization, ownership, encryption, domain APIs, booking rules, STOMP, and connected role workflows.
 - **NOT STARTED:** Create and execute the assignment's 30+ test cases and required external delivery materials.
@@ -96,4 +107,4 @@ The worktree already contained an edited `.github/copilot-instructions.md` and a
 
 ## Next prerequisite (not started)
 
-Obtain separate authorization for read-only inspection of actual account-role records and Flyway history before any role mapping or migration. This prerequisite has not been started; approval of the architecture does not authorize implementation.
+Before any role mapping or migration, use evidence for the exact target database covering actual account rows and Flyway history. The user-supplied local outputs report V1/V2 success and zero users at query time, but Copilot did not independently inspect PostgreSQL and this evidence does not authorize a mapping or migration. Separate implementation/migration authorization remains required.
