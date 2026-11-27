@@ -23,7 +23,7 @@
 - Flyway source includes V1 for `crud_test_records` and V2 for MediChannel tables; JPA is configured to validate mapped entities.
 - `SecurityConfig` permits all requests and disables CSRF, form login, and HTTP Basic. Authentication, role authorization, and ownership checks are absent.
 - `GlobalExceptionHandler` maps broad runtime exceptions to 404; do not treat it as a complete API error contract.
-- A Spring-managed BCrypt `PasswordEncoder` with strength 12 is implemented and unit tested, but is not wired into login, registration, or password persistence. No domain API, STOMP endpoint/message mapping, JWT flow, role authorization, ownership checks, or personal/medical-data cryptographic handling was found in backend source.
+- A Spring-managed BCrypt `PasswordEncoder` with strength 12 and a backend `JwtService` for RS256 signing/validation are implemented and unit tested. Neither is wired into login, registration, password persistence, or an HTTP cookie flow. No domain API, STOMP endpoint/message mapping, role authorization, ownership checks, or personal/medical-data cryptographic handling was found in backend source.
 - A tracked `backend/flyway-error.txt` artifact exists. Its contents were not inspected because it may contain stack traces or connection details.
 
 ### Frontend
@@ -37,7 +37,7 @@
 ### Database source (not live state)
 
 - V1 defines one CRUD table. V2 and `database/schema.sql` describe the same 14 domain tables and 11 explicit indexes; the standalone schema omits V1's CRUD table.
-- Only the CRUD table has a JPA entity/repository mapping. The presence of DDL does not implement domain behavior.
+- The CRUD-test table and `users` have JPA entity/repository mappings; other domain tables remain unmapped. The `User` mapping has not been verified against a live database, and its presence does not implement authentication behavior.
 - `DB_URL`, `DB_USERNAME`, and `DB_PASSWORD` are referenced by backend properties. No profile-specific Spring configuration file was found. The tracked properties file has an inline password fallback; its value is not recorded here.
 - The user reports a successful local PostgreSQL 18.6 read-only connection; supplied query outputs report successful V1/V2 history and zero users at query time. Copilot did not establish that connection or independently verify those outputs. Copilot inspected the supplied schema-only dump as a file and compared it with V1/V2; the structures match, but the dump's origin/capture time and currentness were not independently verified. The dump contains no row data. See the [database verification report](./database-verification-report.md).
 
@@ -69,7 +69,7 @@ No assignment requirement is recorded as **COMPLETED AND VERIFIED** based on thi
 ## Verification limitations
 
 - Copilot did not perform a PostgreSQL catalog inspection or execute SQL. The user supplied outputs from a successful local read-only session and a schema-only dump that Copilot compared with source SQL. No SQL write, Flyway execution, backend startup, or deployment test was performed.
-- The single discovered backend test is `BackendApplicationTests.contextLoads`; it was not run during the source audit.
+- The only discovered application-context test is `BackendApplicationTests.contextLoads`; it was not run. Focused BCrypt/JWT unit tests passed on 28 November 2026, but do not verify database persistence or authentication flows.
 - No frontend unit, integration, or browser tests were found.
 - CI configuration is evidence of intended checks, not evidence that those checks passed in a recent run.
 

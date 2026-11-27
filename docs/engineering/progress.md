@@ -10,7 +10,7 @@
 |---|---|---|
 | Health/CRUD foundation | PARTIALLY COMPLETED | Backend source contains health and CRUD-test routes; the source audit did not execute its test. |
 | MediChannel domain workflows | NOT STARTED | Schema and UI route shells exist, but no assignment healthcare workflow is implemented. |
-| Authentication, authorization, privacy, and encryption | NOT STARTED | A standalone BCrypt `PasswordEncoder` bean at strength 12 is tested but not connected to authentication or password persistence. Login/registration, authorization, privacy enforcement, and personal/medical-data encryption remain unimplemented; do not expose protected workflows. |
+| Authentication, authorization, privacy, and encryption | NOT STARTED | BCrypt `PasswordEncoder`, RS256 `JwtService`, and a JPA mapping/repository for the existing `users` table are present. They are not connected to login, registration, or cookie handling. Authorization, privacy enforcement, and personal/medical-data encryption remain unimplemented; do not expose protected workflows. |
 | Authentication/security contract | PARTIALLY COMPLETED | Architecture approved with conditions and recorded in [authentication-security-contract.md](./authentication-security-contract.md); implementation remains NOT STARTED pending those conditions and separate task authorization. |
 | Sessions, booking, payments, medical records, and realtime | NOT STARTED | No implemented domain services/APIs or STOMP flows were found. |
 | Database schema/source reconciliation | COMPLETED | The user-supplied schema-only dump was structurally compared with V1/V2 and `database/schema.sql` and matches. This is a file-to-source comparison, not a Copilot database connection. |
@@ -51,7 +51,9 @@ These are project progress statuses, not claims that assignment requirements are
 
 | Check | Result | Notes |
 |---|---|---|
-| Backend `BackendApplicationTests.contextLoads` | NOT RUN | One context-load test exists. No backend startup/test was performed; database/Flyway runtime state is unverified. |
+| Backend `BackendApplicationTests.contextLoads` | NOT RUN | The application-context test was not run; no backend startup occurred. Database/Flyway runtime state is unverified. |
+| Backend source compilation after User mapping | PASS | `Set-Location backend; .\mvnw.cmd -DskipTests compile` completed successfully; 17 main source files compiled. |
+| Focused BCrypt/JWT tests | PASS | `Set-Location backend; .\mvnw.cmd '-Dtest=PasswordEncoderConfigTest,JwtServiceTest' test` passed: 12 tests, 0 failures, 0 errors, 0 skipped. The selected tests use explicit unit-test configurations and do not start the full application context or access PostgreSQL. |
 | Frontend unit/browser tests | NOT RUN | No frontend test framework or test script was found. |
 | CI backend/frontend jobs | NOT RUN | Workflow configuration was inspected only; no recent workflow result was checked. |
 | Supplied schema-only dump vs migration/schema source | COMPLETED | Copilot compared the provided SQL dump file with V1/V2 and `database/schema.sql`; no database connection or SQL execution occurred. |
@@ -62,7 +64,13 @@ These are project progress statuses, not claims that assignment requirements are
 | Current approval update `git diff --check` | PASS | Run after updating this record; no whitespace errors were reported. |
 | Authentication contract source/document consistency | PASS | Reviewed the proposal against current security/CORS/schema/frontend evidence and the assignment; unresolved points remain explicitly marked. |
 
-No test failure is claimed because no application test command was run. Do not treat configured CI jobs, schema presence, or generated UI as passing behavior.
+No failure is claimed for tests that were not run. The focused BCrypt/JWT unit tests above do not verify database persistence, login flows, or assignment acceptance behavior. Do not treat configured CI jobs, schema presence, or generated UI as passing behavior.
+
+## User persistence mapping foundation — 28 November 2026
+
+- Added a JPA `User` entity and `UserRepository` mapped to the existing V2 `public.users` definition. The role remains a plain string; no legacy-to-canonical role mapping, lockout-expiry field, authentication service, or controller was added.
+- The mapping is source-only evidence. No database connection, SQL, Flyway execution, or full application-context startup was used to verify it.
+- The focused BCrypt/JWT unit tests and backend compilation are recorded in the test evidence table above. Login, authorization, and complete authentication remain NOT IMPLEMENTED.
 
 ## Pending and blocked work
 
