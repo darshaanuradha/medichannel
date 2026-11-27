@@ -1,118 +1,154 @@
-# MediChannel System Architecture
+# MediChannel Architecture
 
-## Scope and evidence labels
+## Authority, scope, and evidence
 
-This document describes the architecture visible in the repository reviewed on 2026-11-27. It distinguishes source implementation from documentation and deployment assumptions.
+The requested `docs/assignment/assignment-specification.md` is empty (0 bytes). Following explicit user authorization, the university brief in `docs/IT404050 Assignment 2 - MediChannel Brief.docx` is the requirements source for this document. The requirements matrix is in [requirements-traceability.md](./requirements-traceability.md).
 
-- **Implemented** means there is application code for the capability.
-- **Configured** means a build or deployment workflow is set up to perform it; it does not mean that workflow has recently passed.
-- **Documented** means the README or database design describes it, but application code does not establish that it works.
-- **Unverified** means the repository does not establish the behavior of the live environment.
+This document distinguishes:
 
-No secrets, credentials, or environment-file contents are included here.
+- **Current implementation**: behavior verified in application source.
+- **Assignment target**: architecture required by the authorized university brief, not necessarily implemented.
+- **Unverified**: runtime, hosting, or integration behavior not established from checked-in source.
 
-## System architecture
+Do not treat UI routes, database tables, README claims, or library dependencies as working functionality.
 
-The project is organized as a three-tier application: a browser-facing Next.js application, a Spring Boot API, and PostgreSQL. The implemented end-to-end data flow is the CRUD demonstration.
+## Assignment target: system architecture
+
+The assignment requires a web application with a Next.js frontend, Spring Boot REST/WebSocket backend, and PostgreSQL database. The target should remain within that application stack.
 
 ```mermaid
 flowchart LR
-    Browser[User browser]
-    Frontend[Next.js frontend]
-    Backend[Spring Boot REST API]
-    Database[(PostgreSQL)]
+    Browser[Browser]
+    Next[Next.js App Router]
+    Route[Next.js Node.js route handler]
+    API[Spring Boot REST API]
+    STOMP[Spring Boot STOMP over WebSocket]
+    DB[(PostgreSQL)]
 
-    Browser --> Frontend
-    Browser -->|CRUD requests| Backend
-    Backend -->|Spring Data JPA / JDBC| Database
+    Browser --> Next
+    Browser -->|login form| Route
+    Route -. "authentication API / token exchange contract TBD" .-> API
+    Route -->|"Set-Cookie: signed expiring JWT; HttpOnly; Secure"| Browser
+    Browser -. "REST cookie forwarding / routing contract TBD" .-> API
+    Browser -. "authenticated STOMP token; wss in production" .-> STOMP
+    API --> DB
+    STOMP --> DB
 ```
 
-In the production workflow, the frontend and backend are deployed separately. The frontend is built with a relative `/api/v1` API base, and the workflow probes that path on the frontend host. This implies that the frontend host must route API requests to the backend. The routing mechanism is **unverified**: no corresponding proxy or rewrite configuration was found in the application or workflow source.
+The brief requires an expiring signed JWT stored in an HTTP-only, Secure cookie set by a Next.js route handler running on Node.js. It also requires the first ADMIN to be created at startup from environment-supplied values. The brief does not define whether Spring Boot or the route handler issues/signs the token, how REST requests forward/validate it, or exactly how the login token reaches STOMP. Those boundaries need an explicit design; this document does not invent an endpoint or token-transfer mechanism.
 
-The README documents a separate database host as part of the intended AWS deployment. The checked-in workflow deploys frontend and backend artifacts, but does not provision the database host. Live infrastructure and host-level configuration are outside what this source review can verify.
+The backend must be the authorization authority. It checks every REST operation and every WebSocket subscription/message. The frontend may protect routes for usability, but frontend checks are not a substitute for server enforcement.
 
-## Technology stack
+## Four authenticated roles and public guest
 
-| Area | Technologies and evidence |
+The assignment identifies four account roles plus a public guest:
+
+| Actor | Assignment responsibility |
 |---|---|
-| Frontend | Next.js 16.4.6 App Router, React 19.3.0, TypeScript 5, and Tailwind CSS 4.3.3, from `frontend/package.json`. |
-| Backend | Java 25 and Spring Boot 4.1.2 with Spring MVC, Spring Data JPA, Flyway, Spring Security, validation, WebSocket, and Actuator dependencies, from `backend/pom.xml`. |
-| Database | PostgreSQL. The README describes PostgreSQL 14+; CI uses a PostgreSQL 18 service. |
-| Build and CI | Maven wrapper for the backend; npm scripts and GitHub Actions for frontend checks/builds and deployment packaging. |
-| Deployment output | A runnable backend JAR and a Next.js standalone frontend package. |
+| Guest | Search doctors/sessions, view live availability, read notices, register, and log in. |
+| CUSTOMER | Manage own profile, book/cancel, view own appointments/queue, join own consultation, view own medical summary, and give feedback. |
+| DOCTOR | Work with own sessions/patient lists, advance session status/queue, and conduct consultations for assigned appointments. |
+| MANAGER | Manage reference data/sessions, reception, payments/walk-ins, notices/feedback, dashboard, and reports. Must not read clinical notes, prescriptions, reasons for visit, or chat messages. |
+| ADMIN | Manage doctor/manager accounts, account state/password reset, and audit/system dashboard. Must not read the protected clinical content above. |
 
-Having a dependency does not establish a working feature. In particular, the WebSocket dependency is present, but no WebSocket broker configuration or message handlers were found.
+The current frontend and database use patient/staff labels and the database role check contains admin/patient/doctor/staff. This conflicts with CUSTOMER/MANAGER and must be reconciled with the assignment authority before changing application roles or migrations.
 
 ## Component responsibilities
 
-### Frontend
+### Next.js frontend
 
-The Next.js App Router defines public, authentication, patient, doctor, staff, admin, and CRUD-demo pages under `frontend/app/`. Shared components provide dashboard layouts, navigation, headers, footers, statistic cards, and page headers.
+**Assignment target:** App Router areas for public, customer, doctor, manager, and admin experiences; reusable components; bound forms with field errors; loading/error/empty states; responsive layouts; one shared API helper; and route protection for user experience. A Node.js route handler sets the authentication cookie.
 
-The role-specific page groups are organizational UI structure, not an access-control boundary. Several pages use a shared under-development page component; dashboard statistics are static rather than loaded from backend services.
+**Current implementation:** Role-named routes and shared UI exist, but patient/staff route names differ from the assignment. Login/register forms are not wired to API calls, several pages are placeholders, and dashboard data is static. `frontend/lib/api.ts` is used by the CRUD demonstration only.
 
-`frontend/lib/api.ts` provides JSON fetch helpers for GET, POST, PUT, and DELETE. In current source, the CRUD demo is the feature using these helpers. The helper uses no-store caching and reports non-success responses as errors.
+### Spring Boot API
 
-### Backend
+**Assignment target:** Layered controller/service/repository/entity/DTO architecture; Bean Validation; consistent JSON errors and correct HTTP status codes; pagination for long lists; secure REST and WebSocket behavior; and health endpoint.
 
-The Spring Boot application currently contains:
+**Current implementation:** Health and database-health controllers plus CRUD-test controller/service/repository/entity/DTO exist. Spring Security currently permits all requests; no assignment domain APIs or WebSocket message handlers were found.
 
-- Health and database-health REST endpoints.
-- A CRUD demonstration controller, service, repository, entity, and request/response DTOs.
-- A global REST exception handler.
-- Spring Security and CORS configuration.
+### PostgreSQL
 
-The backend does not currently contain application implementations for MediChannel authentication, role enforcement, appointments, consultations, payments, chat, or notifications.
+**Assignment target:** Relational constraints and indexes, seed data containing fictional users/appointments for each role/status, history preservation, and numeric monetary values.
 
-### Database
+**Current implementation:** V1 creates the CRUD-test table. V2 and `database/schema.sql` define 14 MediChannel domain tables and 11 explicit indexes. Only the CRUD-test table has a Java JPA entity. Schema presence does not implement domain APIs or business rules.
 
-Flyway is enabled and configured to load `classpath:db/migration`. JPA schema handling is set to validate mapped entities rather than generate tables.
+## Authentication and cookie architecture
 
-The database design includes 14 domain tables: `users`, `patients`, `specialisations`, `doctors`, `rooms`, `sessions`, `appointments`, `consultations`, `chat_messages`, `payments`, `notifications`, `feedback`, `notices`, and `audit_logs`. The standalone schema and Flyway V2 migration both list these tables and the same 11 explicit indexes.
+The target login boundary is a Next.js route handler using the Node.js runtime. It sets an HTTP-only, Secure cookie containing a signed JWT with an expiry. Passwords are stored only as BCrypt hashes. The brief also specifies five failed-login attempts followed by a 15-minute lock and one general wrong-login error.
 
-Flyway V1 separately creates `crud_test_records`. The only Java JPA entity found is `CrudTestRecord`, which maps that table. The other tables are schema design, not proof of domain persistence or behavior in the application.
+Implementation decisions still required include token issuance/validation ownership, the API contract between Next.js and Spring Boot, token forwarding to REST, logout/invalidation behavior, and token hand-off to STOMP. No such flow currently exists in the source.
 
-The database design uses fields named for ciphertext and deterministic lookup hashes. No corresponding encryption or hash implementation was found in the reviewed Java source. Column naming alone does not provide encryption.
+The backend must derive the authenticated principal from a verified token and enforce role and record ownership for each operation. In particular:
 
-## Frontend-backend communication
+- CUSTOMER access is limited to that customer's own profile, appointments, consultation and permitted feedback.
+- DOCTOR access to a consultation is limited to the treating doctor and assigned appointment.
+- MANAGER and ADMIN must never receive consultation notes, prescriptions, reasons for visit, or chat messages.
+- WebSocket connect authorization alone is insufficient; every subscription and message must also be authorized.
 
-The implemented CRUD flow is:
+## Encryption and privacy architecture
 
-1. A browser page invokes a helper from `frontend/lib/api.ts`.
-2. The helper uses `fetch` to call the configured API base plus an endpoint.
-3. Spring MVC receives the request at `/api/v1/crud-tests`.
-4. The controller delegates to `CrudTestService`.
-5. The service uses `CrudTestRepository`, backed by Spring Data JPA.
-6. PostgreSQL stores or returns the CRUD-test record.
+The assignment requires:
 
-The health endpoints are under `/api/v1`. The CRUD routes are:
+- AES-256-GCM encryption with a random IV for each encrypted value, including email, full name, NIC, DOB, phone, address, visit reason, diagnosis, advice, prescription, and chat messages.
+- HMAC-SHA256 lookup hashes in separate columns for email and NIC, supporting login, uniqueness, and search without using plaintext as the lookup key.
+- BCrypt password hashes; passwords are not reversibly encrypted.
+- Encryption keys, JWT secret, and database password supplied only through environment-based deployment secrets, never committed to GitHub.
+- HTTPS for all application traffic and WSS for production real-time traffic.
+- No personal data, tokens, or stack traces in logs/errors; validate inputs and render user text safely.
 
-| Method | Path | Purpose |
-|---|---|---|
-| GET | `/api/v1/health` | Backend availability |
-| GET | `/api/v1/db-health` | Database connectivity check |
-| POST | `/api/v1/crud-tests` | Create a CRUD-test record |
-| GET | `/api/v1/crud-tests` | List records |
-| GET | `/api/v1/crud-tests/{id}` | Read one record |
-| PUT | `/api/v1/crud-tests/{id}` | Update a record |
-| DELETE | `/api/v1/crud-tests/{id}` | Delete a record |
+The database contains fields named for ciphertext and HMACs, but no matching cryptographic implementation was found. The names alone are not evidence of encryption. The current tracked backend properties also contain a database-password fallback; its value is intentionally omitted. Remove/replace it only through an approved secure configuration change and handle any required rotation safely.
 
-No appointment or authentication API endpoints were found. There is no implemented WebSocket communication flow.
+Required evidence includes an unreadable ciphertext value in the database and the corresponding value correctly displayed to an authorized user in the application. Do not use real patient information for this evidence.
 
-The backend CORS configuration allows the local frontend origin. Production API routing is expected to be same-origin by the CI build and smoke-check paths, but the routing configuration is not checked in; do not assume the deployed path works solely from those checks.
+## Appointment and queue architecture
 
-## Database migration inventory
+The assignment calls for controller -> service -> repository -> entity/DTO layers. The service layer owns booking rules and transactional state changes; database constraints provide an additional integrity boundary.
 
-| Migration or file | Content |
-|---|---|
-| `backend/src/main/resources/db/migration/V1__create_crud_test_records.sql` | CRUD-demo table. |
-| `backend/src/main/resources/db/migration/V2__create_medichannel_schema.sql` | 14 domain tables and 11 explicit indexes. |
-| `database/schema.sql` | Standalone domain schema with the same 14-table and 11-index inventory. |
+Target booking flow:
 
-The repository configures Flyway to apply migrations at application startup. Whether migrations have been applied to any particular database was not checked.
+1. Validate actor, profile, session type, session state, and booking cutoff.
+2. Validate physical room versus online session requirements.
+3. Atomically allocate the next non-reused appointment number within capacity.
+4. Enforce one active appointment per CUSTOMER/session.
+5. Persist booking and booking reference transactionally.
+6. Calculate estimated time as `start time + (number - 1) * minutes per patient + session delay`.
+7. Publish the availability update only after the booking commits.
+
+The exact concurrency mechanism is a design decision. It must guarantee BR-03 under simultaneous requests; a uniqueness constraint alone does not allocate numbers or prevent capacity races.
+
+The required state models include session states SCHEDULED, OPEN, IN_PROGRESS, COMPLETED, CANCELLED and appointment states BOOKED, ARRIVED, IN_CONSULTATION, COMPLETED, NO_SHOW, with the physical/online transition difference in BR-08. Current migration values do not match these states. Resolve this mismatch before altering migrations.
+
+## STOMP WebSocket architecture
+
+Spring Boot WebSocket support with STOMP is the assignment target; production transport is WSS. Required events are:
+
+- RT-01: current queue number to the relevant customers, doctor, and manager.
+- RT-02: session availability after every booking/cancellation.
+- RT-03: private doctor-customer consultation chat, typing and connection state, encrypted message persistence, maximum 1000 characters.
+- RT-04: called, three-away, delayed, cancelled, and consultation-started notifications to affected users only.
+
+Connection authentication uses the login token. Check permission for every subscription and message, restrict the consultation room to its customer and treating doctor, and reconnect after network loss. Event destination names, token forwarding details, and retry/idempotency rules are not specified and must be designed. No STOMP endpoint or client exists in the current implementation.
+
+## Database design and conflicts
+
+The current V2 migration and standalone schema list `users`, `patients`, `specialisations`, `doctors`, `rooms`, `sessions`, `appointments`, `consultations`, `chat_messages`, `payments`, `notifications`, `feedback`, `notices`, and `audit_logs`, with 11 explicit indexes. `payments` is needed by manager payment requirements but is omitted from the assignment's minimum-table list; it is present in the repository schema.
+
+Known conflicts to resolve before migration changes:
+
+- Current role constraint is admin/patient/doctor/staff; assignment roles are CUSTOMER/DOCTOR/MANAGER/ADMIN.
+- Current `sessions.room_id` is NOT NULL, but the assignment says online sessions do not require a room.
+- Current session state check omits OPEN.
+- Current appointment state check omits ARRIVED and IN_CONSULTATION and includes CONFIRMED.
+- Existing checks do not by themselves enforce the full capacity/duration ranges, overlap rules, booking cutoffs, per-customer active uniqueness, or race-safe number allocation.
+- Some schema relationships use cascading deletion, while BR-11 requires preserving records with history.
+
+Flyway is enabled at `classpath:db/migration`; JPA is set to validate mapped entities. Whether either migration ran in any particular environment is unverified. Do not edit committed migrations without a reviewed impact/rollout plan and explicit approval.
 
 ## Deployment architecture
 
-The README documents separate frontend, backend, and PostgreSQL hosts. GitHub Actions builds frontend and backend artifacts and deploys frontend and backend separately over SSH. The workflow restarts pre-existing host services and checks health endpoints.
+**Assignment target:** free hosting, deployed in order: PostgreSQL on Neon or Supabase; Spring Boot API and WebSockets on Render (Docker) or Railway; Next.js frontend on Vercel; CORS updated to the selected frontend URL. Verify WebSocket support, sleeping/wake behavior, connectivity, TLS, and resource limits for selected services.
 
-The workflow does not provision the database host, install a reverse proxy, or define the host service units. Those are deployment prerequisites or external configuration, not reproducible infrastructure in this repository. The README is evidence of intended topology, not verification of current production infrastructure.
+**Current repository:** README and GitHub Actions describe AWS EC2 deployment of frontend and backend; the workflow deploys those two artifacts and probes health. It does not provision PostgreSQL, configure the assignment's free providers, or define the same-origin proxy required by its relative API base. Live infrastructure, cost, TLS, provider status, and runtime URLs remain unverified.
+
+Do not silently replace the existing deployment architecture. The assignment's free-host target must be planned and approved, then documented distinctly from the current AWS workflow until migration is verified.

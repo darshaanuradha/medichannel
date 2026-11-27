@@ -1,61 +1,86 @@
-# MediChannel Current State
+# MediChannel Current State Against the Assignment
 
-## Scope
+## Source authority and review boundary
 
-This status is based on repository source and CI configuration reviewed on 2026-11-27. It separates application behavior from database design, UI scaffolding, and documentation claims. No live production behavior was independently tested.
+The requested `docs/assignment/assignment-specification.md` is empty (0 bytes). By explicit user authorization, this comparison uses the full brief in `docs/IT404050 Assignment 2 - MediChannel Brief.docx`. Reconcile again if the Markdown file is later populated.
 
-## Implemented functionality
+The status labels apply to application behavior, not to the existence of UI, schema, documentation, or dependencies:
+
+- **IMPLEMENTED**: behavior exists in application source.
+- **PARTIAL**: some real implementation exists, but acceptance criteria are incomplete. UI-only shells are explicitly called out and do not count as working workflows.
+- **MISSING**: no relevant working behavior was found.
+- **UNVERIFIED**: requires live, group, or external submission evidence.
+
+No live deployment was tested, no environment files were read, and no credentials are included.
+
+## Implemented
 
 ### Backend
 
-- `GET /api/v1/health` returns a backend health response.
-- `GET /api/v1/db-health` performs a simple database query and reports connectivity.
-- CRUD-test endpoints create, list, read, update, and delete `crud_test_records`.
-- The CRUD request DTO validates the name and description lengths.
-- The CRUD service uses Spring Data JPA and transactional methods.
-- A global exception handler returns JSON for validation errors and runtime exceptions.
-- Flyway is enabled; V1 and V2 migration files are present.
-- JPA is configured to validate mapped entities.
+- `GET /api/v1/health` and `GET /api/v1/db-health` are implemented in `HealthController`.
+- CRUD-test create/list/read/update/delete is implemented through `CrudTestController`, `CrudTestService`, `CrudTestRepository`, `CrudTestRecord`, and DTOs.
+- CRUD request validation uses Jakarta Validation; service methods use transactions.
+- Flyway is enabled, with V1 for `crud_test_records` and V2 for MediChannel domain tables/indexes. JPA validates mapped entities.
+- The Spring Boot application uses the assignment's backend/database technologies.
 
 ### Frontend
 
-- A public landing page and route/layout groups exist for authentication, patients, doctors, staff, and administrators.
-- Shared navigation and dashboard components are present.
-- The CRUD-test page calls the backend for CRUD operations and displays loading, errors, and success states.
-- A shared fetch helper supplies JSON GET, POST, PUT, and DELETE requests.
+- Next.js App Router and shared layout/navigation components exist.
+- The CRUD-test page is connected to the shared API helper and supports loading, validation/error feedback, and create/read/update/delete.
+- The frontend uses Next.js, React, TypeScript, and Tailwind CSS.
 
-### Build and deployment workflow
+### Configured CI
 
-GitHub Actions is configured to run backend Maven verification with PostgreSQL, frontend TypeScript checking, linting, and a Next.js production build. On qualifying main-branch pushes, it packages and deploys frontend and backend artifacts and performs health checks. This describes configured steps, not a recent successful run.
+- GitHub Actions configures Maven verification using a PostgreSQL service, TypeScript checking, ESLint, and a Next.js production build.
+- The workflow packages and deploys backend/frontend artifacts to pre-existing hosts and runs health checks.
+- These are configured steps, not evidence that a recent run or live deployment succeeded.
 
-## Incomplete functionality
+## Partial
 
-| Capability | Current evidence and status |
-|---|---|
-| Login and registration | Pages render forms, but buttons are not wired to submit requests. No backend authentication endpoints or implementation were found. |
-| Authentication | No user authentication provider, credential verification service, token/session handling, or equivalent flow was found. |
-| Authorization | Spring Security permits all requests. No backend role or ownership checks were found. Role-specific frontend routes are not a security boundary. |
-| Appointment management | Database tables are present, but no appointment Java entity, repository, service, controller, or API was found. |
-| Doctors, sessions, rooms, and patients | Database design and frontend routes exist, but no corresponding backend domain implementation was found. |
-| Consultations and medical records | Schema design exists; application APIs and persistence behavior were not found. |
-| Payments, feedback, notices, reports, and audit logs | Schema and documentation describe these concepts; corresponding backend features were not found. |
-| Chat, live queues, and notifications | A WebSocket dependency and documented designs exist, but no broker setup, message handlers, or working client flow was found. |
-| Dashboard data | Dashboard routes/cards exist, but displayed values are static rather than fetched from backend services. |
-| Route-level access protection | No authenticated-user route guard was found in the frontend. |
-| Production API routing | CI expects `/api/v1` on the frontend host, but the routing/proxy configuration is not present in the reviewed source. |
-| Domain encryption | Schema columns are named for ciphertext/hash values, but matching application encryption/hash logic was not found. |
+| Area | Verified partial behavior | What remains |
+|---|---|---|
+| Authentication UI | Login and registration pages render forms. | Buttons do not submit; no auth endpoint, JWT, cookie, BCrypt, or lockout service. |
+| Role pages | Patient, doctor, staff, and admin route/layout areas exist. | Assignment needs CUSTOMER and MANAGER; routes are not protected; several views are placeholders and dashboard values are static. |
+| Patient/doctor/manager screens | Appointment, patient, profile, staff, and admin route shells exist. | No real appointment, profile, session, reception, or role-backed API operations. |
+| REST foundations | CRUD controller/service/repository/DTO validation and health routes work in source. | No domain APIs, pagination, secure access controls, or demonstrated complete 401/403/409 contracts. |
+| Database design | V2/schema define 14 domain tables and 11 explicit indexes. | Only CRUD entity is mapped; no fictional seed dataset; business logic/constraints are incomplete or conflict with rules. |
+| Manager/admin dashboard/report surface | Dashboard pages/cards and admin report route exist. | Values are static/placeholders; no SQL/JPA report queries or account operations. |
+| Deployment | AWS EC2 deployment steps exist in README/workflow. | Assignment requires free providers; actual live host state, TLS, and same-origin API routing are unverified. |
 
-## Verified technical capabilities
+## Missing
 
-These are supported by source or workflow configuration; they do not imply that a production deployment was exercised during this review.
+- Public doctor/session search and notice browsing.
+- Working CUSTOMER registration/login, account lockout, first-ADMIN bootstrap, user administration, and role/ownership enforcement.
+- Patient-data encryption with AES-256-GCM and random per-value IV; HMAC-SHA256 computations for email/NIC; BCrypt password hashing.
+- Doctor/specialisation/room/session CRUD and overlap checks.
+- Appointment booking, safe number allocation, customer ownership, cancellation policy, time estimates, state progression, check-in, and walk-ins.
+- Consultation access, summary/prescription, feedback submission/moderation, payment recording, notices, reports, audit logging, and notifications.
+- STOMP broker/handlers/client, RT-01 through RT-04, WebSocket token authentication and per-message authorization.
+- Public data TTL caching/invalidation, required response Cache-Control behavior, and response compression.
+- Assignment test suite of at least 30 cases, report, live demonstration flows, and application evidence.
 
-- Spring MVC exposes the two health routes and five CRUD routes listed in [architecture.md](./architecture.md#frontend-backend-communication).
-- The CRUD feature is represented across frontend, controller, service, repository, DTO, entity, and migration layers.
-- Flyway migration files define the CRUD table and MediChannel domain schema.
-- The standalone SQL schema and V2 migration list the same 14 domain tables and 11 explicit indexes.
-- CI is configured to run a backend Maven verification, frontend type check, lint, and production build.
-- CI builds a Next.js standalone output and backend JAR, and has deployment and health-check steps for those two application tiers.
+## Unverified
 
-## Important qualification
+- Whether the documented AWS deployment or any frontend/API URL is currently live.
+- Whether an external host-level proxy routes the frontend's relative `/api/v1` calls to the separately deployed backend.
+- HTTPS/WSS behavior, production CORS, provider/database version, service configuration, and runtime availability.
+- Group size, member contributions, the required 60 meaningful commits, role test accounts, and submission-form content.
+- External report/slides/recording/peer-assessment submission and Week 16 schedule.
+- Whether migrations have been applied to any particular database.
 
-The README describes the intended healthcare platform and AWS topology. Planned features, database tables, route names, and dependencies are not evidence that the corresponding application workflows are implemented or that the live environment currently matches the documentation.
+## Assignment conflicts found in code/schema
+
+1. Assignment roles are CUSTOMER, DOCTOR, MANAGER, ADMIN; frontend route/navigation labels and database role constraint use patient, doctor, staff, admin.
+2. Online sessions do not need a room per BR-01, but current schema requires `sessions.room_id`.
+3. BR-01 includes OPEN; current session status constraint omits it.
+4. BR-08 requires ARRIVED and IN_CONSULTATION; current appointment status constraint omits both and includes CONFIRMED.
+5. BR-03 has a uniqueness constraint on `(session_id, appointment_number)`, but no Java allocation service to guarantee never-reused numbers, capacity, or simultaneous booking correctness.
+6. The assignment requires payment recording but omits `payments` from its minimum table list; current schema includes a `payments` table.
+7. README describes AWS deployment and PATIENT/STAFF roles, whereas the assignment specifies free hosting and CUSTOMER/MANAGER.
+8. A tracked application property has a database password fallback, contrary to the assignment's environment-only secret requirement. Its value is intentionally not repeated here.
+
+## Test status
+
+The only backend test found is a Spring application context-load test. No frontend unit/browser test suite or feature-specific backend tests were found. CI build/type/lint steps are not substitutes for the assignment's 30+ scenario test table, which must include permission, booking, encryption, and real-time cases.
+
+For requirement-level statuses, acceptance criteria, and suggested tests, see [requirements-traceability.md](./requirements-traceability.md).

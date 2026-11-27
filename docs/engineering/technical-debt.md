@@ -1,89 +1,124 @@
-# MediChannel Technical Debt
+# MediChannel Technical Debt and Assignment Risks
 
-## Scope and confidence
+## Scope
 
-This register records issues supported by the source and CI configuration reviewed on 2026-11-27. Production host configuration and live service behavior were not inspected. No credentials or environment-file contents are included.
+This register compares repository evidence with the authorized assignment brief. The requested Markdown specification is empty; the user authorized use of `docs/IT404050 Assignment 2 - MediChannel Brief.docx`. Live deployment and group-submission evidence are not available from source review. No credentials or secret values are included.
 
-## Security risks
+The assignment is worth 40% of the course continuous assessment, totals 100 marking points, is due 5 December 2026, and specifies a 10% late penalty. The remaining calendar time is short relative to the missing scope; prioritize critical-path and high-mark requirements, and report feasibility honestly.
 
-### Critical: API requests are not authenticated
+## P0 — Security and privacy blockers
 
-`SecurityConfig.securityFilterChain` disables form login and HTTP Basic and configures every request as permitted. No application authentication flow was found. The CRUD API includes write operations, so any reachable deployment using this configuration does not have an application-level identity requirement for those operations.
+### API permits anonymous access (C: 10 marks; D: 12 marks)
 
-**Dependency to resolve:** Decide and implement the authentication model, credential verification, session/token lifecycle, and endpoint access policy before exposing protected healthcare functions.
+`SecurityConfig.securityFilterChain` permits all requests, disables form login and HTTP Basic, and disables CSRF. Authentication, role enforcement, and patient ownership checks are absent. Any reachable API using this configuration has no application-level authorization boundary for its CRUD writes.
 
-### Critical: No backend role or ownership enforcement
+**Required direction:** Implement the assignment's identity design and enforce permissions in Spring Boot before adding sensitive domain APIs. Do not rely on frontend page guards.
 
-No server-side role annotations, authorization rules, or ownership checks were found. Role-specific frontend paths are only presentation structure.
+### No clinical privacy boundary (C and D)
 
-**Risk:** UI navigation cannot prevent direct API access or distinguish patient, doctor, staff, and administrator permissions.
+There are no backend policies preventing ADMIN/MANAGER from reading consultation notes, prescriptions, visit reasons, or chat messages. These tables are not yet exposed by domain APIs; the risk becomes critical when they are implemented without role/ownership checks.
 
-**Dependency to resolve:** Define an endpoint/action access matrix and enforce roles and resource ownership in backend code. Confirm the intended policy against the product requirements before implementation.
+**Required direction:** Make CUSTOMER ownership and treating-doctor access explicit; deny clinical-content access to MANAGER and ADMIN on REST and WebSocket paths; test denied access.
 
-### High: CSRF is disabled in the current filter chain
+### Encryption and hashing are schema-only (D: 12 marks)
 
-CSRF protection is explicitly disabled. No authentication is implemented today, so the practical session-CSRF implications depend on the future authentication design. If browser cookies are used for authentication, CSRF policy must be revisited rather than carrying this setting forward by default.
+Schema columns named for ciphertext/HMAC exist, but no AES-256-GCM, per-value random IV, HMAC-SHA256, or BCrypt implementation was found. The required ciphertext/database-to-application evidence is absent.
 
-### High: CORS is local-development-specific
+**Required direction:** Implement and test cryptographic behavior before claiming protection. Keep key material outside Git and logs; use only fictional records.
 
-The backend allows the local frontend origin. The production frontend is configured to call a relative API path, which implies same-origin routing. If production instead calls the backend directly from a different origin, the current CORS configuration does not establish that access.
+### Tracked password fallback conflicts with secret policy (D)
 
-### High: Encryption is described by schema, not implemented in the reviewed application
+`backend/src/main/resources/application.properties` contains a database-password fallback. The value is not reproduced. The assignment requires database/JWT/encryption secrets only from environment-based secret configuration and never committed.
 
-The database includes fields named for ciphertext and deterministic hashes, and the README describes encryption goals. No corresponding Java encryption, decryption, or keyed-hash implementation was found. Do not treat the column names or documentation as evidence that personal or medical values are encrypted.
+**Risk/remediation:** Treat as a configuration exposure. Propose a safe removal and rotation plan; do not print the value or edit production configuration without approval.
 
-### High: Database schema contains sensitive-domain concepts without API authorization
+## P1 — High-value missing functionality and correctness
 
-The database design includes accounts, patient details, consultation records, chat messages, and audit data. Those tables do not currently have corresponding domain APIs, but future implementation must not expose them before authentication, authorization, privacy, and audit requirements are enforced.
+### Booking correctness and concurrency (E: 10 marks; B: 12 marks)
 
-## Testing gaps
+No appointment Java entity, service, repository, or endpoint exists. The schema's unique `(session_id, appointment_number)` constraint is useful but does not implement atomic allocation, enforce capacity in a booking operation, prevent reuse, or safely handle simultaneous requests. Doctor/room overlap, one-active-appointment, booking cutoffs, estimates, cancellation, and state transitions have no service logic.
 
-### High: Backend test coverage is only a context-load test
+**Required direction:** Implement service transactions and appropriate database safeguards; test simultaneous final-slot requests, cancellation/rebooking, overlaps, and exact time boundaries before a live booking demo.
 
-The only backend test found checks that the Spring application context loads. No tests cover the CRUD HTTP behavior, security policy, appointment rules, schema behavior, or domain workflows.
+### Schema vocabulary and constraints conflict with BR-01/BR-08 (A: 10 marks; E: 10 marks)
 
-### High: No frontend unit or end-to-end tests found
+- Current DB role constraint uses patient/staff vocabulary instead of CUSTOMER/MANAGER.
+- `sessions.room_id` is NOT NULL although online sessions need no room.
+- Session status constraint omits OPEN.
+- Appointment status constraint omits ARRIVED and IN_CONSULTATION and includes CONFIRMED.
+- Capacity/duration checks enforce positivity but not the full specified ranges.
+- Some cascade relationships conflict with preserving historical records.
 
-Frontend CI runs TypeScript checking, lint, and a production build. No frontend unit or browser-flow test files were found. Login, registration, and the role-based user journeys therefore have no automated behavior checks.
+**Required direction:** Resolve role/state/room semantics against the instructor-approved brief before designing a new migration. Do not edit V1/V2 in place or silently alter the existing model.
 
-### Medium: CI health checks do not prove feature behavior
+### STOMP implementation and authorization absent (F: 12 marks)
 
-Deployment checks the root frontend route and backend health/database-health routes. It does not exercise CRUD or healthcare workflows, authentication, role restrictions, or browser-to-API behavior through production routing.
+The WebSocket dependency exists, but no STOMP broker, endpoint, message mapping, client, token authentication, per-subscription/message authorization, reconnect behavior, or notification delivery exists.
 
-## Deployment uncertainties
+**Required direction:** Secure the connection and every subscription/message; implement private consultation participants, 1000-character validation, RT-01..RT-04, and WSS deployment. Do not expose destination names/token hand-off details until designed.
 
-### High: Production API routing is assumed, not defined in the repository
+### Required DB seed data absent (A: 10 marks)
 
-The frontend is built with a relative `/api/v1` API base, and CI probes that API path on the frontend host. The reviewed frontend configuration and workflow do not define a proxy or rewrite that routes this path to the separately deployed backend.
+Schema/migrations contain domain tables and indexes but no seed script for fictional users in every role and appointments in every status. The assignment requires realistic fictional data.
 
-**Unverified assumption:** A host-level reverse proxy or equivalent external router provides this mapping.
+**Required direction:** Create reproducible, non-sensitive seed data and verify it against constraints; no real NICs, phone numbers, or health information.
 
-### Medium: Host prerequisites are external
+## P2 — Integration, performance, evidence, and delivery
 
-The workflow deploys frontend and backend artifacts to existing hosts and restarts existing services. It does not provision PostgreSQL, define the host service units, or configure the API routing layer. The README documents a three-tier host layout, but the current deployed state was not verified.
+### API and frontend are CRUD-only (B: 12 marks; G: 10 marks)
 
-### Medium: CI smoke checks use HTTP
+The only demonstrated frontend/backend data flow is CRUD-test. Several role pages are placeholders, dashboards use static values, auth forms are inert, and route groups do not protect pages. No domain API or pagination exists.
 
-The public health probes in the workflow use HTTP. They do not verify HTTPS behavior or establish whether TLS is terminated by an external service.
+**Required direction:** Build complete vertical slices, not disconnected screens. Provide validation, field errors, loading/error/empty states, responsive behavior, and backend-driven results.
 
-## Architectural inconsistencies
+### Weak automated test coverage (J: 8 marks)
 
-### Database model is ahead of application model
+Only a Spring context-load test exists. TypeScript, lint, build, and CI health checks do not verify role permissions, booking rules, encryption, or real-time flows. No 30-case test table/report was found.
 
-The migrations define 14 MediChannel domain tables, while the Java JPA model found in source contains only `CrudTestRecord`. Schema presence should not be confused with working domain persistence.
+**Required direction:** Create at least 30 distinct test cases covering permissions, booking rules, encryption, and real-time behavior; run automated cases for core acceptance criteria and record actual results.
 
-### Feature documentation is ahead of implementation
+### Deployment target differs from assignment (I: 6 marks)
 
-The README describes authentication, appointments, roles, WebSockets, and other features as intended system capabilities. The current source implements only health checks and CRUD demonstration behavior. Project documentation should continue to label planned capabilities as planned.
+README and GitHub Actions describe AWS EC2. Assignment specifies free hosting with PostgreSQL first (Neon/Supabase), API/WebSockets (Render Docker/Railway), then frontend (Vercel). The workflow does not provision a DB, set up these providers, or define the `/api/v1` proxy; CI only probes that path on the frontend host.
 
-### WebSocket dependency is not a WebSocket implementation
+**Required direction:** Select a permitted free host, verify WebSocket support, sleep/wake behavior, TLS, CORS, database connectivity, and same-origin/API routing. Treat actual URLs and existing host state as unverified.
 
-The backend declares WebSocket dependencies, but no message broker configuration, message handler, authentication handshake, or frontend socket client was found.
+### Performance requirements not implemented (I: 6 marks)
 
-### Production communication setup is incomplete in source control
+No doctor/specialisation list API or TTL cache invalidation exists. Next.js component caching and a client fetch `no-store` option do not establish the required public-data TTL, personal-response Cache-Control headers, or compression.
 
-The workflow assumes a frontend-host `/api/v1` route to the backend, but the repository does not define the routing component. This makes the production communication contract hard to reproduce and verify from source alone.
+**Required direction:** Add and measure the specified cache behavior after public APIs exist; ensure personal/medical data is never publicly cached.
 
-## Prioritization
+### Assignment roles and payments mismatch (A, G, H)
 
-Address authentication and server-side authorization before implementing protected healthcare APIs. In parallel, make production API routing reproducible. Then implement domain workflows with tests at the service/API boundaries, followed by frontend flow tests and deployment smoke coverage.
+The README/frontend use PATIENT/STAFF terminology while the assignment uses CUSTOMER/MANAGER. Payment recording is required in manager features but `payments` is omitted from the assignment's minimum table list; it exists in the current schema.
+
+**Required direction:** Confirm terminology and schema/API ownership before making compatibility changes.
+
+### Submission and presentation evidence not in repository (J: 8 marks; K: 5 marks)
+
+The group report (4,000-6,000 words), slides PDF, 8-10 minute backup recording, per-role live accounts, confidential peer assessments, and Week 16 presentation are not verifiable from checked-in source. The specified live demo also depends on missing booking, queue, chat, encryption, cancellation notification, and authorization flows.
+
+**Required direction:** Track artifacts and external submission status separately from source completion. Never put test account credentials or peer assessments in GitHub.
+
+### Git contribution requirement unverified
+
+The brief requires branches/PRs and at least 60 meaningful commits with contributions from every member. CI is configured for PRs/pushes on `develop` and `main`; history and member contributions have not been audited.
+
+**Required direction:** Have the group verify genuine contribution evidence. Do not create meaningless commits to satisfy a count.
+
+## Specification and architecture uncertainties
+
+1. `docs/assignment/assignment-specification.md` is empty; the current trace uses the DOCX only under explicit user authorization.
+2. “Four roles” includes Guest plus four authenticated roles; confirm if the instructor expects a different interpretation.
+3. The assignment's minimum DB table list omits `payments`, though manager payment behavior is explicit.
+4. JWT issuer, REST token forwarding/validation, and STOMP token transport are not specified.
+5. Live hosting, TLS termination, API proxy, service configurations, and platform accounts are unverified.
+
+## Priority order
+
+1. Remove/contain secret fallback and establish authentication, role authorization, ownership, and clinical-data privacy.
+2. Resolve role/schema/state conflicts, then implement validated database/API foundations and concurrency-safe booking.
+3. Implement secure STOMP events and encryption evidence.
+4. Complete frontend vertical slices, manager/admin workflows, caching, and free-host deployment.
+5. Deliver the >=30-case test evidence, group report, and presentation/demo artifacts.
