@@ -6,6 +6,7 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.Objects;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -17,6 +18,7 @@ public class RevokedTokenService {
     private final RevokedTokenRepository revokedTokenRepository;
     private final Clock clock;
 
+    @Autowired
     public RevokedTokenService(RevokedTokenRepository revokedTokenRepository) {
         this(revokedTokenRepository, Clock.systemUTC());
     }

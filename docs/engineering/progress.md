@@ -173,6 +173,17 @@ No failure is claimed for tests that were not run. The focused authentication te
 - The focused suite passed 76 tests as recorded above. There was no PostgreSQL integration/concurrency test, so transaction behavior, the native insert, lookup availability, and schema compatibility remain unverified. Logout/revocation is not production-ready until V4 and V5 are applied and PostgreSQL integration is verified.
 - No cleanup scheduler was added. A later reviewed maintenance task can remove records with `expires_at <= CURRENT_TIMESTAMP`; expired JWTs remain invalid because JWT expiry is checked before revocation lookup.
 
+## Local authentication integration — 28 November 2026
+
+- Fixed `BackendApplicationTests` by supplying synthetic email-encryption, email-HMAC, and JWT test properties and disabling Flyway in that test context. The context test passed against local `medichannel_dev`.
+- Started Spring Boot locally with generated temporary in-process AES-256, HMAC, and RSA keys. Verified Flyway reports schema version 5 and `/api/v1/health` plus `/api/v1/db-health` return HTTP 200.
+- Verified the Next.js BFF with synthetic `@example.invalid` accounts: registration 201, login 200 with the CUSTOMER role, `/me` 200, logout 204, and direct Bearer `/me` rejection after logout (401). Database-backed registration and login therefore now have real local verification with synthetic data.
+- Verified 144 focused backend tests with zero failures/errors/skips.
+- Verified `npm run check` for frontend lint and production build.
+- Added `.env.example`, `frontend/.env.local.example`, and backend/frontend local-start documentation. Added environment-gated local cookie names and non-Secure flags for plain-HTTP development while retaining `__Host-` and Secure production cookies.
+- Temporary generated key files were removed after runtime verification. No migration, schema edit, production infrastructure, CI/CD workflow, secret value, commit, or push was created.
+- Remaining work: frontend browser test automation, account-deactivation enforcement in each request, real role/ownership/domain APIs, password-change/NIC/phone flows, and remaining 30-case evidence.
+
 ## Pending and blocked work
 
 - **COMPLETED LOCALLY / NOT VERIFIED ELSEWHERE:** Read-only inspection verified V1–V5 and the relevant schema on `medichannel_dev` at `localhost:5432`. Other environments remain unverified; no further migration execution is authorized by this task.

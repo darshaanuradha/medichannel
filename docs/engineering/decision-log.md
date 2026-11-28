@@ -101,3 +101,12 @@ Record significant project decisions with their reason and effect. Each entry st
 - **Safe procedure:** Inject the three values through protected server environment configuration for the intended startup only. After provisioning, disable the flag and remove the credential variables. Do not store them in source, application properties, command-line arguments, request data, logs, or documentation.
 - **Verification:** `Set-Location backend; .\mvnw.cmd '-Dtest=AdminBootstrapRunnerTest,AdminBootstrapServiceTest,UserCreationServiceTest,SecurityConfigAuthorizationTest' test` passed 56 tests (0 failures/errors/skips). Tests use synthetic credentials and mocked persistence; no full backend startup, bootstrap execution, DB write, Flyway run, or migration occurred.
 - **Boundary:** No schema/migration, login/JWT, encryption algorithm, CI/CD, deployment, hosting, infrastructure, or merge workflow change. Local V1–V5 schema/history were previously verified read-only; the bootstrap has not been executed and production/other environments are unverified.
+
+## DEC-011 — Preserve Secure production cookies and enable plain-HTTP local development
+
+- **Date:** 28 November 2026
+- **Decision maker:** Implementation of the approved authentication architecture under the explicit local-integration authorization.
+- **Decision:** Continue using `__Host-medichannel_session`, `__Host-medichannel_csrf`, HTTP-only session cookies, non-HTTP-only CSRF cookies, and Secure cookies in production. In `NODE_ENV=development`, use `medichannel_session` and `medichannel_csrf` cookie names with non-Secure flags so the Next.js BFF can be exercised over plain local HTTP.
+- **Reason:** Plain-HTTP localhost cannot set or exercise the `__Host-` Secure-cookie variant. The environment gate does not alter production cookie properties.
+- **Verification:** The local Next.js BFF passed synthetic registration, login, `/me`, logout, and revoked-token checks over HTTP on 28 November 2026.
+- **Boundary:** This decision does not authorize weakening production TLS, HTTPS, WSS, or deployment configuration. Browser HTTPS remains required for production.

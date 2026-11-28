@@ -31,6 +31,8 @@ public class SecurityConfig {
                                 "/api/v1/auth/login",
                                 "/api/v1/auth/register")
                         .permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/auth/me")
+                        .hasAnyRole("ADMIN", "CUSTOMER", "DOCTOR", "MANAGER")
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/logout")
                         .authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/v1/health", "/api/v1/db-health")

@@ -15,6 +15,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.transaction.annotation.Transactional;
@@ -93,5 +94,16 @@ class RevokedTokenServiceTest {
         assertFalse(writeTransaction.readOnly());
         assertNotNull(readTransaction);
         assertTrue(readTransaction.readOnly());
+    }
+
+    @Test
+    void springUsesTheRequiredProductionConstructor() throws Exception {
+        var productionConstructor = RevokedTokenService.class.getConstructor(
+                RevokedTokenRepository.class);
+
+        assertNotNull(productionConstructor.getAnnotation(Autowired.class));
+        assertThrows(
+                NoSuchMethodException.class,
+                () -> RevokedTokenService.class.getConstructor());
     }
 }

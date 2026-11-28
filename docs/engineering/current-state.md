@@ -24,15 +24,17 @@
 - `SecurityConfig` uses stateless JWT authentication, allows login and health checks publicly, restricts the CRUD demonstration to the four canonical roles, and denies unmatched routes. No MediChannel domain endpoints exist yet; assignment-specific ownership and clinical-data authorization are therefore not implemented. CSRF, form login, and HTTP Basic are disabled.
 - `GlobalExceptionHandler` maps broad runtime exceptions to 404; do not treat it as a complete API error contract.
 - A Spring-managed BCrypt `PasswordEncoder` with strength 12, an RS256 `JwtService`, an email HMAC-SHA256 helper, and `POST /api/v1/auth/login` are implemented. Issued JWTs have unique random `jti` values. The JWT filter validates tokens and checks server-side revocation before authenticating; `POST /api/v1/auth/logout` revokes only the current token ID and expiry while preserving the `Long` user-ID principal. `POST /api/v1/auth/register` is public and accepts only email/password; it always delegates to `UserCreationService` with the fixed `CUSTOMER` role and returns 201 without account data. Duplicate email returns a generic 409. The service validates BR-10 password complexity, normalizes email, prepares the AES-256-GCM envelope and HMAC for `User`, hashes passwords with BCrypt, and submits the entity through the repository. An opt-in startup runner reads the first-ADMIN credentials only from `MEDICHANNEL_SECURITY_ADMIN_BOOTSTRAP_EMAIL` and `MEDICHANNEL_SECURITY_ADMIN_BOOTSTRAP_PASSWORD`, gated by `MEDICHANNEL_SECURITY_ADMIN_BOOTSTRAP_ENABLED`; it has a single explicit Spring-injected constructor, serializes attempts with a PostgreSQL transaction advisory lock, skips when an ADMIN already exists, and calls the same user-creation service with a fixed `ADMIN` role. Focused runner/service tests passed; no database-backed bootstrap was run. `LoginRequest` remains nonblank-only for passwords and does not modify them. There is no password-change flow or frontend registration integration, and database-backed registration was not tested. Do not claim existing/live database email values are encrypted. NIC/phone validation, STOMP endpoint/message mapping, assignment-specific ownership enforcement, and the HTTP cookie flow remain unimplemented.
+- On 28 November 2026, the backend application-context test was repaired with synthetic test properties and passed against local PostgreSQL. Spring Boot also started locally with generated in-process temporary keys; `/api/v1/health`, `/api/v1/db-health`, synthetic database-backed CUSTOMER registration/login, `/me`, logout, and revoked-token rejection were verified. No migration or schema change was executed.
 - A tracked `backend/flyway-error.txt` artifact exists. Its contents were not inspected because it may contain stack traces or connection details.
 
 ### Frontend
 
 - `frontend/package.json` declares Next.js 16.4.6, React 19.3.0, TypeScript, and Tailwind CSS 4.3.3.
 - App Router groups exist for public, auth, patient, doctor, staff, and admin pages. Shared layouts and components are present.
-- The CRUD demonstration is the only connected domain flow using `frontend/lib/api.ts`.
-- Login/register controls are not connected to authentication. Role pages are not protected by a server authorization flow; several screens are placeholders and dashboard figures are static.
-- No frontend test runner or frontend behavior tests are declared.
+- Login and registration are connected through Next.js Node.js route handlers to the Spring authentication API using a shared BFF helper and CSRF/Origin checks.
+- CUSTOMER, DOCTOR, MANAGER, and ADMIN layouts call server-side role protection; the auth layout redirects already-authenticated users. Several healthcare screens remain placeholders and dashboard figures are static.
+- Production cookies use the approved `__Host-` names and Secure flags. The local HTTP development path uses non-`__Host` names and a non-Secure cookie flag; no secret or JWT is placed in browser JavaScript storage.
+- No frontend unit/browser test runner or frontend behavior tests are declared.
 
 ### Database source and verified local instance
 

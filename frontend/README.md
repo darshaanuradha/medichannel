@@ -1,6 +1,6 @@
 # MediChannel Frontend
 
-The frontend is a Next.js App Router application. The checked-in implementation includes shared layouts/components, role-labeled route shells, and a connected CRUD demonstration. Healthcare workflow pages are incomplete; login and registration are not connected to authentication, role routes are not server-authorized, and several dashboard values are static or placeholder content.
+The frontend is a Next.js App Router application. It contains role-labeled route shells, a connected CRUD demonstration, and server-side authentication route handlers. Healthcare workflow pages remain incomplete; dashboard values are static or placeholder content.
 
 ## Local development
 
@@ -11,7 +11,9 @@ npm ci
 npm run dev
 ```
 
-The application source is under `app/`, shared UI is under `components/`, and the shared request helper is `lib/api.ts`. Only the CRUD demonstration currently uses the helper for a backend flow. Do not infer implemented API contracts from placeholder pages.
+For local authentication forwarding, copy [`.env.local.example`](./.env.local.example) to `.env.local` and keep the placeholder file free of secrets. The example uses the local Spring API base at `http://localhost:8080/api/v1`. The browser authentication cookie and CSRF token are handled by the Next.js route handlers; do not expose JWT or private-key values to browser code.
+
+The application source is under `app/`, shared UI is under `components/`, and authentication helpers are under `lib/`. Only the CRUD demonstration and authentication flows are wired to backend APIs. Do not infer implemented API contracts from placeholder pages.
 
 ## Available checks
 

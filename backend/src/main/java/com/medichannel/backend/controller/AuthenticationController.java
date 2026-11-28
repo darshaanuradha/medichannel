@@ -1,6 +1,7 @@
 package com.medichannel.backend.controller;
 
 import com.medichannel.backend.dto.AuthenticationResult;
+import com.medichannel.backend.dto.CurrentUserResponse;
 import com.medichannel.backend.dto.LoginRequest;
 import com.medichannel.backend.dto.RegistrationRequest;
 import com.medichannel.backend.exception.PasswordComplexityException;
@@ -16,6 +17,7 @@ import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -51,6 +53,31 @@ public class AuthenticationController {
     public ResponseEntity<Void> register(@Valid @RequestBody RegistrationRequest request) {
         userCreationService.createUser(request.email(), request.password(), "CUSTOMER");
         return ResponseEntity.status(HttpStatus.CREATED).build();
+    }
+
+    @GetMapping("/me")
+    public ResponseEntity<CurrentUserResponse> currentUser(Authentication authentication) {
+        if (authentication == null
+                || !authentication.isAuthenticated()
+                || !(authentication.getPrincipal() instanceof Long userId)
+                || !(authentication.getDetails() instanceof JwtAuthenticationDetails)
+                || authentication.getAuthorities().size() != 1) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        }
+
+        String authority = authentication.getAuthorities().iterator().next().getAuthority();
+        if (authority == null || !authority.startsWith("ROLE_")) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        }
+        String role = authority.substring("ROLE_".length());
+        if (!role.equals("ADMIN")
+                && !role.equals("CUSTOMER")
+                && !role.equals("DOCTOR")
+                && !role.equals("MANAGER")) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        }
+
+        return ResponseEntity.ok(new CurrentUserResponse(userId.toString(), role));
     }
 
     @PostMapping("/logout")

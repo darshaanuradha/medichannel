@@ -10,6 +10,7 @@ import java.time.OffsetDateTime;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -29,6 +30,7 @@ public class AuthenticationService {
     private final Clock clock;
     private final String dummyPasswordHash;
 
+    @Autowired
     public AuthenticationService(
             UserRepository userRepository,
             PasswordEncoder passwordEncoder,

@@ -9,7 +9,7 @@ public class EmailHmacProperties {
     private final String key;
 
     public EmailHmacProperties(
-            @Value("${medichannel.security.email-hmac.key:${MEDICCHANNEL_SECURITY_EMAIL_HMAC_KEY:}}")
+            @Value("${medichannel.security.email-hmac.key:${MEDICHANNEL_SECURITY_EMAIL_HMAC_KEY:${MEDICCHANNEL_SECURITY_EMAIL_HMAC_KEY:}}}")
             String key) {
         this.key = key;
     }

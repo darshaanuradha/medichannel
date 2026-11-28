@@ -97,6 +97,33 @@ class SecurityConfigAuthorizationTest {
     }
 
     @Test
+    void currentUserRequiresAuthentication() throws Exception {
+        mockMvc.perform(get("/api/v1/auth/me"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"ADMIN", "CUSTOMER", "DOCTOR", "MANAGER"})
+    void currentUserReturnsOnlyTheAuthenticatedIdAndCanonicalRole(String role) throws Exception {
+        String token = "synthetic-" + role;
+        when(jwtService.validateToken(token)).thenReturn(claims(role));
+        when(revokedTokenService.isRevoked("synthetic-jti")).thenReturn(false);
+
+        String response = mockMvc.perform(get("/api/v1/auth/me")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.userId").value("42"))
+                .andExpect(jsonPath("$.role").value(role))
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+
+        assertFalse(response.contains("token"));
+        assertFalse(response.contains("email"));
+        assertFalse(response.contains("password"));
+    }
+
+    @Test
     void registrationIsPublicCreatesCustomerAndReturnsNoSensitiveData() throws Exception {
         String email = "synthetic.customer@example.invalid";
         String password = "Synthetic-Password1";

@@ -643,6 +643,35 @@ button {
     border-color: var(--primary);
 }
 
+.auth-form button:disabled {
+    cursor: not-allowed;
+    opacity: 0.65;
+}
+
+.auth-error,
+.auth-success,
+.auth-hint {
+    font-size: 13px;
+}
+
+.auth-error {
+    color: #b91c1c;
+}
+
+.auth-success {
+    color: #166534;
+}
+
+.auth-success a {
+    font-weight: 600;
+    text-decoration: underline;
+}
+
+.auth-hint {
+    color: var(--muted);
+    margin-top: -8px;
+}
+
 .auth-switch {
     margin-top: 25px;
     text-align: center;

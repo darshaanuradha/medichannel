@@ -16,7 +16,7 @@ There is no implementation restricting consultation notes, prescriptions, visit 
 
 ### Persisted-field encryption is not implemented
 
-Schema fields named for ciphertext/HMAC are not evidence of encryption. Public CUSTOMER registration and the opt-in first-ADMIN bootstrap now use the transactional `UserCreationService`, which normalizes email and prepares the AES-256-GCM envelope, email HMAC, and BCrypt hash for repository persistence. Focused tests use a mocked repository; database-backed account creation and existing account data remain unverified. Do not claim current database fields or records are encrypted. Encryption of other assignment-specified fields, NIC HMAC, and key rotation/custody operations remain outstanding.
+Schema fields named for ciphertext/HMAC are not evidence of encryption. Public CUSTOMER registration and the opt-in first-ADMIN bootstrap use the transactional `UserCreationService`, which normalizes email and prepares the AES-256-GCM envelope, email HMAC, and BCrypt hash for repository persistence. Synthetic database-backed CUSTOMER registration was locally verified on 28 November 2026; existing account data and the first-ADMIN bootstrap remain unverified. Do not claim current database fields or all existing records are encrypted. Encryption of other assignment-specified fields, NIC HMAC, and key rotation/custody operations remain outstanding.
 
 The ADMIN bootstrap reads credentials only from `MEDICHANNEL_SECURITY_ADMIN_BOOTSTRAP_EMAIL` and `MEDICHANNEL_SECURITY_ADMIN_BOOTSTRAP_PASSWORD`, with `MEDICHANNEL_SECURITY_ADMIN_BOOTSTRAP_ENABLED=true` required to activate it. It is disabled by default and serializes attempts with a PostgreSQL transaction advisory lock. The user must inject these values through protected server environment configuration and remove them after the one-time run; no live bootstrap has been performed.
 
@@ -56,11 +56,11 @@ On 28 November 2026, Copilot directly verified local `medichannel_dev` (`localho
 
 ### UI shells are not domain workflows
 
-Login/register forms are inert, role routes are not server protected, several pages are placeholders, and dashboard figures are static. Only the CRUD demo is connected through the shared API helper. See [current-state.md](./current-state.md).
+Login/register forms and role route layouts are now connected through the Next.js BFF and locally verified. Booking, clinical, payment, notice, report, and other healthcare pages remain placeholders or static views. See [current-state.md](./current-state.md).
 
 ### Test coverage does not prove assignment behavior
 
-Focused login, lockout, logout/revocation, email-HMAC, BCrypt, JWT, and ADMIN bootstrap unit tests exist and passed; no PostgreSQL persistence/concurrency integration test or healthcare-domain test suite was run. `BackendApplicationTests.contextLoads` could not complete in the local test environment because the required email-encryption key property was not configured. No frontend unit/browser test runner was found. CI config includes Maven verification, TypeScript checking, lint, and frontend build; no recent CI result was independently checked. The assignment's 30-case test evidence is absent.
+Focused login, lockout, logout/revocation, email-HMAC, BCrypt, JWT, and ADMIN bootstrap unit tests exist and passed. On 28 November 2026, 144 selected backend tests passed and `BackendApplicationTests` passed with synthetic configuration; the real local BFF also passed synthetic registration/login/me/logout/revocation. No concurrency suite or healthcare-domain test suite was run. No frontend unit/browser test runner was found. CI config includes Maven verification, TypeScript checking, lint, and frontend build; no recent CI result was independently checked. The assignment's 30-case test evidence is absent.
 
 ### Assignment hosting target and protected workflow need coordination
 

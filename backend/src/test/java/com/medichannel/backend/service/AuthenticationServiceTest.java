@@ -28,6 +28,7 @@ import java.time.ZoneOffset;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -261,6 +262,20 @@ class AuthenticationServiceTest {
         assertNotNull(transaction);
         assertFalse(transaction.readOnly());
         assertEquals(BadCredentialsException.class, transaction.noRollbackFor()[0]);
+    }
+
+    @Test
+    void springUsesTheRequiredProductionConstructor() throws Exception {
+        var productionConstructor = AuthenticationService.class.getConstructor(
+                UserRepository.class,
+                PasswordEncoder.class,
+                EmailHmacService.class,
+                JwtService.class);
+
+        assertNotNull(productionConstructor.getAnnotation(Autowired.class));
+        assertThrows(
+                NoSuchMethodException.class,
+                () -> AuthenticationService.class.getConstructor());
     }
 
     @Test

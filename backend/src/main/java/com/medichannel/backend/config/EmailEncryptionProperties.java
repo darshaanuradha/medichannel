@@ -9,7 +9,7 @@ public class EmailEncryptionProperties {
     private final String key;
 
     public EmailEncryptionProperties(
-            @Value("${medichannel.security.email-encryption.key:${MEDICCHANNEL_SECURITY_EMAIL_ENCRYPTION_KEY:}}")
+            @Value("${medichannel.security.email-encryption.key:${MEDICHANNEL_SECURITY_EMAIL_ENCRYPTION_KEY:${MEDICCHANNEL_SECURITY_EMAIL_ENCRYPTION_KEY:}}}")
             String key) {
         this.key = key;
     }

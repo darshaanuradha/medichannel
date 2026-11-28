@@ -73,7 +73,7 @@ These are type, lint, and build checks; they do not prove assignment workflows. 
 
 The backend references `DB_URL`, `DB_USERNAME`, and `DB_PASSWORD`. The tracked Spring properties file contains an inline password fallback; its value is intentionally not documented. Do not run the backend or migrations as part of this audit. Resolve the fallback through an approved secret-safe configuration and confirm the intended database before any database operation. The local database name, PostgreSQL version, and Flyway history remain unverified; see the [database verification report](docs/engineering/database-verification-report.md).
 
-The frontend helper references `NEXT_PUBLIC_API_URL`. Do not add or assume other environment-variable names unless a reviewed implementation defines them. Never place values, credentials, or environment-file contents in documentation.
+The frontend helper references `NEXT_PUBLIC_API_URL`. Backend secret variable names are documented with placeholders in [`.env.example`](.env.example), [backend/README.md](backend/README.md), and [frontend/.env.local.example](frontend/.env.local.example). Never place values, credentials, or environment-file contents in documentation.
 
 ## API routes found in source
 
