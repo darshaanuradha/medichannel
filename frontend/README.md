@@ -13,6 +13,8 @@ npm run dev
 
 For local authentication forwarding, copy [`.env.example`](./.env.example) to `.env.local` and keep the placeholder file free of secrets. `MEDICHANNEL_BACKEND_URL` is server-only; the example points to `http://localhost:8080/api/v1`. `MEDICHANNEL_PUBLIC_ORIGIN` is not required locally; development compares against the request URL origin. `AUTH_COOKIE_SECURE=false` is appropriate for local HTTP development, and `MEDICHANNEL_DEMO_HTTP` must remain false locally. The browser authentication cookie and CSRF token are handled by the Next.js route handlers; do not expose JWT or private-key values to browser code.
 
+Do not use the legacy [`.env.local.example`](./.env.local.example); it still names `NEXT_PUBLIC_API_URL`, which is not read by the BFF and would expose configuration to browser builds.
+
 ### Temporary university HTTP demonstration
 
 The approved temporary demonstration uses the frontend at `http://18.140.113.216` and the private backend at `http://172.31.10.5:8080`. Configure the frontend Node.js service at runtime with these server-only values. For systemd, keep them in `/etc/medichannel/frontend.env` outside the replaceable standalone deployment directory and reference that file with `EnvironmentFile=/etc/medichannel/frontend.env`:

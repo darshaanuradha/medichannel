@@ -8,14 +8,14 @@
 
 | Work area | Status | Verified state |
 |---|---|---|
-| Health/CRUD foundation | PARTIALLY COMPLETED | Backend source contains health and CRUD-test routes; the source audit did not execute its test. |
+| Health/CRUD foundation | PARTIALLY COMPLETED | Backend source contains health and CRUD-test routes; backend `clean verify` is recorded as passing, but these routes are not healthcare workflows. |
 | MediChannel domain workflows | NOT STARTED | Schema and UI route shells exist, but no assignment healthcare workflow is implemented. |
-| Authentication, authorization, privacy, and encryption | PARTIALLY COMPLETED | Login, random JWT `jti`, revocation-aware filtering, current-token logout, route authorization, five-failure/15-minute lockout, public CUSTOMER registration, and opt-in first-ADMIN bootstrap have focused tests. Frontend registration/login/logout/me, CSRF, and BFF forwarding are implemented and covered by focused tests. Production HTTP demo source support is explicitly gated; production deployment config remains unverified. Domain ownership/privacy enforcement and NIC/phone validation remain incomplete. |
+| Authentication, authorization, privacy, and encryption | PARTIALLY COMPLETED | Login, random JWT `jti`, revocation-aware filtering, current-token logout, route authorization, five-failure/15-minute lockout, public CUSTOMER registration, first-ADMIN bootstrap, frontend auth routes, CSRF/Origin, and bounded BFF forwarding have focused tests. Synthetic local account flow was verified. Production HTTP demo source support is explicitly gated; production deployment config remains unverified. Domain ownership/privacy enforcement, full-field encryption, and NIC/phone validation remain incomplete. |
 | Authentication/security contract | PARTIALLY COMPLETED | The conditional approval is recorded in [authentication-security-contract.md](./authentication-security-contract.md). Auth route handlers, CSRF/Origin validation, Secure-by-default cookies, and gated demo HTTP config have focused tests; WebSocket hand-off, production systemd/Nginx configuration, and database-backed bootstrap remain outstanding. |
 | Sessions, booking, payments, medical records, and realtime | NOT STARTED | No implemented domain services/APIs or STOMP flows were found. |
 | Database schema/source reconciliation | COMPLETED | The user-supplied schema-only dump was structurally compared with V1/V2 and `database/schema.sql` and matches. V1–V5 are verified successful on local `medichannel_dev`; no migration was run in this task. |
 | Current database rows and other environments | PARTIALLY COMPLETED | Read-only verification found zero users in local `medichannel_dev`; other table contents and other environments remain unverified. |
-| Assignment test/delivery evidence | NOT STARTED | No 30-case test report or assignment delivery artifacts were found in the repository. |
+| Assignment test/delivery evidence | NOT STARTED | Backend `clean verify` is recorded as 148 passing tests and frontend Vitest as 68 passing tests; no 30-case test report or assignment delivery artifacts were found in the repository. |
 | Documentation audit and synchronization | COMPLETED | Maintained documentation was updated from repository evidence; no application, SQL, CI/CD, hosting, or infrastructure files were changed. |
 
 These are project progress statuses, not claims that assignment requirements are complete. Detailed requirement-by-requirement statuses are in [requirements-traceability.md](./requirements-traceability.md).
@@ -56,6 +56,13 @@ These are project progress statuses, not claims that assignment requirements are
 - Source/test changes: `frontend/lib/server-bff.ts`, `frontend/tests/server-bff.test.ts`, and `frontend/tests/auth-routes.test.ts`. Related docs updated: root/frontend READMEs, requirements traceability, current state, implementation roadmap, technical debt, decision log (DEC-013), and this log.
 - Production runtime configuration and proxy routing remain unverified. No CI/CD, Nginx, systemd, AWS, backend, database, migration, `/ws`, commit, or push changes were made.
 
+## Request-time protected-layout authentication — 28 November 2026
+
+- Added `await connection()` at the shared `getCurrentUser()` boundary before reading cookies and verifying the backend session. Protected patient, doctor, staff, admin, and auth layouts now await request connection before their authentication-dependent rendering under Cache Components.
+- `npm test` passed 68 tests across 3 files; `npx tsc --noEmit`, `npm run lint`, and `npm run build` passed. The build completed prerendering with the protected layouts retaining their Suspense-based partial prerender behavior.
+- A local `next start` GET to `/patient/dashboard` returned HTTP 200 without a server error; this smoke check did not assert browser-side redirect behavior.
+- Changed `frontend/lib/server-auth.ts` and updated this record and `current-state.md`. No backend or live deployment request was made; no CI/CD, infrastructure, database, migration, commit, or push change was made.
+
 ## Database evidence and business-rule decisions — 28 November 2026
 
 - **Evidence provenance:** the user supplied a PostgreSQL schema-only dump and prior local query outputs. The outputs report successful V1/V2 history and zero users at the time queried. Copilot inspected the dump as a file and compared it with source SQL, but did not connect to PostgreSQL or execute SQL.
@@ -87,7 +94,7 @@ These are project progress statuses, not claims that assignment requirements are
 | Focused CUSTOMER registration, password policy, and authentication tests | PASS | `Set-Location backend; .\mvnw.cmd '-Dtest=SecurityConfigAuthorizationTest,AuthenticationServiceTest,UserCreationServiceTest,GlobalExceptionHandlerTest' test` passed: 70 tests, 0 failures, 0 errors, 0 skipped. MVC tests cover unauthenticated registration, fixed CUSTOMER role despite supplied privileged roles, duplicate conflict, invalid/missing fields, safe errors, and existing login behavior. Service/repository behavior is mocked in MVC; no database write was performed. |
 | Persistent-lockout PostgreSQL/concurrency verification | PARTIALLY VERIFIED | V4's nullable `locked_until` column is present on local `medichannel_dev`; no PostgreSQL concurrent-login or persistence behavior test ran. |
 | JWT revocation PostgreSQL integration/concurrency verification | PARTIALLY VERIFIED | V5's table, columns, and expiry index are present on local `medichannel_dev`; no repository lookup/write or concurrent-logout integration test ran. |
-| Frontend unit/browser tests | NOT RUN | No frontend test framework or test script was found. |
+| Frontend unit/browser tests | PARTIALLY VERIFIED | The current audit ran `npm test`: 68 tests passed across 3 files. No browser-flow suite or live-backend frontend test was run. |
 | CI backend/frontend jobs | NOT RUN | Workflow configuration was inspected only; no recent workflow result was checked. |
 | Supplied schema-only dump vs migration/schema source | COMPLETED | Copilot compared the provided SQL dump file with V1/V2 and `database/schema.sql`; separate direct read-only catalog queries verified V1–V5 on the local target. |
 | Copilot direct PostgreSQL inspection | PARTIALLY COMPLETED | Read-only catalog and `information_schema` queries verified local `medichannel_dev`, V1–V5, relevant schema objects, 16 application tables, and zero users. No row contents, other table data, or other environments were inspected. |
@@ -254,4 +261,14 @@ The worktree already contained an edited `.github/copilot-instructions.md` and a
 
 ## Next prerequisite (not started)
 
-Before any role mapping or migration, use evidence for the exact target database covering actual account rows and Flyway history. The user-supplied local outputs report V1/V2 success and zero users at query time, but Copilot did not independently inspect PostgreSQL and this evidence does not authorize a mapping or migration. Separate implementation/migration authorization remains required.
+Before any role mapping or migration in another environment, obtain approved evidence for that exact database covering actual account rows and Flyway history. Local `medichannel_dev` was separately verified read-only at V1-V5 with zero users at query time; this does not authorize mapping, migration, or deployment elsewhere. Separate implementation/migration authorization remains required.
+
+## Assignment-wide compliance audit — 28 November 2026
+
+- Compared the selected populated Markdown assignment with current frontend/backend source, tests, SQL/migrations, engineering documentation, checked-in CI, and recorded local database evidence. The Markdown assignment remains the authority; the original DOCX and the DEP-002/Section 15 conflict are preserved and DEC-001 remains the selected decision.
+- Audited 58 tracked requirements: 0 COMPLETED AND VERIFIED, 17 PARTIALLY IMPLEMENTED, 33 NOT IMPLEMENTED, and 8 BLOCKED. The detailed row evidence and criteria remain in `requirements-traceability.md`.
+- Corrected stale claims about frontend auth wiring, Spring Security, JPA mappings, migration state, local database verification, and test availability in the maintained project docs. Created `docs/project-audit-and-assignment-status.md`; it is not the assignment's 4,000-6,000-word submission report.
+- `npm test` run during this audit passed 68 tests across 3 files. Backend Maven tests were not run during this documentation audit; the prior recorded `.\mvnw.cmd clean verify` result is 148 passed, 0 failures, 0 errors, 0 skipped. No database or live infrastructure was accessed during this audit.
+- Git history was inspected read-only: 65 commits reachable from local HEAD, 55 non-merge commits, and two recorded author identities. This does not certify meaningfulness, PR compliance, required group contribution, or secret-free history. No GitHub PR/branch-protection data or full secret scan was checked.
+- No application source, tests, dependency manifests, migrations, runtime environment files, assignment sources, CI/CD workflows, deployment scripts, infrastructure, database records, or Git history were modified. No commit or push was made.
+- Immediate next task: obtain a written course/maintainer decision on group-size/commit expectations and the Section 15 target versus protected deployment workflow, then authorize one first domain vertical-slice contract. Do not invent an API path or schema change before that approval.

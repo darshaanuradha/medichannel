@@ -32,17 +32,17 @@ The explicitly gated HTTP demonstration mode allows the browser to send credenti
 
 ### Schema vocabulary and behavior conflicts
 
-Source SQL conflicts with the selected assignment on role names (`patient`/`staff` versus CUSTOMER/MANAGER), online-session room nullability, session status OPEN, appointment statuses ARRIVED/IN_CONSULTATION, and history preservation. V3–V5 are verified applied on local `medichannel_dev`; other environments are unverified. Cascading foreign keys may remove history. Payment cardinality also needs confirmation.
+V2 initially used lowercase account role values; V3 changes the check constraint to the canonical assignment roles. V1–V5 were verified up to date on local `medichannel_dev`; other environments and account records remain unverified. Remaining source-schema conflicts include online-session room nullability, session status OPEN, appointment statuses ARRIVED/IN_CONSULTATION, booking invariants, and history preservation. Cascading foreign keys may remove history. Payment cardinality also needs confirmation.
 
 **Evidence:** `backend/src/main/resources/db/migration/V2__create_medichannel_schema.sql` and `database/schema.sql`. Resolve semantics before proposing a migration. Do not edit V1/V2 in place or run migrations without explicit approval.
 
-### Lockout schema migration is pending
+### Lockout schema is locally verified; concurrency is not
 
 The login service implements the approved five-failure/15-minute lockout and the JPA entity maps `locked_until`. V4's nullable `public.users.locked_until TIMESTAMPTZ` was verified on local `medichannel_dev`; other environments and PostgreSQL lockout concurrency remain unverified.
 
-### JWT revocation schema migration is pending
+### JWT revocation schema is locally verified; persistence behavior remains partially verified
 
-Issued access tokens include a random `jti`; the filter checks PostgreSQL revocation state on each accepted request, and logout revokes only the current token ID/expiry. V5's `public.revoked_tokens` and `expires_at` index were verified on local `medichannel_dev`. No raw JWT is stored. Application behavior, fail-closed lookup, and other environments remain unverified. No cleanup scheduler was added; a separately reviewed maintenance task can remove records after expiry because JWT expiry is checked before revocation lookup.
+Issued access tokens include a random `jti`; the filter checks PostgreSQL revocation state on each accepted request, and logout revokes only the current token ID/expiry. V5's `public.revoked_tokens` and `expires_at` index were verified on local `medichannel_dev`. Synthetic local logout/revocation was exercised, and focused unit tests passed. No raw JWT is stored. Concurrent PostgreSQL behavior and other environments remain unverified. No cleanup scheduler was added; a separately reviewed maintenance task can remove records after expiry because JWT expiry is checked before revocation lookup.
 
 ### No booking/session implementation
 
@@ -52,9 +52,9 @@ No appointment/session Java domain model, service, repository, or endpoint exist
 
 The dependency is present, but no broker, endpoint, message mapping, client, authorization, reconnect behavior, or notification delivery was found. Implement only after identity and event/token contracts are approved.
 
-### Database evidence is user-supplied; direct Copilot verification was not performed
+### Direct database verification has a limited scope
 
-On 28 November 2026, Copilot directly verified local `medichannel_dev` (`localhost:5432`) with read-only PostgreSQL catalog and `information_schema` queries: V1–V5 succeeded, the expected schema objects were present, and `users` had zero rows at query time. No user fields were queried. Other table contents and other environments remain unverified. No database changes were made for the ADMIN-bootstrap implementation.
+On 28 November 2026, a prior read-only Copilot verification checked local `medichannel_dev` (`localhost:5432`) with PostgreSQL catalog and `information_schema` queries: V1–V5 were up to date, the expected schema objects were present, and `users` had zero rows at query time. A subsequent synthetic local authentication test exercised registration/login/logout/revocation. No user fields were queried by the catalog check, and no migration ran during verification. Other table contents and other environments remain unverified. The current audit did not access a database.
 
 ## Medium — frontend, tests, and delivery
 
@@ -64,9 +64,9 @@ Login/register forms and role route layouts are now connected through the Next.j
 
 ### Test coverage does not prove assignment behavior
 
-Focused login, lockout, logout/revocation, email-HMAC, BCrypt, JWT, and ADMIN bootstrap unit tests exist and passed. On 28 November 2026, 144 selected backend tests passed and `BackendApplicationTests` passed with synthetic configuration; the real local BFF also passed synthetic registration/login/me/logout/revocation. No concurrency suite or healthcare-domain test suite was run. This task adds mocked frontend BFF/auth route tests; no browser-flow suite or live API behavior was tested. CI config includes Maven verification, TypeScript checking, lint, and frontend build; no recent CI result was independently checked. The assignment's 30-case test evidence is absent.
+Focused login, lockout, logout/revocation, email-HMAC, BCrypt, JWT, and ADMIN bootstrap tests exist and passed. On 28 November 2026, backend `clean verify` passed 148 tests and `BackendApplicationTests` passed with synthetic configuration; the real local BFF also passed synthetic registration/login/me/logout/revocation. No concurrency suite or healthcare-domain test suite was run. The current audit's `npm test` passed 68 frontend tests across three files; no browser-flow suite or live API behavior was tested. CI config includes Maven verification, TypeScript checking, lint, and frontend build; no recent CI result was independently checked. The assignment's 30-case test evidence is absent.
 
-The new focused frontend tests use Vitest 4.1.12. `npm audit --omit=dev` reports zero production dependency vulnerabilities; the full audit reports seven moderate development-tree advisories through `typescript-eslint`/`minimatch`. No unrelated dependency upgrades were applied.
+The focused frontend tests use Vitest 4.1.12. Prior `npm audit --omit=dev` reported zero production dependency vulnerabilities; the full audit reported seven moderate development-tree advisories through `typescript-eslint`/`minimatch`. No unrelated dependency upgrades were applied.
 
 ### Assignment hosting target and protected workflow need coordination
 

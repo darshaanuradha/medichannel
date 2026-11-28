@@ -1,3 +1,4 @@
+import { connection } from "next/server";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { isCurrentUser, roleHome } from "@/lib/auth-contract";
@@ -5,6 +6,7 @@ import type { CanonicalRole, CurrentUser } from "@/lib/auth-contract";
 import { requestBackend, SESSION_COOKIE } from "@/lib/server-bff";
 
 export async function getCurrentUser(): Promise<CurrentUser | null> {
+  await connection();
   const cookieStore = await cookies();
   const token = cookieStore.get(SESSION_COOKIE)?.value;
   if (!token) {

@@ -12,7 +12,7 @@ This document distinguishes:
 
 Do not treat UI routes, database tables, README claims, or library dependencies as working functionality.
 
-## Assignment target: system architecture
+## Assignment target and current HTTP boundary
 
 The assignment requires a web application with a Next.js frontend, Spring Boot REST/WebSocket backend, and PostgreSQL database. The target should remain within that application stack.
 
@@ -26,16 +26,14 @@ flowchart LR
     DB[(PostgreSQL)]
 
     Browser --> Next
-    Browser -->|login form| Route
-    Route -. "authentication API / token exchange contract TBD" .-> API
-    Route -->|"Set-Cookie: signed expiring JWT; HttpOnly; Secure"| Browser
-    Browser -. "REST cookie forwarding / routing contract TBD" .-> API
-    Browser -. "authenticated STOMP token; wss in production" .-> STOMP
+    Browser -->|"same-origin auth/CRUD requests"| Route
+    Route -->|"login/register/me/logout and allowlisted CRUD; JWT forwarded server-side"| API
     API --> DB
-    STOMP --> DB
+    Route -->|"Set-Cookie: expiring JWT; HttpOnly; Secure by default"| Browser
+    Browser -. "future authenticated STOMP; WSS in production" .-> STOMP
 ```
 
-The brief requires an expiring signed JWT stored in an HTTP-only, Secure cookie set by a Next.js route handler running on Node.js. It also requires the first ADMIN to be created at startup from environment-supplied values. The brief does not define whether Spring Boot or the route handler issues/signs the token, how REST requests forward/validate it, or exactly how the login token reaches STOMP. Those boundaries need an explicit design; this document does not invent an endpoint or token-transfer mechanism.
+The approved implementation uses Spring Boot as the sole JWT issuer/validator and Next.js Node.js route handlers as the browser-facing BFF. The BFF stores the backend-issued token in the session cookie and forwards it server-to-server. Production cookies default to Secure; the separately approved temporary university HTTP demonstration uses non-Secure cookies only behind explicit flags and synthetic data. STOMP token hand-off remains provisional and no WebSocket endpoint is implemented.
 
 The backend must be the authorization authority. It checks every REST operation and every WebSocket subscription/message. The frontend may protect routes for usability, but frontend checks are not a substitute for server enforcement.
 
@@ -51,7 +49,7 @@ The assignment identifies four account roles plus a public guest:
 | MANAGER | Manage reference data/sessions, reception, payments/walk-ins, notices/feedback, dashboard, and reports. Must not read clinical notes, prescriptions, reasons for visit, or chat messages. |
 | ADMIN | Manage doctor/manager accounts, account state/password reset, and audit/system dashboard. Must not read the protected clinical content above. |
 
-The current frontend and database use patient/staff labels and the database role check contains admin/patient/doctor/staff. This conflicts with CUSTOMER/MANAGER and must be reconciled with the assignment authority before changing application roles or migrations.
+Frontend route groups retain the labels patient/staff but map them to canonical `CUSTOMER`/`MANAGER` roles in the shared auth contract and server-side layouts. V2 originally created a lowercase role constraint; V3 replaces it with the four canonical account roles. V1-V5 were verified on local `medichannel_dev` in the recorded read-only check, but other environments remain unverified. Do not infer role mappings for other databases.
 
 ## Component responsibilities
 
@@ -59,25 +57,25 @@ The current frontend and database use patient/staff labels and the database role
 
 **Assignment target:** App Router areas for public, customer, doctor, manager, and admin experiences; reusable components; bound forms with field errors; loading/error/empty states; responsive layouts; one shared API helper; and route protection for user experience. A Node.js route handler sets the authentication cookie.
 
-**Current implementation:** Role-named routes and shared UI exist, but patient/staff route names differ from the assignment. Login/register forms are not wired to API calls, several pages are placeholders, and dashboard data is static. `frontend/lib/api.ts` is used by the CRUD demonstration only.
+**Current implementation:** Patient/staff route names differ from the assignment's CUSTOMER/MANAGER labels, but the auth contract maps canonical roles to these routes and server layouts enforce the session role for navigation. Login, registration, logout, session, CSRF, and allowlisted CRUD requests use same-origin Next.js Node.js handlers and the shared bounded BFF. Several healthcare pages are empty or placeholder content; dashboard values are static. The standalone frontend API helper is used by the CRUD demonstration.
 
 ### Spring Boot API
 
 **Assignment target:** Layered controller/service/repository/entity/DTO architecture; Bean Validation; consistent JSON errors and correct HTTP status codes; pagination for long lists; secure REST and WebSocket behavior; and health endpoint.
 
-**Current implementation:** Health and database-health controllers plus CRUD-test controller/service/repository/entity/DTO exist. Spring Security currently permits all requests; no assignment domain APIs or WebSocket message handlers were found.
+**Current implementation:** Health, database-health, CRUD-test, and authentication controller/service layers exist. Spring Security uses stateless JWT authentication, limits the existing CRUD routes to canonical roles, and denies unmatched routes. No assignment healthcare domain APIs, ownership policies, clinical-data authorization, or WebSocket message handlers were found.
 
 ### PostgreSQL
 
 **Assignment target:** Relational constraints and indexes, seed data containing fictional users/appointments for each role/status, history preservation, and numeric monetary values.
 
-**Current implementation:** V1 creates the CRUD-test table. V2 and `database/schema.sql` define 14 MediChannel domain tables and 11 explicit indexes. Only the CRUD-test table has a Java JPA entity. Schema presence does not implement domain APIs or business rules.
+**Current implementation:** V1 creates the CRUD-test table; V2 defines 14 MediChannel domain tables and 11 explicit indexes. V3-V5 add canonical roles, lock expiry, and JWT revocation. JPA maps only the CRUD record, user, and revoked-token entities; domain tables remain unmapped. `database/schema.sql` remains aligned only with the V2 domain schema. Schema presence does not implement domain APIs or business rules.
 
 ## Authentication and cookie architecture
 
 The target login boundary is a Next.js route handler using the Node.js runtime. It sets an HTTP-only, Secure cookie containing a signed JWT with an expiry. Passwords are stored only as BCrypt hashes. The brief also specifies five failed-login attempts followed by a 15-minute lock and one general wrong-login error.
 
-Implementation decisions still required include token issuance/validation ownership, the API contract between Next.js and Spring Boot, token forwarding to REST, logout/invalidation behavior, and token hand-off to STOMP. No such flow currently exists in the source.
+Implemented HTTP flow: Spring signs and validates the JWT; Next.js login calls the backend, confirms the current-user response, stores the token in an HTTP-only cookie, and forwards it in server-side Bearer requests. Logout revokes the current token and clears configured cookies; CSRF double-submit and Origin validation protect unsafe BFF requests. The origin is explicitly configured in production and is not derived from Host or forwarded headers. Remaining decisions concern WebSocket token hand-off and deployment/runtime configuration, not the existing HTTP authentication flow.
 
 The backend must derive the authenticated principal from a verified token and enforce role and record ownership for each operation. In particular:
 
@@ -97,7 +95,7 @@ The assignment requires:
 - HTTPS for all application traffic and WSS for production real-time traffic.
 - No personal data, tokens, or stack traces in logs/errors; validate inputs and render user text safely.
 
-The database contains fields named for ciphertext and HMACs, but no matching cryptographic implementation was found. The names alone are not evidence of encryption. The current tracked backend properties also contain a database-password fallback; its value is intentionally omitted. Remove/replace it only through an approved secure configuration change and handle any required rotation safely.
+AES-256-GCM email encryption, email HMAC-SHA256 lookup, and BCrypt password hashing are implemented for the user-creation path and have focused tests. Persistence was also exercised with synthetic local registration. Encryption/HMAC for NIC, phone, address, DOB, consultation and chat fields is not implemented; schema names alone are not proof those values are protected. The tracked backend properties contain a database-password fallback; its value is intentionally omitted. Remediate and rotate it only through an approved secure configuration change.
 
 Required evidence includes an unreadable ciphertext value in the database and the corresponding value correctly displayed to an authorized user in the application. Do not use real patient information for this evidence.
 
@@ -136,19 +134,19 @@ The current V2 migration and standalone schema list `users`, `patients`, `specia
 
 Known conflicts to resolve before migration changes:
 
-- Current role constraint is admin/patient/doctor/staff; assignment roles are CUSTOMER/DOCTOR/MANAGER/ADMIN.
+- V2 initially used lowercase role values; V3 changes the check to canonical `ADMIN`, `CUSTOMER`, `DOCTOR`, and `MANAGER`. Local V1-V5 were verified, but other environments and account records are not established.
 - Current `sessions.room_id` is NOT NULL, but the assignment says online sessions do not require a room.
 - Current session state check omits OPEN.
 - Current appointment state check omits ARRIVED and IN_CONSULTATION and includes CONFIRMED.
 - Existing checks do not by themselves enforce the full capacity/duration ranges, overlap rules, booking cutoffs, per-customer active uniqueness, or race-safe number allocation.
 - Some schema relationships use cascading deletion, while BR-11 requires preserving records with history.
 
-Flyway is enabled at `classpath:db/migration`; JPA is set to validate mapped entities. Whether either migration ran in any particular environment is unverified. Do not edit committed migrations without a reviewed impact/rollout plan and explicit approval.
+Flyway is enabled at `classpath:db/migration`; JPA is set to validate mapped entities. V1-V5 were verified up to date on local `medichannel_dev` in the recorded read-only check, with no migration run during verification. Other environments remain unverified. Do not edit committed migrations without a reviewed impact/rollout plan and explicit approval.
 
 ## Deployment architecture
 
 **Selected assignment target:** per Section 15, free services in this order: PostgreSQL on Neon or Supabase; Spring Boot API and WebSockets on three AWS EC2 servers; Next.js frontend on Vercel, with CORS updated to the selected frontend URL. This differs from DEP-002 in the Markdown and the original DOCX API-hosting recommendation. Verify connectivity, TLS/WSS, routing, and the selected providers' limits before claiming a live deployment.
 
-**Current repository:** GitHub Actions configures backend/frontend artifact deployment to AWS hosts on a successful push to `main`, and probes health. It does not provision PostgreSQL or deploy the frontend to Vercel. No live infrastructure, provider status, API routing, TLS, or runtime URL was independently verified.
+**Current repository:** GitHub Actions configures backend/frontend artifact deployment to AWS hosts on a successful push to `main`, and probes health. It does not provision PostgreSQL or deploy the frontend to Vercel. No live infrastructure, provider status, API routing, TLS, or runtime URL was independently verified. The protected workflow still uses `develop`/`main` triggers while the checked-out branch is `dev`; no workflow change is authorized.
 
 Do not silently replace the existing deployment architecture. The existing CI/CD and hosting configuration are protected; any assignment-target change requires the user's explicit approval and a documented impact and rollback plan.
