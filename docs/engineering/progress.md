@@ -56,6 +56,13 @@ These are project progress statuses, not claims that assignment requirements are
 - Source/test changes: `frontend/lib/server-bff.ts`, `frontend/tests/server-bff.test.ts`, and `frontend/tests/auth-routes.test.ts`. Related docs updated: root/frontend READMEs, requirements traceability, current state, implementation roadmap, technical debt, decision log (DEC-013), and this log.
 - Production runtime configuration and proxy routing remain unverified. No CI/CD, Nginx, systemd, AWS, backend, database, migration, `/ws`, commit, or push changes were made.
 
+## Request-time protected-layout authentication — 28 November 2026
+
+- Added `await connection()` at the shared `getCurrentUser()` boundary before reading cookies and verifying the backend session. Protected patient, doctor, staff, admin, and auth layouts now await request connection before their authentication-dependent rendering under Cache Components.
+- `npm test` passed 68 tests across 3 files; `npx tsc --noEmit`, `npm run lint`, and `npm run build` passed. The build completed prerendering with the protected layouts retaining their Suspense-based partial prerender behavior.
+- A local `next start` GET to `/patient/dashboard` returned HTTP 200 without a server error; this smoke check did not assert browser-side redirect behavior.
+- Changed `frontend/lib/server-auth.ts` and updated this record and `current-state.md`. No backend or live deployment request was made; no CI/CD, infrastructure, database, migration, commit, or push change was made.
+
 ## Database evidence and business-rule decisions — 28 November 2026
 
 - **Evidence provenance:** the user supplied a PostgreSQL schema-only dump and prior local query outputs. The outputs report successful V1/V2 history and zero users at the time queried. Copilot inspected the dump as a file and compared it with source SQL, but did not connect to PostgreSQL or execute SQL.
