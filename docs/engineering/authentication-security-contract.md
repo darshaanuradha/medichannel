@@ -2,9 +2,9 @@
 
 **Status: APPROVED WITH CONDITIONS.**
 **Prepared:** 27 November 2026
-**Scope:** Architecture and implementation contract only. This document does not authorize application changes, schema changes, migration execution, database access, environment changes, or deployment work.
+**Scope:** Approved architecture plus implementation-status record. Individual implementation, test, database-verification, and documentation authorizations are recorded in the decision/progress logs; no authorization here permits deployment, production configuration, or new migration execution.
 
-The user approved the architectural direction on 27 November 2026, subject to the three mandatory conditions in [Section 14](#14-approved-decisions-conditions-and-unresolved-details). Approved architecture decisions are distinguished below from unresolved implementation details. Backend login/logout, lockout, and public CUSTOMER-registration foundations are partially implemented; the cookie flow, frontend wiring, domain authorization, and database verification remain incomplete.
+The user approved the architectural direction on 27 November 2026, subject to the conditions in [Section 14](#14-approved-decisions-conditions-and-unresolved-details). Backend login/logout, lockout, public CUSTOMER registration, JWT revocation, and the Next.js BFF/cookie/CSRF flow are implemented with focused tests. Healthcare ownership/privacy and production deployment configuration remain incomplete or unverified.
 
 ## 1. Scope and authority
 
@@ -21,13 +21,14 @@ The following are source-code findings, not claims about a running deployment or
 - [SecurityConfig.java](../../backend/src/main/java/com/medichannel/backend/config/SecurityConfig.java) uses stateless JWT authentication, permits login, registration, and health endpoints, restricts CRUD routes to the four canonical roles, and denies unmatched routes. CSRF, form login, and HTTP Basic remain disabled; assignment-specific ownership/privacy enforcement is not implemented.
 - `AuthenticationController`/`AuthenticationService`, the `User` entity/repository, BCrypt password encoder, RS256 JWT issuer/validator, lockout, and logout revocation are present in backend source. No healthcare ownership or clinical-data authorization is implemented.
 - Spring Security, WebSocket, and JWT dependencies are declared in [pom.xml](../../backend/pom.xml); dependencies alone are not runtime verification.
-- The frontend login and registration pages are inert forms. No authentication route handler, cookie flow, or route authorization implementation was found.
-- [api.ts](../../frontend/lib/api.ts) is used by the CRUD demonstration and calls the API directly; it does not forward authentication.
-- [V2](../../backend/src/main/resources/db/migration/V2__create_medichannel_schema.sql) and [schema.sql](../../database/schema.sql) define a `users` table with password-hash, account-active, lock, attempt-count, and email/NIC HMAC-named fields. The role constraint uses `admin`, `patient`, `doctor`, and `staff`. The user-supplied schema-only dump structurally matches V1/V2, as documented in [database-verification-report.md](./database-verification-report.md). These fields do not prove hashing, encryption, or lockout behavior.
-- Public `POST /api/v1/auth/register` accepts only email/password and always calls the transactional `UserCreationService` with the fixed `CUSTOMER` role. The service normalizes a transient email, encrypts it for `User.email_ciphertext`, computes the matching email HMAC, hashes the password with BCrypt, enforces password complexity, and submits the entity to `UserRepository`. Its MVC tests mock the service; database-backed writes are unverified. The response exposes no account fields, and `User` ciphertext, HMAC, and password-hash getters are excluded from JSON serialization. `EmailHmacService` remains unchanged.
+- Frontend login, registration, logout, session, and CSRF routes are connected through the shared BFF. Role layouts call server-side current-user verification; this is a usability gate in addition to backend route authorization, not a substitute for resource ownership enforcement.
+- The browser uses same-origin `/api/v1` routes. The bounded BFF forwards approved authentication and CRUD requests server-side; the JWT is held in an HTTP-only cookie and is not returned to browser JavaScript. Production requests require an explicitly configured canonical `MEDICHANNEL_PUBLIC_ORIGIN`; Host and forwarded headers are not trusted to derive it.
+- [api.ts](../../frontend/lib/api.ts) is used by the CRUD demonstration through the same-origin Next.js route handler. It does not call the backend host directly from browser code.
+- [V2](../../backend/src/main/resources/db/migration/V2__create_medichannel_schema.sql) and [schema.sql](../../database/schema.sql) define a `users` table with password-hash, account-active, lock, attempt-count, and email/NIC HMAC-named fields. V2 originally uses lowercase legacy role values; V3 changes the constraint to canonical roles. Prior read-only verification recorded V1-V5 up to date on local `medichannel_dev`; other databases remain unverified. Schema names do not prove hashing, encryption, or business behavior.
+- Public `POST /api/v1/auth/register` accepts only email/password and always calls the transactional `UserCreationService` with the fixed `CUSTOMER` role. The service normalizes a transient email, encrypts it for `User.email_ciphertext`, computes the matching email HMAC, hashes the password with BCrypt, enforces password complexity, and submits the entity to `UserRepository`. Focused MVC tests mock the service; prior synthetic local verification exercised database-backed registration/login. The response exposes no account fields, and `User` ciphertext, HMAC, and password-hash getters are excluded from JSON serialization.
 - `AdminBootstrapRunner` is disabled unless the documented server environment flag is true. It validates environment-provided email/password and delegates to a transactional `AdminBootstrapService`, which serializes attempts with a PostgreSQL advisory lock, skips if an ADMIN exists, and otherwise uses the same user-creation service with the fixed `ADMIN` role. Focused tests passed; the runner was not executed against a database.
 - The tracked [application.properties](../../backend/src/main/resources/application.properties) includes an inline database-password fallback; its value is intentionally omitted. No environment file was opened.
-- Read-only PostgreSQL catalog queries directly verified local `medichannel_dev` on `localhost:5432`: V1–V5 succeeded and `users` had zero rows at query time. No user fields were selected. Other table contents and environments remain unverified; the schema-only dump contains no application rows.
+- Prior read-only PostgreSQL catalog queries directly verified local `medichannel_dev` on `localhost:5432`: V1–V5 were up to date and `users` had zero rows at query time. No user fields were selected. Other table contents and environments remain unverified; the schema-only dump contains no application rows. The current audit did not access a database.
 
 Further evidence: [CorsConfig.java](../../backend/src/main/java/com/medichannel/backend/config/CorsConfig.java), [login/page.tsx](<../../frontend/app/(auth)/login/page.tsx>), and [register/page.tsx](<../../frontend/app/(auth)/register/page.tsx>).
 
@@ -50,12 +51,12 @@ Further evidence: [CorsConfig.java](../../backend/src/main/java/com/medichannel/
 
 | Option | Assessment |
 |---|---|
-| Spring issues and validates; Next BFF stores and forwards | **Recommended.** Keeps token authority and policy in the backend, while the browser sees only an HTTP-only cookie. Requires a carefully bounded BFF and agreed internal forwarding contract. |
+| Spring issues and validates; Next BFF stores and forwards | **Approved and implemented for current HTTP routes.** Keeps token authority and policy in the backend, while the browser sees only an HTTP-only cookie. The BFF is allowlisted and validates its backend URL. |
 | Next.js issues and validates | Not recommended. It would duplicate identity and authorization trust in a second runtime and risks divergent role/ownership policy. |
 | Shared HMAC signing secret across Next.js and Spring | Simpler initially, but every verifier able to sign can mint tokens; secret distribution and rotation are harder. |
 | Browser calls Spring directly with a bearer token | Not recommended. It exposes the token to browser JavaScript and conflicts with the required HTTP-only cookie boundary. |
 
-The architecture above is user-approved with conditions. Exact issuer/audience identifiers, claim serialization, key-management values, route contracts, and token-forwarding details remain unresolved; do not invent them. The WebSocket handshake remains provisional.
+The architecture above is user-approved with conditions. Existing HTTP routes and token forwarding are implemented. WebSocket token hand-off remains provisional; healthcare API contracts, key custody/rotation operations, and production runtime configuration remain unresolved or unverified.
 
 ## 4. Canonical roles and definitions
 
@@ -196,13 +197,13 @@ The exact claim serialization, `iss`/`aud` strings, key format, clock-skew allow
 | `Domain` | Omit; host-only cookie |
 | `Max-Age` / expiry | At most 15 minutes, aligned with JWT expiry. Clear with matching name/path/security attributes at logout. |
 
-The user approved this cookie name and flag policy. The `__Host-` prefix requires `Secure`, `Path=/`, and no `Domain`; enforce those constraints in tests. These are approved design settings, not evidence that a cookie exists in the implementation.
+The `__Host-` cookie name and Secure attributes are implemented and covered by focused tests. The `__Host-` prefix requires `Secure`, `Path=/`, and no `Domain`. The explicit HTTP demonstration uses non-prefixed cookie names only when the two approved demo flags are set; never use that exception with real user or patient data.
 
 ### CSRF and origin checks
 
 - **Approved:** use CSRF protection and Origin checks for state-changing BFF operations.
-- **Proposed mechanism, not separately finalized:** a separate `__Host-medichannel_csrf` cookie with a random token and matching request header, using a robust double-submit design.
-- Validate `Origin` against the exact configured frontend origin for writes. The origin value is not known and must not be invented. Use `Referer` only as a carefully defined fallback, not as the only defense.
+- **Implemented:** a separate CSRF cookie with a random token and matching request header; comparison is timing-safe.
+- Production `Origin` is compared exactly to canonical server-only `MEDICHANNEL_PUBLIC_ORIGIN`; local development compares to the request origin. Production HTTP requires both explicit demo/non-Secure flags. Missing or invalid configured origin fails closed; missing, `null`, malformed, or mismatched request origins are rejected.
 - Reject state-changing requests with missing/invalid CSRF evidence or an untrusted origin. `Sec-Fetch-Site` may be defense in depth, not the sole check.
 - Protect logout and any future password/account mutation operations too.
 - Do not rely on SameSite alone. XSS prevention remains necessary; CSRF controls do not stop same-origin script execution.
@@ -210,17 +211,15 @@ The user approved this cookie name and flag policy. The `__Host-` prefix require
 
 ### Local development
 
-Preferred: develop over local HTTPS with a trusted development certificate so the same Secure-cookie attributes can be exercised. Keep development keys/accounts synthetic and separate from production.
-
-If local HTTPS is impossible, any Secure-cookie exception must be isolated to an explicit development-only mode, must never be enabled in production, and requires user approval. Do not silently weaken the assignment's Secure-cookie requirement or reuse development signing keys in production.
+Local HTTP development is explicitly limited to loopback and uses non-Secure development cookie names. The temporary university HTTP demonstration is separately gated and permits only the approved backend/public origin configuration. Keep all development/demo accounts and data synthetic and separate from production. The assignment's final target remains HTTPS with Secure cookies.
 
 ### Cookie/CSRF decision evaluation
 
 | Decision | Recommendation and reason | Alternatives | Security implications | Assignment compliance | Complexity |
 |---|---|---|---|---|---|
 | Cookie identity and scope | **Approved:** `__Host-medichannel_session`, HttpOnly, Secure, SameSite=Lax, `Path=/`, no Domain. | Ordinary cookie name or parent-domain cookie. | Host prefix resists insecure/parent-domain cookie injection; same-origin hosting is needed. | Meets the required HTTP-only, Secure cookie rule. | Low. |
-| CSRF and Origin | **Approved requirement:** CSRF protection and Origin checks; exact mechanism/configured origin remain to be finalized. | Synchronizer token with server-side sessions; SameSite only. | Protects cookie-authenticated writes; SameSite alone is insufficient. | Supports secure cookie flow; implementation details are not assigned. | Medium. |
-| Local development | Use HTTPS locally to preserve the approved Secure policy. | Any exception would need separate approval and strict development-only isolation. | Avoids testing a materially different security posture. | Preserves Secure requirement. | Low/medium depending on local certificate setup. |
+| CSRF and Origin | **Implemented:** double-submit CSRF and configured production Origin, with local request-origin validation. | Synchronizer token with server-side sessions; SameSite only. | Protects cookie-authenticated writes; SameSite alone is insufficient. | Meets the implemented BFF protection requirement; HTTP demo is a documented temporary exception. | Medium. |
+| Local development | Explicit loopback-only HTTP with non-Secure development cookie names. | Local HTTPS with Secure cookies. | Synthetic data only; development keys remain separate from production. | Does not change the required production HTTPS/Secure target. | Low. |
 
 ## 8. Authorization matrix and enforcement
 
@@ -319,11 +318,11 @@ No refresh-token table is proposed while refresh is deferred. Do not claim a mig
 - HTTPS/WSS in production; do not change deployment to achieve this without approval.
 - Secret injection only; never record secret values in documentation or Git.
 
-The current security filter chain does not enforce these controls. This contract does not modify it or authorize exposure of protected healthcare endpoints.
+The implemented filter chain protects current authentication and CRUD routes and denies unmatched paths. It does not yet enforce domain ownership or clinical-data privacy because no healthcare endpoints exist. The email-encryption/password/JWT foundations are partial and must not be treated as full field-level assignment compliance.
 
 ## 13. Testing and acceptance criteria
 
-Focused authentication and AES-256-GCM email-encryption unit tests have been executed; they do not verify persisted-field encryption, database integration, or end-to-end authentication. The existing context-load test does not verify these behaviors. The following are future acceptance criteria and must not be reported as passed until run:
+Focused authentication, BFF, cookie/CSRF/Origin, AES-256-GCM email, HMAC, JWT, lockout, and revocation tests have been executed. Prior backend `clean verify` passed 148 tests; current frontend `npm test` passed 68 tests across three files. Synthetic local registration/login/me/logout/revocation was also recorded. These results do not prove assignment domain workflows, WebSocket security, browser flows, encryption of all required fields, or concurrency behavior. The assignment's 30-case documented result matrix is absent. The following remain future acceptance criteria and must not be reported as passed until run:
 
 ### Account and login
 
@@ -395,12 +394,12 @@ The user approved AES-256-GCM for the email-encryption foundation with exactly 3
 
 ### Unresolved implementation details
 
-- Exact `iss`/`aud` identifiers, claim serialization, token identifier format, key format/custody/rotation values, clock-skew allowance, and server-to-server forwarding contract.
-- CSRF token mechanism and exact trusted Origin configuration.
+- Key format/custody/rotation operations, clock-skew allowance, and future API contracts.
+- WebSocket token hand-off and event destinations.
 - Lockout counter reset/concurrency semantics beyond the approved five-failure/15-minute threshold.
 - Exact revocation persistence mechanism and retention/cleanup.
-- First-ADMIN bootstrap trigger, secret-injection path, variable names, missing-input behavior, and race handling.
-- Actual database records, schema, Flyway history, role mapping, and audit-schema suitability.
+- Runtime secret-injection path for first-ADMIN credentials; bootstrap flag and environment-variable names, missing-input behavior, and database advisory-lock handling are implemented, but actual bootstrap execution remains unverified.
+- Actual records and Flyway state in other environments, legacy-value compatibility there, and audit-schema suitability.
 - Whether a cookie-authenticated WebSocket handshake satisfies the assignment wording and is compatible with current routing; if not, an alternative requires approval.
 - Customer self-service password recovery and any additional limits on audit visibility.
 
@@ -416,22 +415,22 @@ The user approved AES-256-GCM for the email-encryption foundation with exactly 3
 - Local `medichannel_dev` account count and V1–V5 Flyway/schema state were directly verified read-only. This does not approve any role mapping or migration, and does not establish data in other tables or environments. Inspect the exact target before any future role mapping/migration.
 - No actual data mapping (`patient` to CUSTOMER, `staff` to MANAGER, or otherwise) is approved.
 - The bootstrap environment-variable names and safe procedure are documented, but the runtime secret-injection source and key custody/rotation process are not verified.
-- Production frontend/API origin, same-origin BFF routing, cookie domain behavior, WSS routing, TLS termination, and backend reachability are unknown.
+- Production frontend/API runtime injection, public proxy routing, WSS routing, TLS termination, and backend reachability remain unverified.
 - Confirm whether the existing audit schema can meet the required authentication events and retention controls.
 
-## 15. Ordered implementation plan
+## 15. Ordered remaining implementation plan
 
-All tasks below are future work and require explicit approval. No endpoint paths, live configuration names, or migration details are authorized by this plan.
+The HTTP authentication/BFF foundation is implemented. Remaining work below depends on approved contracts and separate authorization for source, schema, or deployment changes. Do not invent endpoint paths or perform migration/deployment work without approval.
 
 | Order | Objective and likely files | Dependencies and steps | Required tests and acceptance | Security/approval gate |
 |---|---|---|---|---|
-| 0. Resolve approved-contract conditions | This document; `decision-log.md`; `implementation-roadmap.md` | Preserve the three conditions: inspect actual account records and Flyway history before any role mapping/migration; finalize secure one-time ADMIN bootstrap details; verify assignment wording and routing before finalizing WebSocket auth. | Record the evidence and decisions; no implementation claim. | Approval of the architecture does not authorize implementation, database access, or migration execution. |
-| 1. Verify account schema and plan migration | V2/schema source, new ordered migration only if approved, database test fixtures | After separate authorization, inspect actual role records and Flyway history read-only; only then propose mapping, assess compatibility/data impact, and plan recovery. | Disposable-DB migration tests after any later approved implementation; role cases; constraint and rollback/recovery evidence. | No database connection or migration execution under this documentation task. Migration execution needs separate approval. |
-| 2. Add account persistence foundation | New User entity/repository/DTO/service tests; approved migration/schema updates | Implement canonical roles, lock expiry, forced-password-change state, approved account uniqueness, and revocation persistence if selected. | Persistence, uniqueness, lockout expiry, revocation, bootstrap concurrency tests. | No sensitive values in fixtures/logs; synthetic accounts only. |
-| 3. Implement backend identity lifecycle | Auth/account controller/service, validators, BCrypt encoder, bootstrap, exception handling | Implement registration, login, lockout, ADMIN account management, bootstrap, and safe password reset behavior. | Registration, BCrypt, generic response, threshold/concurrency, admin-only, bootstrap, reset tests. | Protected endpoints stay unavailable until security rules are active. |
-| 4. Implement JWT and backend REST authorization | Approved JWT/security configuration, filter/provider, service authorization, audit writer | Implement approved signing/validation, revocation, account-state checks, 401/403 contract, role/ownership/privacy checks. | JWT/key rotation, role matrix, cross-owner, clinical-data denial, safe audit/error/log tests. | Never disable controls to pass tests; no tokens/secrets in responses or logs. |
-| 5. Implement Next.js BFF and cookie/CSRF flow | Node.js route handlers, shared server-side forwarding helper, auth forms | Implement approved login/register/logout flow, host-only cookie, CSRF/origin policy, bounded forwarding, and approved API contracts. | Cookie flags, no token exposure, CSRF/origin, forwarding allow-list, login/logout/expiry browser tests. | Verify runtime is Node.js; do not invent routing or env names; no deployment change. |
-| 6. Protect role routes and connect auth UX | App Router layouts/pages and focused frontend tests | Add server-side session-aware route UX; keep backend authoritative; add form errors/loading/error states. | Direct URL and role navigation tests; responsive and error-state tests. | UI guard is not treated as authorization. |
-| 7. Secure WebSocket identity and private access | Spring STOMP configuration/interceptors, approved same-origin routing, client reconnect | Authenticate handshake, bind principal, authorize CONNECT/SUBSCRIBE/SEND/publication, enforce expiry and participant ownership. | Handshake/origin, every operation, clinical privacy, payload boundary, expiry/reconnect tests. | First verify approved hosting supports routing; do not change protected hosting/CI/CD. |
+| 0. Resolve external and API/schema gates | This document; `decision-log.md`; `implementation-roadmap.md`; assignment specification | Resolve the group/commit expectation and Section 15 versus protected-workflow conflict; approve the first domain resource's API and persistence contract. | Record decisions; do not claim implementation. | Keep assignment sources and CI/CD unchanged; ask for explicit approval before application/schema/deployment changes. |
+| 1. Verify any future target database | Migration source, approved target-specific read-only evidence | Local V1-V5 was previously verified. Before role mapping or migration work elsewhere, inspect that exact target's rows/history through an authorized process and assess compatibility. | Read-only compatibility evidence; disposable database tests only after any migration is approved. | No live database access or migration execution without explicit approval. |
+| 2. Complete account lifecycle | Existing auth/controller/service/config and tests; additional files only after contract approval | Add the missing staff account administration, deactivation enforcement, forced password change, and NIC/phone requirements. | Role matrix, profile validation, deactivation, password-change, persistence, lockout concurrency, safe log/error tests. | Synthetic data only; never weaken JWT/CSRF/authorization. |
+| 3. Implement backend ownership/privacy before domain reads | `SecurityConfig.java`, approved controllers/services/repositories/DTOs, authorization tests | Select the first approved resource; enforce verified principal, ownership, treating-doctor access, and clinical-data denial in Spring services. | Anonymous/wrong-role/wrong-owner tests; MANAGER/ADMIN clinical-data denial; correct 401/403/404 contract. | Do not expose clinical endpoints before denial tests pass; do not invent routes or fields. |
+| 4. Build session/booking vertical slice | Approved session/appointment entity/repository/service/controller/DTOs and focused tests | Resolve room/status/history schema conflicts first; implement BR-01..BR-11 and concurrency-safe, non-reusing allocation. | Range/cutoff/timezone/transition tests; concurrent last-slot; capacity; number non-reuse; owner and history tests. | Migration proposal requires impact/rollout/recovery review and separate approval; never edit existing migrations. |
+| 5. Connect healthcare frontend workflows | Approved App Router pages, shared API/BFF paths, form and browser tests | Keep role naming and API payloads aligned to approved contracts; add validation and loading/error/empty states. | Role-by-role browser flows, direct route access, field errors, responsive layouts. | Frontend guards remain usability-only; server authorization remains authoritative. |
+| 6. Implement secured STOMP/realtime | Spring STOMP configuration/interceptors, approved client/routing, tests | Finalize token hand-off and event contracts; authorize connect, every subscription/message, participant privacy, expiry, and reconnect. | Wrong-role/owner/destination, 1000/1001-character boundary, reconnect and WSS tests. | Confirm assignment interpretation and routing before source changes; do not alter protected hosting/CI/CD. |
+| 7. Complete evidence and delivery | Test-case report, README/runbook, assignment report/slides/recording | Record actual setup/action/expected/actual/result for >=30 cases, including all critical categories. | Review pass/fail/blocked/not-run classifications and ensure no case is reported passed without execution. | Synthetic data only; do not publish secrets or unverified deployment URLs. |
 
-Progress must reflect only implemented and actually tested work. Completing this proposal does not complete or verify authentication, encryption, database changes, deployment, or assignment compliance.
+Progress must reflect only implemented and actually tested work. Current authentication tests and local smoke evidence do not complete or verify healthcare workflows, full-field encryption, WebSocket security, production deployment, or assignment compliance.

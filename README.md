@@ -1,6 +1,6 @@
 # MediChannel
 
-**Audit status: 27 November 2026.** This repository contains a Next.js/Spring Boot foundation and CRUD demonstration; most healthcare workflows in the assignment are not implemented. This README separates current source evidence from assignment targets. A route, SQL table, dependency, or CI step does not by itself prove a working feature.
+**Audit status: 28 November 2026.** This repository contains a Next.js/Spring Boot foundation, authentication flow, and CRUD demonstration; most healthcare workflows in the assignment are not implemented. This README separates current source evidence from assignment targets. A route, SQL table, dependency, or CI step does not by itself prove a working feature.
 
 ## Requirements authority
 
@@ -10,10 +10,10 @@ The user selected the populated [assignment specification](docs/assignment/assig
 
 | Area | Source-backed status |
 |---|---|
-| Backend | Spring Boot health/database-health, CRUD-test REST, and authentication routes are implemented. JWT authentication protects the CRUD demonstration; MediChannel healthcare domain APIs and STOMP handlers remain absent. |
-| Frontend | Next.js App Router route shells and shared components exist. The CRUD demonstration and authentication flows use same-origin Next.js route handlers; several healthcare views remain placeholders and dashboard values are static. |
-| Database | Flyway V1 defines the CRUD-test table; V2 and `database/schema.sql` define 14 domain tables and 11 explicit indexes. Only the CRUD table is mapped to a JPA entity/repository. The actual database was not independently inspected. |
-| Security | Spring JWT authentication/authorization and Next.js CSRF/Origin checks protect the implemented auth and CRUD paths. The temporary HTTP demo mode does not protect credentials or session tokens in transit; do not use real user or patient data. |
+| Backend | Spring Boot health/database-health, CRUD-test REST, and authentication routes are implemented. Stateless JWT authentication protects the implemented routes; unmatched routes are denied. Healthcare domain APIs and STOMP handlers remain absent. |
+| Frontend | Next.js App Router includes connected login, registration, logout, session, CSRF, and bounded CRUD BFF routes. Protected role layouts verify the backend session; several healthcare views remain placeholders and dashboard values are static. |
+| Database | Flyway V1-V5 define the CRUD table, 14 domain tables, canonical role constraint, lock-expiry column, and token-revocation table. Three entities are mapped: CRUD records, users, and revoked tokens. Read-only verification recorded V1-V5 up to date on local `medichannel_dev` on 28 November 2026; other environments remain unverified. |
+| Security | Spring JWT authentication/route authorization and Next.js CSRF/Origin checks protect implemented paths. Backend resource ownership and clinical-data privacy policies are not implemented. The temporary HTTP demo mode does not protect credentials or session tokens in transit; do not use real user or patient data. |
 | WebSockets | A dependency is declared, but no STOMP broker, message handlers, client, or authorization was found. |
 
 Use the [current-state report](docs/engineering/current-state.md) and [requirements traceability](docs/engineering/requirements-traceability.md) for detailed evidence and assignment statuses.
@@ -40,7 +40,7 @@ More detail is in [architecture.md](docs/engineering/architecture.md).
 ## Repository map
 
 ```text
-backend/                         Spring Boot source, properties, Flyway migrations, one context-load test
+backend/                         Spring Boot source, properties, Flyway migrations, focused authentication/security tests
 database/schema.sql              Standalone domain schema
 docs/assignment/                 Selected assignment specification
 docs/engineering/                Architecture, current state, roadmap, progress, decisions, debt, reports
@@ -83,13 +83,14 @@ Base prefix: `/api/v1`. These routes are present in application source; live run
 | Routes | Description |
 |---|---|
 | `GET /health`, `GET /db-health` | Backend and database health checks |
-| `POST`, `GET /crud-tests`; `GET`, `PUT`, `DELETE /crud-tests/{id}` | CRUD demonstration |
+| `POST /auth/login`, `POST /auth/register`, `GET /auth/me`, `POST /auth/logout` | Authentication lifecycle |
+| `POST`, `GET /crud-tests`; `GET`, `PUT`, `DELETE /crud-tests/{id}` | Authenticated CRUD demonstration |
 
 No MediChannel healthcare endpoints or complete global error/status contract were found. Do not infer the assignment API from the SQL schema or UI routes.
 
 ## Database source notes
 
-V1 creates `crud_test_records`. V2 and `database/schema.sql` describe the same 14 domain tables and 11 explicit indexes; the standalone schema does not include V1's CRUD-test table. The schema contains conflicts with the selected assignment on roles, online-session room nullability, lifecycle statuses, booking invariants, and history retention. SQL source is not proof of live database state or application behavior.
+V1 creates `crud_test_records`. V2 and `database/schema.sql` describe the same 14 domain tables and 11 explicit indexes; V3-V5 add authentication-related schema changes not yet reflected in `database/schema.sql`. The standalone schema does not include V1's CRUD-test table. The domain schema still conflicts with the selected assignment on online-session room nullability, lifecycle statuses, booking invariants, and history retention. Prior read-only verification recorded local `medichannel_dev` at V1-V5 with no migration run during verification; it does not establish other environments or implement domain behavior.
 
 See [database-verification-report.md](docs/engineering/database-verification-report.md) for the read-only verification limitation and source comparison.
 
@@ -103,7 +104,7 @@ The checked-out branch and project README convention use `dev`; the workflow use
 
 ## Assignment status, tests, and next work
 
-No MediChannel requirement is recorded as **COMPLETED AND VERIFIED** by the source audit. Health/CRUD foundations exist outside the healthcare workflows; route shells are not domain functionality. Booking, authentication, encryption, privacy enforcement, and realtime workflows are not implemented. One backend context-load test exists; no backend/frontend feature test suite or 30-case test report was found. CI configuration does not prove a recent passing run.
+No full MediChannel assignment requirement is recorded as **COMPLETED AND VERIFIED**. Authentication, cookie/CSRF handling, email encryption/HMAC, and JWT revocation have partial implementation and focused tests; they do not establish healthcare ownership/privacy or the full assignment. The traceability matrix tracks 58 requirements: 0 completed and verified, 17 partially implemented, 33 not implemented, and 8 blocked. The repository records 148 passing backend tests and 68 passing frontend unit tests, but no assignment-compliant 30-case evidence report or healthcare domain test suite. CI configuration does not prove a recent remote workflow run.
 
 The assignment deadline is **5 December 2026** and prohibits repository/live-system changes after that date until results are released.
 

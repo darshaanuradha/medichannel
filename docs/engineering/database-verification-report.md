@@ -5,7 +5,7 @@
 
 ## 1. Executive summary
 
-An earlier Copilot-led read-only inspection attempt did not establish a PostgreSQL session. A subsequent **user-performed** read-only connection succeeded, and the user supplied its terminal findings for this report. Copilot did not connect to PostgreSQL, run SQL, or independently inspect that terminal output.
+The initial evidence for this report was a user-supplied schema-only dump and user-reported V1/V2 query output. In later work on 28 November 2026, Copilot directly verified the local `medichannel_dev` database using read-only PostgreSQL catalog queries and a Spring application-context test with synthetic configuration. The evidence sources are kept distinct below.
 
 Source review and comparison against the user-supplied PostgreSQL 18.6 schema-only dump found:
 
@@ -13,14 +13,14 @@ Source review and comparison against the user-supplied PostgreSQL 18.6 schema-on
 - Normalized DDL in V2 and `database/schema.sql` is equivalent. The standalone schema has transaction markers and omits V1's CRUD-test table.
 - All 15 application-table definitions in the dump match their V1/V2 definitions, including columns, types, nullability, defaults, identity properties, keys, constraints, foreign-key actions, and explicit indexes.
 - The dump contains one additional, expected Flyway metadata table, `flyway_schema_history`; it is not application schema.
-- `crud_test_records` and `users` are mapped by JPA entities/repositories; other domain tables remain unmapped.
-- Several source-level mismatches with the assignment affect role names, online sessions, booking integrity, lifecycle statuses, encryption assurance, and historical retention.
+- `crud_test_records`, `users`, and `revoked_tokens` are mapped by JPA entities/repositories; other domain tables remain unmapped.
+- Remaining source-level mismatches with the assignment affect online sessions, booking integrity, lifecycle statuses, encryption coverage, and historical retention.
 
-The user reports that the supplied schema-only dump was produced from `medichannel_dev` using PostgreSQL/pg_dump 18.6. Copilot inspected the dump file itself (not the database connection). It contains 15 application tables plus `flyway_schema_history`, 16 tables total. The dump confirms the 10-column `users` definition, legacy lowercase role constraint, and absence of `locked_until`. Earlier user terminal evidence reports successful V1/V2 Flyway history and zero user rows.
+The user reports that the supplied schema-only dump was produced from `medichannel_dev` using PostgreSQL/pg_dump 18.6. Copilot inspected the dump file itself; its origin and capture time are not independently verified. It contains 15 application tables plus `flyway_schema_history`, 16 tables total. It represents the earlier V1/V2 structure, including the lowercase role constraint and absence of `locked_until`. A subsequent direct read-only check verified the local database at V1-V5, including the canonical role constraint, `locked_until`, and `revoked_tokens`; `users` had zero rows at that query time.
 
-V3 (canonical role constraint), V4 (`locked_until TIMESTAMPTZ NULL`), and V5 (server-side JWT revocation records) have since been created but **none has been applied**. The current entity mappings expect `locked_until` and `revoked_tokens`; the supplied dump predates those changes and does not establish that either exists in the current database, so database/runtime compatibility remains unverified.
+V3 (canonical role constraint), V4 (`locked_until TIMESTAMPTZ NULL`), and V5 (server-side JWT revocation records) were subsequently verified on local `medichannel_dev`. Flyway reported the schema up to date; no migration ran during that verification. The supplied dump predates those changes and does not establish the state of any other database.
 
-**Verification outcome:** Copilot did not connect to PostgreSQL or independently verify the dump's origin, capture time, data, or Flyway history rows. The supplied dump provides complete structural evidence for a source-to-dump comparison; no application-table structural differences were found. User-reported Flyway success and zero-row findings remain user-provided terminal evidence. V3 and [V4](../../backend/src/main/resources/db/migration/V4__add_user_locked_until.sql) are created but **not applied**; no database update is claimed. V4 is needed for the implemented lockout mapping, and its application/JPA compatibility has not been verified. The authentication contract remains **APPROVED WITH CONDITIONS**: inspect actual target rows and Flyway history before migration execution; first ADMIN creation must use a secure one-time server-side bootstrap with no hardcoded/default password; and the cookie-authenticated WebSocket handshake remains provisional pending assignment-wording and routing-compatibility verification.
+**Verification outcome:** The dump's origin/capture time and its Flyway history rows remain unverified. The dump provides complete structural evidence for a source-to-V1/V2 comparison; no application-table structural differences were found. Later read-only checks verified local `medichannel_dev` at V1-V5 and JPA validation succeeded; Flyway reported the schema up to date and no migration ran. The users table had zero rows at that check. No row fields were selected, and no data was written. These findings do not establish another environment or current data after the recorded check. The authentication contract remains **APPROVED WITH CONDITIONS**: inspect the exact target before future migration work; first ADMIN creation must use the secure one-time server-side bootstrap; and the cookie-authenticated WebSocket handshake remains provisional pending assignment-wording and routing-compatibility verification.
 
 ## 2. Actual database structure
 
@@ -29,15 +29,15 @@ V3 (canonical role constraint), V4 (`locked_until TIMESTAMPTZ NULL`), and V5 (se
 | Check | Result |
 |---|---|
 | Earlier Copilot-led attempt | A readiness probe received a response, but the subsequent read-only catalog session was not established. This was a blocked attempt, not a successful database inspection. |
-| Subsequent user-performed session | User reports a successful PostgreSQL 18.6 connection to `medichannel_dev` and supplied terminal findings. Copilot did not establish this connection or run the commands. |
-| Flyway history | User reports successful history records for V1 and V2. |
+| Earlier user-performed session | User reported a PostgreSQL 18.6 connection to `medichannel_dev`, successful V1/V2 history, and zero users. These historical outputs were not the later Copilot query. |
+| Later Copilot verification | On 28 November 2026, read-only catalog queries and the application-context test verified local `medichannel_dev` at V1-V5; JPA validation succeeded and Flyway reported the schema up to date. No migration ran during verification. The `users` table had zero rows at query time. |
 | `public` table count | User supplies the complete list below: 15 application tables and one Flyway metadata table, 16 total. |
 | `public.users` | User reports 10 columns, a primary key, unique `email_hmac`, a role CHECK allowing `admin`, `patient`, `doctor`, `staff`, and a non-negative failed-login CHECK. `\d+ public.users` reportedly confirmed the live table definition and foreign-key references. |
 | User-role distribution | User reports the query returned zero rows. |
 | Lock expiry | User reports no `locked_until` column. |
 | Supplied schema-only dump | Copilot read `Desktop/medichannel-public-schema.sql` as a file. The user identifies it as a pg_dump 18.6 schema-only dump from `medichannel_dev`; Copilot did not establish that connection or independently verify the dump's origin. |
 | Counts verified directly in dump | 16 tables (15 application + 1 Flyway metadata), 17 FKs, 18 CHECKs, 12 additional UNIQUE constraints excluding PKs, and 12 explicit `CREATE INDEX` statements (11 application + 1 metadata). |
-| Copilot database access | None. Live database identity, data rows, and migration history remain user-reported; structural facts below are from direct inspection of the supplied dump file. |
+| Copilot database access | Read-only access to local `medichannel_dev` was performed in later work. The current audit did not access a database. The supplied dump's provenance remains unverified; detailed dump structure below comes from inspection of the file itself. |
 
 ### Complete user-supplied live table inventory
 
@@ -93,8 +93,11 @@ users
 |---|---|---|
 | [V1__create_crud_test_records.sql](../../backend/src/main/resources/db/migration/V1__create_crud_test_records.sql) | V1 — `create crud test records` | `crud_test_records` |
 | [V2__create_medichannel_schema.sql](../../backend/src/main/resources/db/migration/V2__create_medichannel_schema.sql) | V2 — `create medichannel schema` | 14 domain tables listed above |
+| V3 | Canonical user-role constraint | Replaces the lowercase V2 role check with the four canonical account roles |
+| V4 | User lock expiry | Adds nullable `users.locked_until` |
+| V5 | Revoked JWT tracking | Adds `revoked_tokens` and its expiry index |
 
-The user reports that live Flyway history records both V1 and V2 as successful. Copilot did not query `flyway_schema_history`. The V2 DDL and [`database/schema.sql`](../../database/schema.sql) agree for all 14 domain tables and 11 explicit indexes after disregarding comments and the standalone file’s `BEGIN`/`COMMIT` wrapper. `schema.sql` does not include V1’s CRUD table, so it is a standalone domain schema rather than the union of all application migration DDL. This is a **Verified difference between source inventories**, not evidence of a live missing table: `crud_test_records` is present in V1 and the supplied live inventory.
+Prior read-only verification recorded V1-V5 successful/up to date on local `medichannel_dev`; Flyway reported no pending migration. The V2 DDL and [`database/schema.sql`](../../database/schema.sql) agree for all 14 domain tables and 11 explicit indexes after disregarding comments and the standalone file’s `BEGIN`/`COMMIT` wrapper. `schema.sql` does not include V1’s CRUD table or V3-V5 changes, so it is not the union of all current migration DDL. This is a source difference, not evidence that local `medichannel_dev` is missing those objects; other environments remain unverified.
 
 ### Structural comparison by application table (initial evidence, before dump supplied)
 
@@ -133,7 +136,7 @@ References: [V1 migration](../../backend/src/main/resources/db/migration/V1__cre
 
 ### Complete supplied-dump reconciliation
 
-The migration directory contains exactly two SQL files, following `V<version>__<description>.sql`: `V1__create_crud_test_records.sql` and `V2__create_medichannel_schema.sql`. No duplicate or conflicting migration file was found; V2 is the latest source migration. The user reports both versions succeeded in the local database. Because the supplied dump is schema-only, it does not include Flyway history rows; that success status is not independently verified by the dump.
+The migration directory contains V1-V5, following `V<version>__<description>.sql`. The supplied schema-only dump predates V3-V5 and therefore cannot confirm their history records. The later local read-only verification and Spring context test recorded all five migrations up to date; Flyway ran no migration during that verification. The original source-to-dump structural comparison below is limited to V1/V2.
 
 Counts below were checked from the dump's `CREATE TABLE`, `ADD CONSTRAINT`, and `CREATE INDEX` statements. Constraint-backed indexes are not counted as explicit `CREATE INDEX` statements.
 
@@ -181,9 +184,9 @@ The dump defines `public.flyway_schema_history` with ten columns: `installed_ran
 - **Verified difference:** `database/schema.sql` omits V1's `crud_test_records`; this is the known difference between the standalone domain schema and the complete migration set, not a live missing table.
 - **Live-only:** `flyway_schema_history`, expected Flyway metadata rather than an application table.
 - **Source-only:** no application table or structural definition from V1/V2 is absent from the supplied dump.
-- **Not verified:** the dump's independent provenance/currentness and its Flyway history row contents. Those require trusted source/capture confirmation or separate user-provided evidence; Copilot did not connect to the database.
+- **Not verified:** the supplied dump's independent provenance/currentness and its embedded Flyway history row contents. Later direct verification established local `medichannel_dev` at V1-V5 at the time checked, but does not validate the dump's origin or any other environment.
 
-No table, column, constraint, FK action, or explicit application-index difference between the supplied dump and the inspected V1/V2 source was found. This is a structural comparison only; the schema-only dump contains no application row data and does not prove runtime business behavior. After this comparison, V3 was created under separate approval to replace only `users_role_check`; it was not applied and does not alter the supplied dump evidence.
+No table, column, constraint, FK action, or explicit application-index difference between the supplied dump and the inspected V1/V2 source was found. This is a structural comparison only; the schema-only dump contains no application row data and does not prove runtime business behavior. V3-V5 were later applied to the local database before the read-only verification; their presence there does not alter the older dump's V1/V2 evidence.
 
 ## 4. Assignment requirement compliance matrix
 
@@ -191,7 +194,7 @@ No table, column, constraint, FK action, or explicit application-index differenc
 
 | Requirement | Source-schema evidence | Assessment |
 |---|---|---|
-| Roles `ADMIN`, `CUSTOMER`, `DOCTOR`, `MANAGER` | V2 and the user-reported live `users_role_check` allow lowercase `admin`, `patient`, `doctor`, `staff`; the user reported zero local user rows at query time. | **Mismatch in the supplied V2/dump evidence.** V3 has been created and approved to enforce the canonical values, but was not applied. No automatic legacy-role mapping is approved; current data and other environments remain unverified. |
+| Roles `ADMIN`, `CUSTOMER`, `DOCTOR`, `MANAGER` | V2 and the earlier schema-only dump use lowercase legacy values. V3 replaces that check with the canonical roles; the later local verification recorded V3 applied. | **Mismatch in the older V2/dump evidence; resolved in the verified local schema.** Other environments and any legacy account records remain unverified; no automatic role mapping is approved. |
 | Doctor sessions and session types | `sessions` has `doctor_id`, date/time, `session_type`, capacity, slot duration, fee and status. | **Partial.** `session_type` has no allowed-value check; bounds are only positive, not the required capacity 1–60 and duration 5–30. |
 | Physical and online sessions | `sessions.room_id` is required for every row; `session_type` is a free-form string. | **Mismatch/partial.** Online sessions cannot omit a room under this schema; no source constraint distinguishes the two types. |
 | Session statuses and overlap | Session check permits `scheduled`, `in_progress`, `completed`, `cancelled`; doctor/room FKs exist. | **Incomplete.** Required `OPEN` is absent; no overlap constraint or service logic is established by these SQL files. |
@@ -207,14 +210,14 @@ No table, column, constraint, FK action, or explicit application-index differenc
 | Audit logs | `audit_logs` records user/action/entity/IP/time fields. | **Partial schema only.** No append-only enforcement or audit events are established. User deletion sets the FK to null. |
 | Historical retention | Several FKs use `ON DELETE RESTRICT` or `SET NULL`; others use `CASCADE`. | **Mismatch/risk.** Cascades from users to patients/doctors, appointments to chat/feedback, and users to notifications can remove related history. No general status-only retention policy is encoded. |
 | Required keys, constraints, indexes | Source declares PK/FK/UNIQUE/NOT NULL/CHECK constraints and 11 explicit application indexes. | **Present in source; their definitions structurally match the user-supplied schema-only dump.** Copilot did not connect to PostgreSQL or independently verify the dump's origin/capture time. |
-| Five failures / 15-minute login lockout | The supplied users definition has `locked` and `failed_login_attempts` but no `locked_until`; V4 adds that nullable timestamp. | **Application logic implemented and unit-tested; database persistence not verified.** V4 is created but not applied, and the entity mapping may not validate against a database without the new column. No concurrent PostgreSQL test was run. |
-| Server-side JWT logout/revocation | The supplied dump has no `revoked_tokens` table; V5 defines a table keyed by `jti` with revocation and expiry timestamps. | **Application logic implemented and unit-tested; database persistence not verified.** V5 is created but not applied. The service stores token IDs only; no raw JWT values are stored. No PostgreSQL integration/concurrency test was run. |
+| Five failures / 15-minute login lockout | The earlier dump has `locked` and `failed_login_attempts` but no `locked_until`; V4 adds that nullable timestamp. | **Application logic and local schema are verified; concurrency is not.** The later local check confirmed `locked_until`; no concurrent PostgreSQL stress test was run. |
+| Server-side JWT logout/revocation | The earlier dump has no `revoked_tokens` table; V5 defines a table keyed by `jti` with revocation and expiry timestamps. | **Application logic and local schema are verified; concurrency is not.** The later local check confirmed the table/index; the service stores token IDs only, never raw JWTs. Other environments remain unverified. |
 
 The assignment baseline is the user-selected [Markdown specification](../assignment/assignment-specification.md), particularly its business rules, privacy, encryption, and database sections. The engineering interpretation is also recorded in [requirements-traceability.md](./requirements-traceability.md).
 
 ## 5. Critical problems
 
-1. **Database connection and dump provenance were not independently verified by Copilot.** The user-supplied schema-only dump enables a complete source-to-dump structural comparison, with no application-table differences found. Copilot did not connect to PostgreSQL; the dump's origin/capture time and Flyway history rows remain user-supplied evidence.
+1. **Database and dump evidence have different provenance.** The user-supplied schema-only dump enables a complete source-to-dump V1/V2 structural comparison, with no application-table differences found; its origin/capture time remains unverified. A later direct read-only check verified local `medichannel_dev` at V1-V5, but not any other environment.
 2. **Historical data can be removed by cascades.** Source FKs include cascade deletes for patient/doctor profiles, chat messages, notifications, and feedback. This conflicts with BR-11's “records with history are never deleted” requirement unless a separately enforced deletion policy prevents those paths. See V2 FK actions.
 3. **Schema labels are not evidence of encryption.** Ciphertext-named columns do not prove AES-256-GCM encryption, random IV use, or protection of stored values. The inspected Java entity/repository set contains no domain encryption mapping.
 
@@ -226,8 +229,8 @@ The assignment baseline is the user-selected [Markdown specification](../assignm
 4. **Appointment statuses conflict with required workflow:** `ARRIVED` and `IN_CONSULTATION` are missing from the check constraint. Source: V2 `appointments_status_check`.
 5. **Application mapping does not cover most domain schema:** the CRUD demonstration and `users` have entity/repository mappings; the other domain tables remain unmapped. Existing JPA mappings do not validate those tables. Sources: [CrudTestRecord](../../backend/src/main/java/com/medichannel/backend/entity/CrudTestRecord.java), [CrudTestRepository](../../backend/src/main/java/com/medichannel/backend/repository/CrudTestRepository.java), [User](../../backend/src/main/java/com/medichannel/backend/entity/User.java), and [UserRepository](../../backend/src/main/java/com/medichannel/backend/repository/UserRepository.java).
 6. **Database credential fallback is tracked:** [application.properties](../../backend/src/main/resources/application.properties) contains an inline database-password fallback. Its value is intentionally omitted. This conflicts with the assignment's environment-only secret requirement.
-7. **Lockout schema migration is pending:** V4 adds `public.users.locked_until TIMESTAMPTZ NULL`, but the supplied database evidence reports no such column and V4 has not been applied. `User` now maps this field, so JPA schema validation may fail against a database that has not received V4. No database startup or compatibility test was performed.
-8. **Token-revocation schema migration is pending:** V5 creates `public.revoked_tokens` with `jti` as its primary key and `revoked_at`/`expires_at` timestamps, but it is **created, not applied**. The supplied dump does not contain this table. The entity mapping and filter require it; runtime compatibility and fail-closed persistence behavior have not been verified against PostgreSQL.
+7. **Lockout concurrency remains unverified:** V4's `public.users.locked_until TIMESTAMPTZ NULL` was present on the verified local database and JPA validation succeeded. No concurrent PostgreSQL login-failure test was performed; other environments remain unverified.
+8. **Revocation persistence concurrency remains unverified:** V5's `public.revoked_tokens` and expiry index were present on the verified local database. No concurrent PostgreSQL insert/lookup test was performed; other environments remain unverified.
 
 ## 7. Medium-priority problems
 
@@ -239,35 +242,33 @@ The assignment baseline is the user-selected [Markdown specification](../assignm
 
 ## 8. V3/V4/V5 migration status
 
-V3, V4, and V5 are approved for migration-file creation only and have been created; **none has been applied**. No database update is claimed. The approved authentication contract and its mandatory conditions remain in force.
+V3, V4, and V5 were verified up to date on local `medichannel_dev` in the later read-only check. Flyway reported the schema current; no migration ran during that verification. The supplied schema-only dump predates those migrations and is evidence only for the earlier V1/V2 structure. No claim is made about other environments.
 
-- **Role constraint and data compatibility:** V3 drops only `users_role_check` and adds a case-sensitive check for `ADMIN`, `CUSTOMER`, `DOCTOR`, and `MANAGER`; `role VARCHAR(30) NOT NULL` and all other objects remain unchanged. V3 performs no row conversion. Applying it will fail validation if any existing row contains a legacy or otherwise disallowed value. The user-reported zero-row result is historical evidence for one local query only, not proof of current data or other environments. Inspect the exact target's user rows and Flyway history before execution; do not infer role mappings.
-- **Rollout and recovery:** do not apply V3 until the target data is compatible and the application version that writes canonical values is ready. PostgreSQL/Flyway normally runs this DDL transactionally, so a failed constraint validation should roll back the constraint replacement; verify this with a disposable-database migration test before any real execution. After a successful application, restoring the legacy constraint may fail if canonical values have been written; recovery must be planned as a reviewed forward migration/data plan, not an automatic rollback.
-- **Timed lockout:** The login service implements five failed attempts followed by a 15-minute lock, expiry reset, and pessimistic-write account lookup in a transaction. The JPA entity maps nullable `locked_until`, and V4 adds that column. The supplied database evidence reports no `locked_until`, and V4 is **created, not applied**. The feature is not database-verified or production-ready until V4 is separately applied and verified against the intended target. Focused unit tests passed, but no real concurrent PostgreSQL test or database persistence test was performed.
-- **JWT revocation:** `JwtService` issues random unique `jti` values and validates their presence; the filter checks server-side revocation before authenticating; logout persists only the current token ID and expiry. V5 creates `public.revoked_tokens` and an `expires_at` index to support later cleanup. **V5 is created, not applied.** No PostgreSQL integration/concurrency test was performed, so neither the native idempotent insert nor lookup behavior is verified on the target.
-- **Expired revocation-record cleanup:** No scheduler was added. A later reviewed maintenance task can remove rows whose `expires_at` is at or before the current time. This does not make expired JWTs valid: `JwtService` rejects expired access tokens before the filter performs a revocation lookup. The `expires_at` index supports that future cleanup query.
-- **Temporary staff passwords:** `active` supports account activation/deactivation, and `password_hash` supports storing a hash. The source/live `users` definition has no reported forced-password-change state. A persistent marker may be needed to enforce the required first-login password change.
-- **Logout revocation:** the supplied 16-table list has no dedicated token-revocation table. Server-side logout revocation is approved in the authentication contract, but its persistence mechanism is unresolved; a revocation table is only a candidate, not an approved V3 design.
-- **Existing fields:** `email_hmac` already has a unique constraint, so do not propose a duplicate uniqueness index without new evidence. The supplied dump confirms the `audit_logs` definition; append-only enforcement is not established by its DDL. No extra audit table is established as necessary.
-- **Application behavior:** BCrypt password verification, email HMAC lookup, login/JWT issuance, JWT request filtering, current-token logout/revocation, and current-route authorization have code and focused unit tests; those do not prove full assignment behavior or database compatibility. Registration, secure first-ADMIN bootstrap, cookie/CSRF flow, audit event writing, domain ownership/privacy, AES-256-GCM field encryption, and STOMP authorization remain incomplete or unverified. First ADMIN must use a secure one-time server-side bootstrap with no hardcoded/default password. Cookie-authenticated WebSocket handshake remains provisional pending assignment and routing verification.
+- **Canonical role constraint:** V3 replaces only `users_role_check` with a case-sensitive check for `ADMIN`, `CUSTOMER`, `DOCTOR`, and `MANAGER`; it does not convert rows. The local verification found zero users at the time checked. Do not infer values or role mappings in other environments.
+- **Timed lockout:** The login service implements five failed attempts followed by a 15-minute lock, expiry reset, and pessimistic-write account lookup in a transaction. JPA validation and the V4 `locked_until` column were verified locally. No concurrent PostgreSQL login-failure test was performed.
+- **JWT revocation:** `JwtService` issues random unique `jti` values; the filter checks server-side revocation before authenticating; logout persists only the current token ID and expiry. V5's `public.revoked_tokens` table and expiry index were verified locally. No concurrent PostgreSQL insert/lookup test was performed.
+- **Expired revocation-record cleanup:** No scheduler was added. A later reviewed maintenance task can remove rows whose `expires_at` is at or before the current time. Expired JWTs remain invalid because JWT expiry is checked before revocation lookup.
+- **Temporary staff passwords:** `active` supports account activation/deactivation and `password_hash` stores the hash. No persistent forced-password-change state was found; this remains a requirement gap.
+- **Existing fields:** `email_hmac` already has a unique constraint, so do not propose a duplicate uniqueness index without new evidence. Append-only audit-log enforcement is not established by the DDL.
+- **Application behavior:** Login/JWT issuance, revocation-aware filtering, logout, CUSTOMER registration, password hashing, email encryption/HMAC, BFF cookies, CSRF/Origin checks, and current-route authorization have focused tests and/or prior synthetic local verification. These do not prove healthcare ownership/privacy, full-field encryption, audit-event writing, STOMP authorization, or all assignment behavior. First ADMIN bootstrap remains unexecuted; the WebSocket handshake remains provisional.
 
-Any further migration proposal must remain forward-only, account for the reported database's V1/V2 history, reconcile `schema.sql`, include a data-impact/rollout/recovery review, and receive separate user approval before creation or execution. V3's creation approval does not authorize execution.
+Any future migration proposal must be separately authorized, preserve migration history, reconcile `schema.sql`, and include data-impact, compatibility, rollout, and recovery analysis before execution. The current audit performed no database operation.
 
 ## 9. Recommended correction order
 
-1. Preserve the supplied schema-only dump and its user-reported provenance alongside this report; no additional table DDL is needed for this source-to-dump structural reconciliation. Keep Flyway success-history claims explicitly attributed to the user's terminal evidence.
-2. The canonical role names are approved and V3's role-check file is created; inspect exact target rows/history and resolve any legacy values before V3 execution. Resolve remaining physical/online room semantics, required status values, payment cardinality, and history-retention policy before proposing other schema changes.
-3. Design reviewed, ordered migrations only for subsequently approved changes; do not edit V1/V2 in place. Assess existing-data compatibility, rollout, and recovery before any migration execution.
+1. Preserve the user-supplied schema-only dump and label its source/capture time as unverified. Keep its V1/V2 structural comparison separate from the later direct local V1-V5 verification.
+2. Before any work on another environment, obtain its approved read-only schema/history/data evidence. Do not infer role mappings from the local zero-row check.
+3. Resolve remaining physical/online room semantics, required statuses, booking invariants, payment cardinality, and history retention before proposing schema changes. Do not edit V1-V5 in place.
 4. Implement and test service-level booking, authorization, privacy, encryption, and retention behavior; do not treat DDL presence as proof of these features.
 5. Validate any later approved migrations and constraints against a disposable PostgreSQL 18.6 database, including concurrency and lifecycle boundaries, before deployment.
 
-No database correction or migration execution was performed as part of this verification; the separately approved V3 file was created but not applied.
+No database correction or migration execution was performed as part of the current audit. Earlier local checks found V1-V5 already applied and Flyway up to date.
 
 ## 10. Questions requiring confirmation
 
-1. Is any independent verification of the supplied dump's origin or capture time required? Do not provide credentials or connection strings. This report does not claim Copilot independently connected to the database.
-2. Are other environments in scope, and have their user records and Flyway histories been inspected before any role mapping is proposed?
-3. Before V3 execution, has the exact target's `users` data and Flyway history been inspected, and how should any legacy role values be handled? No automatic mapping is authorized.
+1. Is further trusted confirmation of the supplied dump's origin/capture time required? Do not provide credentials or connection strings; local `medichannel_dev` V1-V5 was separately verified read-only.
+2. Are other environments in scope, and have their user records and Flyway histories been inspected before any role mapping or migration is proposed?
+3. How should any legacy role values in an unverified environment be handled? No automatic mapping is authorized.
 4. Should online sessions have a nullable room, and what exact `session_type` values are approved?
 5. Does the payment workflow permit one payment record per appointment, or can it require multiple/partial payment records?
 6. Which historical records must survive account/session deletion, and should cascade paths be disallowed?
