@@ -110,3 +110,13 @@ Record significant project decisions with their reason and effect. Each entry st
 - **Reason:** Plain-HTTP localhost cannot set or exercise the `__Host-` Secure-cookie variant. The environment gate does not alter production cookie properties.
 - **Verification:** The local Next.js BFF passed synthetic registration, login, `/me`, logout, and revoked-token checks over HTTP on 28 November 2026.
 - **Boundary:** This decision does not authorize weakening production TLS, HTTPS, WSS, or deployment configuration. Browser HTTPS remains required for production.
+
+## DEC-012 — Approve gated temporary HTTP university demonstration
+
+- **Date:** 28 November 2026
+- **Decision maker:** User.
+- **Status:** APPROVED FOR SOURCE, TEST, AND RELATED DOCUMENTATION CHANGES; NOT DEPLOYED.
+- **Decision:** For the temporary university demonstration only, allow the frontend at `http://18.140.113.216` to use the exact backend URL `http://172.31.10.5:8080/api/v1` when and only when `MEDICHANNEL_DEMO_HTTP=true` and `AUTH_COOKIE_SECURE=false` are both explicitly configured. The backend URL is read from server-only runtime `MEDICHANNEL_BACKEND_URL`. Production otherwise defaults to Secure cookies and rejects HTTP backend URLs.
+- **Cookie behavior:** Secure mode uses the `__Host-` cookie names; the explicitly gated HTTP demo uses the non-prefixed names. Session `HttpOnly`, CSRF double-submit/Origin validation, JWT validation, expiry limits, authorization, and session revocation remain unchanged.
+- **Reason and risk:** The temporary university demo endpoint is HTTP-only. HTTP does not protect credentials or session tokens in transit, so this exception is for synthetic demonstration accounts/data only. Restore HTTPS and Secure cookies before any real user or patient data is handled; the assignment's HTTPS requirement remains the final target.
+- **Effect:** Source, focused tests, and related documentation only. This decision does not authorize CI/CD, Nginx, systemd, AWS, backend, database, migration, `/ws`, deployment, commit, or push changes. Production runtime configuration and routing remain unverified.

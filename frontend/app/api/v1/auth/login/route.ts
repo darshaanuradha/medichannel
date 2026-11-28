@@ -5,6 +5,7 @@ import {
   BackendUnavailableError,
   SESSION_COOKIE,
   requestBackend,
+  sessionCookieOptions,
   stateChangingRequestError,
 } from "@/lib/server-bff";
 
@@ -69,13 +70,7 @@ export async function POST(request: NextRequest) {
     }
 
     const response = NextResponse.json(currentUser);
-    response.cookies.set(SESSION_COOKIE, authResult.token, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "lax",
-      path: "/",
-      maxAge,
-    });
+    response.cookies.set(SESSION_COOKIE, authResult.token, sessionCookieOptions(maxAge));
     response.headers.set("Cache-Control", "no-store");
     return response;
   } catch (error) {
