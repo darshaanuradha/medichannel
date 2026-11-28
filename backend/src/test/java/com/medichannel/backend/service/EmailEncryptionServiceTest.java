@@ -13,6 +13,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.BeanCreationException;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.core.env.MapPropertySource;
+import org.springframework.mock.env.MockEnvironment;
 
 class EmailEncryptionServiceTest {
 
@@ -108,10 +109,11 @@ class EmailEncryptionServiceTest {
     @Test
     void readsTheApprovedEnvironmentVariableName() {
         try (AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext()) {
+            context.setEnvironment(new MockEnvironment());
             context.getEnvironment().getPropertySources().addFirst(
                     new MapPropertySource(
                             "test-environment",
-                            Map.of("MEDICCHANNEL_SECURITY_EMAIL_ENCRYPTION_KEY", KEY)));
+                            Map.of("MEDICHANNEL_SECURITY_EMAIL_ENCRYPTION_KEY", KEY)));
             context.register(EmailEncryptionProperties.class, EmailEncryptionService.class);
             context.refresh();
 
@@ -127,6 +129,7 @@ class EmailEncryptionServiceTest {
     @Test
     void failsSpringInitializationWhenKeyConfigurationIsMissing() {
         try (AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext()) {
+            context.setEnvironment(new MockEnvironment());
             context.register(EmailEncryptionProperties.class, EmailEncryptionService.class);
             BeanCreationException exception = assertThrows(BeanCreationException.class, context::refresh);
 

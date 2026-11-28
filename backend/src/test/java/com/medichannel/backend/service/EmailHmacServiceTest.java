@@ -11,6 +11,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.BeanCreationException;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.core.env.MapPropertySource;
+import org.springframework.mock.env.MockEnvironment;
 import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -57,10 +58,11 @@ class EmailHmacServiceTest {
     @Test
     void bindsTheApprovedEnvironmentVariableName() {
         try (AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext()) {
+            context.setEnvironment(new MockEnvironment());
             context.getEnvironment().getPropertySources().addFirst(
                     new MapPropertySource(
                             "test-environment",
-                            Map.of("MEDICCHANNEL_SECURITY_EMAIL_HMAC_KEY",
+                            Map.of("MEDICHANNEL_SECURITY_EMAIL_HMAC_KEY",
                                     "synthetic-test-hmac-key-material-32-bytes")));
             context.register(EmailHmacProperties.class, EmailHmacService.class);
             context.refresh();
@@ -75,6 +77,7 @@ class EmailHmacServiceTest {
     @Test
     void failsSpringInitializationWhenKeyConfigurationIsMissing() {
         try (AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext()) {
+            context.setEnvironment(new MockEnvironment());
             context.register(EmailHmacProperties.class, EmailHmacService.class);
             BeanCreationException exception = assertThrows(BeanCreationException.class, context::refresh);
 

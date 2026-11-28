@@ -9,8 +9,7 @@ import org.springframework.test.context.TestPropertySource;
 	"medichannel.security.email-encryption.key=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
 	"medichannel.security.email-hmac.key=synthetic-test-hmac-key-material-32-bytes",
 	"medichannel.security.jwt.private-key-pem=-----BEGIN PRIVATE KEY-----\\nsynthetic\\n-----END PRIVATE KEY-----",
-	"medichannel.security.jwt.public-key-pem=-----BEGIN PUBLIC KEY-----\\nsynthetic\\n-----END PUBLIC KEY-----",
-	"spring.flyway.enabled=false"
+	"medichannel.security.jwt.public-key-pem=-----BEGIN PUBLIC KEY-----\\nsynthetic\\n-----END PUBLIC KEY-----"
 })
 class BackendApplicationTests {
 

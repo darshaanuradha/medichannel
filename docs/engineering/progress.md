@@ -52,7 +52,9 @@ These are project progress statuses, not claims that assignment requirements are
 
 | Check | Result | Notes |
 |---|---|---|
-| Backend `BackendApplicationTests.contextLoads` | BLOCKED | Attempted during the bootstrap-runner fix; context creation stopped because required `medichannel.security.email-encryption.key` configuration was absent. The bootstrap was disabled and did not execute. |
+| Backend `BackendApplicationTests.contextLoads` (earlier attempt) | BLOCKED, RESOLVED | An earlier attempt during the bootstrap-runner fix stopped because required `medichannel.security.email-encryption.key` configuration was absent. The bootstrap was disabled and did not execute. Current focused and full verification results are recorded below. |
+| Focused environment-isolation and Flyway tests | PASS | `Set-Location backend; .\mvnw.cmd '-Dtest=EmailSecurityPropertiesTest,EmailEncryptionServiceTest,EmailHmacServiceTest,BackendApplicationTests' test` passed 22 tests (0 failures, 0 errors, 0 skipped). Manually created test contexts use `MockEnvironment`; the application context validated all 5 migrations and reported the local schema up to date, so no migration ran. |
+| Backend `clean verify` | PASS | `Set-Location backend; .\mvnw.cmd clean verify` passed 148 tests (0 failures, 0 errors, 0 skipped) and completed `BUILD SUCCESS`. |
 | Focused ADMIN bootstrap runner/service tests | PASS | `Set-Location backend; .\mvnw.cmd clean '-Dtest=AdminBootstrapRunnerTest,AdminBootstrapServiceTest' test` passed 13 tests (0 failures, 0 errors, 0 skipped); sources and tests were cleanly recompiled. |
 | Backend source compilation after User mapping | PASS | `Set-Location backend; .\mvnw.cmd -DskipTests compile` completed successfully; 17 main source files compiled. |
 | Focused BCrypt/JWT tests | PASS | `Set-Location backend; .\mvnw.cmd '-Dtest=PasswordEncoderConfigTest,JwtServiceTest' test` passed: 12 tests, 0 failures, 0 errors, 0 skipped. The selected tests use explicit unit-test configurations and do not start the full application context or access PostgreSQL. |
@@ -175,7 +177,7 @@ No failure is claimed for tests that were not run. The focused authentication te
 
 ## Local authentication integration — 28 November 2026
 
-- Fixed `BackendApplicationTests` by supplying synthetic email-encryption, email-HMAC, and JWT test properties and disabling Flyway in that test context. The context test passed against local `medichannel_dev`.
+- `BackendApplicationTests` supplies synthetic email-encryption, email-HMAC, and JWT test properties while using the globally enabled Flyway configuration. The focused and full verification passed against local `medichannel_dev`; Flyway validated 5 migrations and reported the schema up to date, so no migration ran.
 - Started Spring Boot locally with generated temporary in-process AES-256, HMAC, and RSA keys. Verified Flyway reports schema version 5 and `/api/v1/health` plus `/api/v1/db-health` return HTTP 200.
 - Verified the Next.js BFF with synthetic `@example.invalid` accounts: registration 201, login 200 with the CUSTOMER role, `/me` 200, logout 204, and direct Bearer `/me` rejection after logout (401). Database-backed registration and login therefore now have real local verification with synthetic data.
 - Verified 144 focused backend tests with zero failures/errors/skips.
@@ -183,6 +185,14 @@ No failure is claimed for tests that were not run. The focused authentication te
 - Added `.env.example`, `frontend/.env.local.example`, and backend/frontend local-start documentation. Added environment-gated local cookie names and non-Secure flags for plain-HTTP development while retaining `__Host-` and Secure production cookies.
 - Temporary generated key files were removed after runtime verification. No migration, schema edit, production infrastructure, CI/CD workflow, secret value, commit, or push was created.
 - Remaining work: frontend browser test automation, account-deactivation enforcement in each request, real role/ownership/domain APIs, password-change/NIC/phone flows, and remaining 30-case evidence.
+
+## Backend test configuration fixes — 28 November 2026
+
+- Isolated manually created `AnnotationConfigApplicationContext` instances in the email-security property/service tests with `MockEnvironment`, preventing host environment variables and JVM system properties from overriding synthetic values.
+- Updated the service binding tests to exercise the canonical `MEDICHANNEL_...` environment names. Canonical and legacy alias mapping assertions remain covered separately by `EmailSecurityPropertiesTest`; missing-key tests now refresh with an empty isolated environment.
+- Removed the test-only Flyway disable from `BackendApplicationTests`. `application.properties` already had `spring.flyway.enabled=true`, with Hibernate `ddl-auto=validate` and the existing migration locations preserved, so it required no source change.
+- Focused verification passed 22 tests; `.\mvnw.cmd clean verify` passed 148 tests with zero failures/errors/skips. The local database was already at migration version 5; Flyway reported it up to date and applied no migrations.
+- No migration files, database records, CI/CD, deployment, infrastructure, production security code, or cryptographic algorithms were changed.
 
 ## Pending and blocked work
 

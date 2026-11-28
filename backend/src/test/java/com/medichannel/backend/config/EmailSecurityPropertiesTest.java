@@ -6,6 +6,7 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.core.env.MapPropertySource;
+import org.springframework.mock.env.MockEnvironment;
 
 class EmailSecurityPropertiesTest {
 
@@ -48,6 +49,7 @@ class EmailSecurityPropertiesTest {
     private static <T> T load(Class<T> propertiesClass, Map<String, Object> values) {
         try (AnnotationConfigApplicationContext context =
                 new AnnotationConfigApplicationContext()) {
+            context.setEnvironment(new MockEnvironment());
             context.getEnvironment()
                     .getPropertySources()
                     .addFirst(new MapPropertySource("synthetic-test", values));
