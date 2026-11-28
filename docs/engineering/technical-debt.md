@@ -24,6 +24,10 @@ The ADMIN bootstrap reads credentials only from `MEDICHANNEL_SECURITY_ADMIN_BOOT
 
 `backend/src/main/resources/application.properties` includes an inline database-password fallback. Its value is intentionally omitted. This conflicts with the assignment secret-handling requirement. Remediation requires an approved secret-safe configuration and rotation plan; no application/configuration change was made during this audit.
 
+### Temporary HTTP demonstration transport exposure
+
+The explicitly gated HTTP demonstration mode allows the browser to send credentials and the session JWT over plaintext HTTP. Secure-cookie defaults, server-side JWT validation, authorization, and CSRF/Origin checks remain in place, but they do not provide transport confidentiality. Use synthetic accounts/data only and restore HTTPS with Secure cookies before real user or patient data is handled. The source change does not configure systemd, Nginx, or the live deployment.
+
 ## High — data integrity and required workflows
 
 ### Schema vocabulary and behavior conflicts
@@ -60,7 +64,9 @@ Login/register forms and role route layouts are now connected through the Next.j
 
 ### Test coverage does not prove assignment behavior
 
-Focused login, lockout, logout/revocation, email-HMAC, BCrypt, JWT, and ADMIN bootstrap unit tests exist and passed. On 28 November 2026, 144 selected backend tests passed and `BackendApplicationTests` passed with synthetic configuration; the real local BFF also passed synthetic registration/login/me/logout/revocation. No concurrency suite or healthcare-domain test suite was run. No frontend unit/browser test runner was found. CI config includes Maven verification, TypeScript checking, lint, and frontend build; no recent CI result was independently checked. The assignment's 30-case test evidence is absent.
+Focused login, lockout, logout/revocation, email-HMAC, BCrypt, JWT, and ADMIN bootstrap unit tests exist and passed. On 28 November 2026, 144 selected backend tests passed and `BackendApplicationTests` passed with synthetic configuration; the real local BFF also passed synthetic registration/login/me/logout/revocation. No concurrency suite or healthcare-domain test suite was run. This task adds mocked frontend BFF/auth route tests; no browser-flow suite or live API behavior was tested. CI config includes Maven verification, TypeScript checking, lint, and frontend build; no recent CI result was independently checked. The assignment's 30-case test evidence is absent.
+
+The new focused frontend tests use Vitest 4.1.12. `npm audit --omit=dev` reports zero production dependency vulnerabilities; the full audit reports seven moderate development-tree advisories through `typescript-eslint`/`minimatch`. No unrelated dependency upgrades were applied.
 
 ### Assignment hosting target and protected workflow need coordination
 

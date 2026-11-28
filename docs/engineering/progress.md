@@ -10,8 +10,8 @@
 |---|---|---|
 | Health/CRUD foundation | PARTIALLY COMPLETED | Backend source contains health and CRUD-test routes; the source audit did not execute its test. |
 | MediChannel domain workflows | NOT STARTED | Schema and UI route shells exist, but no assignment healthcare workflow is implemented. |
-| Authentication, authorization, privacy, and encryption | PARTIALLY COMPLETED | Login, random JWT `jti`, revocation-aware filtering, current-token logout, route authorization, five-failure/15-minute lockout, public CUSTOMER registration, and opt-in first-ADMIN bootstrap have focused tests. Local V1–V5 schema/history were verified read-only. Login remains complexity-unrestricted. Frontend registration, database-backed account creation, domain ownership/privacy enforcement, and NIC/phone validation remain incomplete. |
-| Authentication/security contract | PARTIALLY COMPLETED | The conditional approval is recorded in [authentication-security-contract.md](./authentication-security-contract.md). Login/logout, public CUSTOMER registration, and secure one-time first-ADMIN bootstrap are implemented; cookie/CSRF flow, WebSocket hand-off, deployment secret configuration, and database-backed bootstrap remain outstanding. |
+| Authentication, authorization, privacy, and encryption | PARTIALLY COMPLETED | Login, random JWT `jti`, revocation-aware filtering, current-token logout, route authorization, five-failure/15-minute lockout, public CUSTOMER registration, and opt-in first-ADMIN bootstrap have focused tests. Frontend registration/login/logout/me, CSRF, and BFF forwarding are implemented and covered by focused tests. Production HTTP demo source support is explicitly gated; production deployment config remains unverified. Domain ownership/privacy enforcement and NIC/phone validation remain incomplete. |
+| Authentication/security contract | PARTIALLY COMPLETED | The conditional approval is recorded in [authentication-security-contract.md](./authentication-security-contract.md). Auth route handlers, CSRF/Origin validation, Secure-by-default cookies, and gated demo HTTP config have focused tests; WebSocket hand-off, production systemd/Nginx configuration, and database-backed bootstrap remain outstanding. |
 | Sessions, booking, payments, medical records, and realtime | NOT STARTED | No implemented domain services/APIs or STOMP flows were found. |
 | Database schema/source reconciliation | COMPLETED | The user-supplied schema-only dump was structurally compared with V1/V2 and `database/schema.sql` and matches. V1–V5 are verified successful on local `medichannel_dev`; no migration was run in this task. |
 | Current database rows and other environments | PARTIALLY COMPLETED | Read-only verification found zero users in local `medichannel_dev`; other table contents and other environments remain unverified. |
@@ -38,6 +38,15 @@ These are project progress statuses, not claims that assignment requirements are
 - **Conditions:** inspect actual database records and Flyway migration history before any role mapping/migration; use secure one-time server-side first-ADMIN bootstrap with no hardcoded/default password; keep cookie-authenticated WebSocket handshake provisional until assignment wording and routing compatibility are verified.
 - No application source, tests, SQL/migrations, manifests, environment files, CI/CD, hosting, or infrastructure were changed. No database access, application startup, or migration was performed.
 - No application tests were run; this was documentation-only work.
+
+## Temporary HTTP demonstration BFF support — 28 November 2026
+
+- Implemented server-only `MEDICHANNEL_BACKEND_URL` validation. Development accepts only the configured loopback URL; production accepts the exact private HTTP URL only when both `MEDICHANNEL_DEMO_HTTP=true` and `AUTH_COOKIE_SECURE=false` are set. Secure production accepts only the allowlisted HTTPS address. Credentials, query/fragment, unexpected base paths, unapproved hosts/ports, and endpoint path escapes are rejected. Backend fetch remains `no-store` with manual redirects.
+- Centralized cookie security and names. Secure cookies use `__Host-` names; non-Secure development/demo cookies use the unprefixed names. Session `HttpOnly`, CSRF readability, `SameSite=Lax`, `Path=/`, CSRF/Origin validation, token expiry, backend JWT validation, and revocation behavior remain unchanged.
+- Added Vitest route/helper coverage: `npm test` passed 46 tests across 3 files. `npx tsc --noEmit` passed; `npm run lint` passed without warnings. `npm run check` completed successfully, including a production build.
+- Dependency audit after upgrading Vitest: `npm audit --omit=dev` reports zero vulnerabilities. The full audit reports 7 moderate development-tree advisories through the existing `typescript-eslint`/`minimatch` chain; no critical advisories remain. Unrelated dependency upgrades were not applied.
+- Updated the frontend environment example, READMEs, traceability, current state, roadmap, technical debt, and this log. DEC-012 records the temporary exception; the assignment HTTPS/Secure target remains final.
+- No production configuration was applied or verified. CI/CD, Nginx, systemd, AWS, backend, database, migrations, `/ws`, and Git history remain untouched; no commit or push was created.
 
 ## Database evidence and business-rule decisions — 28 November 2026
 
@@ -197,7 +206,7 @@ No failure is claimed for tests that were not run. The focused authentication te
 ## Pending and blocked work
 
 - **COMPLETED LOCALLY / NOT VERIFIED ELSEWHERE:** Read-only inspection verified V1–V5 and the relevant schema on `medichannel_dev` at `localhost:5432`. Other environments remain unverified; no further migration execution is authorized by this task.
-- **BLOCKED:** Resolve remaining cookie/CSRF, WebSocket hand-off, and deployment decisions before their dependent implementation. The bootstrap was implemented but has not been run against the database.
+- **BLOCKED:** Apply and verify the separately managed systemd runtime environment and Nginx `/api/` routing before claiming the HTTP demonstration works in production. WebSocket hand-off and the bootstrap's database execution remain outstanding.
 - **IN PROGRESS:** Complete authentication hardening and database verification; then implement domain ownership/privacy, integrate user creation with an approved account flow, extend encryption to approved fields, and implement booking rules, STOMP, and connected role workflows.
 - **NOT STARTED:** Create and execute the assignment's 30+ test cases and required external delivery materials.
 

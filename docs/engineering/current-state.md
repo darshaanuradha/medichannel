@@ -33,8 +33,8 @@
 - App Router groups exist for public, auth, patient, doctor, staff, and admin pages. Shared layouts and components are present.
 - Login and registration are connected through Next.js Node.js route handlers to the Spring authentication API using a shared BFF helper and CSRF/Origin checks.
 - CUSTOMER, DOCTOR, MANAGER, and ADMIN layouts call server-side role protection; the auth layout redirects already-authenticated users. Several healthcare screens remain placeholders and dashboard figures are static.
-- Production cookies use the approved `__Host-` names and Secure flags. The local HTTP development path uses non-`__Host` names and a non-Secure cookie flag; no secret or JWT is placed in browser JavaScript storage.
-- No frontend unit/browser test runner or frontend behavior tests are declared.
+- Secure cookies and `__Host-` names are the production default. An explicitly gated temporary HTTP demonstration mode is implemented for the approved private backend URL only; it uses non-prefixed, non-Secure cookies and is not suitable for real user or patient data. Local HTTP development remains limited to loopback.
+- Focused Vitest coverage is present for backend URL validation, cookie configuration, CSRF/Origin validation, auth routes, and CRUD forwarding. No browser-flow test suite is declared.
 
 ### Database source and verified local instance
 

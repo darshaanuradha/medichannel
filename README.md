@@ -10,10 +10,10 @@ The user selected the populated [assignment specification](docs/assignment/assig
 
 | Area | Source-backed status |
 |---|---|
-| Backend | Spring Boot health/database-health routes and a CRUD-test REST flow are implemented in source. No MediChannel domain API, authentication, authorization, encryption, or STOMP handlers were found. |
-| Frontend | Next.js App Router route shells and shared components exist. The CRUD demonstration is the only connected domain flow. Login/register are not connected to authentication; several views are placeholders and dashboard values are static. |
+| Backend | Spring Boot health/database-health, CRUD-test REST, and authentication routes are implemented. JWT authentication protects the CRUD demonstration; MediChannel healthcare domain APIs and STOMP handlers remain absent. |
+| Frontend | Next.js App Router route shells and shared components exist. The CRUD demonstration and authentication flows use same-origin Next.js route handlers; several healthcare views remain placeholders and dashboard values are static. |
 | Database | Flyway V1 defines the CRUD-test table; V2 and `database/schema.sql` define 14 domain tables and 11 explicit indexes. Only the CRUD table is mapped to a JPA entity/repository. The actual database was not independently inspected. |
-| Security | The Spring Security filter chain permits all requests and disables CSRF, form login, and HTTP Basic. Do not expose protected healthcare data through this configuration. |
+| Security | Spring JWT authentication/authorization and Next.js CSRF/Origin checks protect the implemented auth and CRUD paths. The temporary HTTP demo mode does not protect credentials or session tokens in transit; do not use real user or patient data. |
 | WebSockets | A dependency is declared, but no STOMP broker, message handlers, client, or authorization was found. |
 
 Use the [current-state report](docs/engineering/current-state.md) and [requirements traceability](docs/engineering/requirements-traceability.md) for detailed evidence and assignment statuses.
@@ -21,7 +21,7 @@ Use the [current-state report](docs/engineering/current-state.md) and [requireme
 ## Architecture and verified technologies
 
 **Assignment target:** Next.js frontend, Spring Boot REST/WebSockets backend, PostgreSQL.
-**Current source:** Next.js App Router -> Spring Boot REST API -> PostgreSQL, with a relative `/api/v1` client path. No same-origin proxy/rewrite was found in repository source.
+**Current source:** Browser requests use same-origin `/api/v1` Next.js route handlers; the server-side BFF forwards the implemented authentication and CRUD requests to Spring Boot using runtime `MEDICHANNEL_BACKEND_URL`. No Next.js rewrite is required for these routes.
 
 | Component | Version/evidence |
 |---|---|
@@ -62,18 +62,19 @@ npm run dev
 Available configured frontend checks are:
 
 ```bash
+npm test
 npx tsc --noEmit
 npm run lint
 npm run build
 ```
 
-These are type, lint, and build checks; they do not prove assignment workflows. No frontend unit/browser test framework is declared.
+These are frontend unit, type, lint, and build checks; they do not prove deployment routing, live API behavior, or assignment healthcare workflows.
 
 ### Backend/database caution
 
 The backend references `DB_URL`, `DB_USERNAME`, and `DB_PASSWORD`. The tracked Spring properties file contains an inline password fallback; its value is intentionally not documented. Do not run the backend or migrations as part of this audit. Resolve the fallback through an approved secret-safe configuration and confirm the intended database before any database operation. The local database name, PostgreSQL version, and Flyway history remain unverified; see the [database verification report](docs/engineering/database-verification-report.md).
 
-The frontend helper references `NEXT_PUBLIC_API_URL`. Backend secret variable names are documented with placeholders in [`.env.example`](.env.example), [backend/README.md](backend/README.md), and [frontend/.env.local.example](frontend/.env.local.example). Never place values, credentials, or environment-file contents in documentation.
+The frontend BFF uses server-only runtime `MEDICHANNEL_BACKEND_URL`; never expose backend configuration through `NEXT_PUBLIC_*`. Local HTTP development uses loopback with non-Secure cookies; the placeholder is in [frontend/.env.example](frontend/.env.example). The temporary HTTP demonstration requires both `MEDICHANNEL_DEMO_HTTP=true` and `AUTH_COOKIE_SECURE=false` and permits only the approved private backend URL. Store runtime values outside the replaceable standalone deployment directory. HTTP is not suitable for real user or patient data; HTTPS and Secure cookies remain required. The protected workflow still supplies the obsolete, unused `NEXT_PUBLIC_API_URL=/api/v1` build value and is intentionally unchanged.
 
 ## API routes found in source
 
@@ -106,7 +107,7 @@ No MediChannel requirement is recorded as **COMPLETED AND VERIFIED** by the sour
 
 The assignment deadline is **5 December 2026** and prohibits repository/live-system changes after that date until results are released.
 
-**Recommended next task:** approve the authentication/security contract (token issuer and validation, Next.js cookie boundary, REST forwarding, logout, STOMP hand-off, and role mapping) before implementing protected healthcare APIs.
+**Recommended next task:** implement and test backend ownership/privacy enforcement before exposing healthcare APIs. The approved HTTP demo configuration is source support only; production systemd and Nginx routing have not been changed or verified.
 
 ## Maintained documentation
 
