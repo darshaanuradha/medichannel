@@ -120,3 +120,13 @@ Record significant project decisions with their reason and effect. Each entry st
 - **Cookie behavior:** Secure mode uses the `__Host-` cookie names; the explicitly gated HTTP demo uses the non-prefixed names. Session `HttpOnly`, CSRF double-submit/Origin validation, JWT validation, expiry limits, authorization, and session revocation remain unchanged.
 - **Reason and risk:** The temporary university demo endpoint is HTTP-only. HTTP does not protect credentials or session tokens in transit, so this exception is for synthetic demonstration accounts/data only. Restore HTTPS and Secure cookies before any real user or patient data is handled; the assignment's HTTPS requirement remains the final target.
 - **Effect:** Source, focused tests, and related documentation only. This decision does not authorize CI/CD, Nginx, systemd, AWS, backend, database, migration, `/ws`, deployment, commit, or push changes. Production runtime configuration and routing remain unverified.
+
+## DEC-013 — Validate production request origins against explicit configuration
+
+- **Date:** 28 November 2026
+- **Decision maker:** User.
+- **Status:** IMPLEMENTED IN SOURCE AND TESTED; NOT DEPLOYED.
+- **Decision:** In production, require server-only `MEDICHANNEL_PUBLIC_ORIGIN`, validate it as a canonical origin, and compare the request's `Origin` header exactly against it. Permit HTTP only when both `MEDICHANNEL_DEMO_HTTP=true` and `AUTH_COOKIE_SECURE=false`; otherwise require HTTPS. Do not derive the expected origin from request URL, Host, or forwarded headers.
+- **Reason:** Reverse-proxy request URLs may not reflect the browser-visible origin. A fixed, explicitly configured public origin avoids trusting proxy or attacker-supplied headers while allowing the approved HTTP demonstration.
+- **Security boundary:** Missing, malformed, `null`, or mismatched Origin values are rejected. The existing CSRF cookie/header double-submit and timing-safe comparison remain mandatory.
+- **Effect:** BFF source, mocked tests, and related documentation only. No Nginx, systemd, AWS, backend, database, migration, CI/CD, workflow, deployment, commit, or push change is authorized or performed. Runtime configuration remains unverified.
