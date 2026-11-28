@@ -1,8 +1,6 @@
-export type UserRole =
-    | "patient"
-    | "doctor"
-    | "staff"
-    | "admin";
+import type { FrontendRole } from "@/lib/auth-contract";
+
+export type UserRole = FrontendRole;
 
 export interface NavigationItem {
     label: string;

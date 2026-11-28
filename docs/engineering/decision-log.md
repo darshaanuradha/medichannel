@@ -1,0 +1,112 @@
+# MediChannel Decision Log
+
+Record significant project decisions with their reason and effect. Each entry states its authorization scope; no entry authorizes migration execution or deployment unless explicitly stated.
+
+## DEC-001 — Use populated Markdown specification and Section 15 deployment target
+
+- **Date:** 27 November 2026
+- **Decision maker:** User
+- **Decision:** Treat `docs/assignment/assignment-specification.md` as the assignment authority for this audit and use its Section 15 deployment target.
+- **Reason:** The Markdown specification is populated. After two deployment conflicts were identified, the user explicitly selected Section 15 over both the Markdown's DEP-002 row and the DOCX.
+- **Known conflicts:** Section 15 specifies free services: PostgreSQL on Neon/Supabase, Spring API/WebSockets on three AWS EC2 servers, and frontend on Vercel. DEP-002 in the same Markdown file and the original DOCX instead name Render/Railway for the API.
+- **Impact:** Engineering status, deployment target references, traceability, roadmap, and README use Section 15, not DEP-002. The DOCX and assignment Markdown remain unchanged.
+- **Implementation effect:** Documentation only. No source, database, CI/CD, hosting, or deployment change is authorized by this decision.
+
+## DEC-002 — Preserve existing CI/CD and hosting configuration
+
+- **Date:** 27 November 2026
+- **Decision maker:** User instruction
+- **Decision:** Treat the existing workflow, automatic deployment, hosting, infrastructure, and branch merge process as protected. Any deployment-related proposal requires prior explanation of necessity, impact, risks, and rollback, plus explicit approval.
+- **Evidence:** `.github/workflows/ci.yml` triggers on pushes and pull requests for `develop` and `main`; deployment is gated to successful jobs on a push to `main`. The current checkout/README use `dev`.
+- **Impact:** The branch naming discrepancy is documented only. No CI/CD, hosting, branch, environment, or infrastructure settings were changed.
+
+## DEC-003 — Do not assert live database or deployment state without verification
+
+- **Date:** 27 November 2026
+- **Decision maker:** Audit evidence rule
+- **Decision:** Distinguish repository/source inspection, user-performed read-only database outputs, user-supplied database artifacts, and direct Copilot database inspection. Never claim direct Copilot inspection unless it occurred. Treat workflow configuration as configuration evidence, not proof of a successful or live deployment.
+- **Evidence update — 28 November 2026:** The user supplied local PostgreSQL query outputs reporting successful V1/V2 history and zero users at query time, and a schema-only dump. Copilot inspected the dump as a file and compared it with V1/V2; the database verification report records a structural match. Copilot did not connect to PostgreSQL or execute SQL. The dump contains no table rows and does not establish current data in other tables or any other environment.
+- **Reason:** An earlier Copilot-led catalog session was not established; later user-performed read-only evidence and the supplied dump must retain their distinct provenance.
+- **Impact:** Documentation records what the user reported and what Copilot inspected without converting either into a claim of independent live verification or runtime behavior.
+
+## DEC-004 — Approve authentication and security architecture with conditions
+
+- **Date:** 27 November 2026
+- **Decision maker:** User.
+- **Status:** APPROVED WITH CONDITIONS.
+- **Approval:** The user approved canonical roles `ADMIN`, `CUSTOMER`, `DOCTOR`, and `MANAGER` with unauthenticated Guest; Spring Boot JWT issuance/validation; 15-minute JWT lifetime; RS256; no refresh token initially; `__Host-medichannel_session` and its proposed HttpOnly/Secure/SameSite=Lax/Path=/, no-Domain flags; CSRF and Origin checks; five-failure/15-minute lockout; server-side logout revocation; strict backend ownership and clinical-data authorization; and a **provisional** cookie-authenticated WebSocket handshake.
+- **Mandatory conditions:** (1) Do not map or migrate existing database role values until actual database records and Flyway migration history have both been inspected. (2) First ADMIN creation must use a secure, one-time server-side bootstrap; never use a hardcoded/default administrator password. (3) Cookie-authenticated WebSocket handshake remains provisional until assignment wording and existing deployment/routing compatibility are verified.
+- **Reason:** Record the user's security architecture approval while retaining safeguards for unknown database contents, bootstrap secrets, and WebSocket routing.
+- **Known unresolved matters:** Exact issuer/audience identifiers, claim serialization, key custody/rotation values, bootstrap inputs and trigger, CSRF token mechanism and trusted origin, lockout concurrency/reset semantics, revocation persistence, customer password recovery, actual role mapping, and WebSocket routing/assignment interpretation.
+- **Effect:** Architectural direction is approved with conditions; this decision alone does not authorize application/source changes, schema changes, migration execution, database access, environment changes, CI/CD, hosting, infrastructure, or deployment work. DEC-006 separately authorizes creation of the canonical role-check migration only.
+- **Next gate:** Resolve the conditions and implementation details, then obtain a separate implementation-task authorization. Do not begin implementation under this decision-log update.
+
+## DEC-005 — Record BR-01/04/08 semantics for future design
+
+- **Date:** 28 November 2026
+- **Decision maker:** User.
+- **Status:** APPROVED FOR DOCUMENTATION/DESIGN ONLY.
+- **Decision:** For future schema design, PHYSICAL sessions require a physical room and ONLINE sessions may have `room_id` NULL. BR-04 active appointment statuses are `BOOKED`, `ARRIVED`, and `IN_CONSULTATION`; `COMPLETED`, `CANCELLED`, and `NO_SHOW` are terminal. The online lifecycle is `BOOKED` → `IN_CONSULTATION` → `COMPLETED`; an unattended appointment may become `NO_SHOW` under applicable session rules, and cancellation follows BR-07. Do not introduce `CONFIRMED`.
+- **Reason:** Record the user's approved interpretation of the assignment wording without changing the assignment source or treating current schema values as compliant.
+- **Effect:** Documentation/design semantics only. The existing schema, application, and migration history were unchanged by this decision. It does not itself approve V3 or migration execution; DEC-006 separately approves creation of the role-check migration only.
+
+## DEC-006 — Approve creation of canonical user-role constraint migration
+
+- **Date:** 28 November 2026
+- **Decision maker:** User.
+- **Status:** APPROVED FOR MIGRATION CREATION ONLY; NOT APPLIED.
+- **Decision:** Create V3 replacing only `users_role_check` so `users.role` allows exactly `ADMIN`, `CUSTOMER`, `DOCTOR`, and `MANAGER`. Keep `VARCHAR(30) NOT NULL`; do not rename columns, alter other constraints, or convert legacy role values.
+- **Reason:** Enforce the approved canonical role vocabulary at the schema constraint.
+- **Data impact and compatibility:** Creating the SQL file changes no data. Applying it will fail if existing values do not satisfy the new check. The user-reported zero-row result applies only to one historical local query; the target's current data and other environments are not verified. Do not infer mappings, and verify application writers are compatible before execution.
+- **Rollout and recovery:** Do not execute V3 without separate authorization and target-specific row/history inspection. PostgreSQL/Flyway transactional DDL is expected to roll back a failed constraint validation; verify on a disposable database before any real run. After successful application, restoring the legacy constraint may fail if canonical values exist; plan recovery through a reviewed forward migration/data plan.
+- **Effect:** V3 was created at `backend/src/main/resources/db/migration/V3__enforce_canonical_user_roles.sql` and was not applied by this task. No database update is claimed. This approval does not authorize role mapping, database access, or migration execution.
+
+## DEC-007 — Approve JWT ID revocation and logout
+
+- **Date:** 28 November 2026
+- **Decision maker:** User.
+- **Status:** APPROVED FOR IMPLEMENTATION AND V5 CREATION; NOT APPLIED.
+- **Decision:** Issue each access token with a cryptographically random unique `jti`; persist revoked IDs only (never raw JWTs) with `revoked_at` and `expires_at`; check revocation on every authenticated request; have logout revoke only the current validated token. Keep the existing `Long` user-ID principal, carrying validated `jti` and expiry separately in authentication details.
+- **Migration:** Create V5 for `public.revoked_tokens(jti VARCHAR(128) PRIMARY KEY, revoked_at TIMESTAMPTZ NOT NULL, expires_at TIMESTAMPTZ NOT NULL)`. An `expires_at` index is included to support later cleanup. **V5 is created but not applied.** No database access, SQL execution, or Flyway run is authorized by this decision.
+- **Duplicate requests and cleanup:** Revocation inserts are idempotent on `jti`. No cleanup scheduler is included. A later reviewed maintenance task may delete records after expiry; expired JWTs remain invalid because JWT expiry is checked before revocation lookup.
+- **Verification boundary:** Focused unit/MVC tests may use synthetic keys and mocked repositories. The feature is not production-ready until V4 and V5 are separately applied and PostgreSQL persistence, availability/fail-closed behavior, and relevant concurrency are verified.
+- **Effect:** Do not store raw JWTs or change role mapping, lockout behavior, frontend, CI/CD, deployment, or infrastructure. Do not execute V4/V5 or access a database under this approval.
+
+## DEC-008 — Approve AES-256-GCM email encryption foundation
+
+- **Date:** 28 November 2026
+- **Decision maker:** User.
+- **Status:** APPROVED DESIGN; STANDALONE FOUNDATION IMPLEMENTED AND TESTED.
+- **Decision:** Use Java JCA `AES/GCM/NoPadding`, exactly 32 bytes of Base64-decoded key material from `medichannel.security.email-encryption.key` / `MEDICHANNEL_SECURITY_EMAIL_ENCRYPTION_KEY`, a fresh cryptographically random 12-byte nonce per encryption, and a 128-bit authentication tag. Store as `v1:<base64-nonce>:<base64-ciphertext-and-tag>` and authenticate the `v1:` header as additional authenticated data.
+- **Verification:** On 28 November 2026, `Set-Location backend; .\mvnw.cmd clean '-Dtest=EmailEncryptionServiceTest,EmailHmacServiceTest,JwtServiceTest,AuthenticationServiceTest' test` passed 54 tests with zero failures, errors, or skips. Encryption tests use synthetic key material.
+- **Effect and boundary:** At the time this decision was recorded, the service and configuration did not integrate with `User` or repositories. DEC-009 records the later user-authorized creation-service integration. No database connection or verification of persisted records is claimed.
+
+## DEC-009 — Approve transactional encrypted user creation foundation
+
+- **Date:** 28 November 2026
+- **Decision maker:** User.
+- **Status:** IMPLEMENTED AND FOCUSED-TESTED.
+- **Decision:** Add a reusable transactional user-creation service that accepts plaintext email transiently, normalizes with the existing `trim()` and `toLowerCase(Locale.ROOT)` rule, encrypts that normalized value, computes its HMAC, BCrypt-hashes the password, and persists only ciphertext/HMAC/password hash plus the caller-supplied unchanged role value.
+- **Duplicate/privacy handling:** Reject an existing HMAC lookup before writing and translate a concurrent unique-key conflict to a safe duplicate-email error. Mark email ciphertext, email HMAC, and password hash getters ignored for JSON serialization.
+- **Verification:** On 28 November 2026, `Set-Location backend; .\mvnw.cmd '-Dtest=UserCreationServiceTest,EmailEncryptionServiceTest,EmailHmacServiceTest,AuthenticationServiceTest,JwtServiceTest,JwtAuthenticationFilterTest,SecurityConfigAuthorizationTest,PasswordEncoderConfigTest' test` passed 93 tests with zero failures, errors, or skips. Tests use synthetic inputs and a mocked user repository; no database write occurred.
+- **Effect and boundary:** Source inspection found no prior user-creation call path, so this service establishes the reusable path. No endpoint, registration flow, ADMIN bootstrap, role mapping, schema, migration, database, or login behavior was changed. Do not claim existing accounts or live database values are encrypted; integration with an account-creation flow and database-backed verification remain outstanding.
+
+## DEC-010 — Approve secure one-time first-ADMIN bootstrap implementation
+
+- **Date:** 28 November 2026
+- **Decision maker:** User.
+- **Status:** IMPLEMENTED AND FOCUSED-TESTED; NOT RUN AGAINST A DATABASE.
+- **Decision:** Bootstrap is disabled unless `MEDICHANNEL_SECURITY_ADMIN_BOOTSTRAP_ENABLED=true` is present in the server process environment. Read the initial email and password only from `MEDICHANNEL_SECURITY_ADMIN_BOOTSTRAP_EMAIL` and `MEDICHANNEL_SECURITY_ADMIN_BOOTSTRAP_PASSWORD`; do not provide defaults or a request endpoint.
+- **Creation and idempotency:** Validate configuration without exposing values, acquire a transaction-scoped PostgreSQL advisory lock, and check whether any ADMIN exists. If none exists, call `UserCreationService` with fixed role `ADMIN`; otherwise skip. This uses the existing email normalization, AES-256-GCM, HMAC, password policy, and BCrypt path. Public registration remains fixed to `CUSTOMER`.
+- **Safe procedure:** Inject the three values through protected server environment configuration for the intended startup only. After provisioning, disable the flag and remove the credential variables. Do not store them in source, application properties, command-line arguments, request data, logs, or documentation.
+- **Verification:** `Set-Location backend; .\mvnw.cmd '-Dtest=AdminBootstrapRunnerTest,AdminBootstrapServiceTest,UserCreationServiceTest,SecurityConfigAuthorizationTest' test` passed 56 tests (0 failures/errors/skips). Tests use synthetic credentials and mocked persistence; no full backend startup, bootstrap execution, DB write, Flyway run, or migration occurred.
+- **Boundary:** No schema/migration, login/JWT, encryption algorithm, CI/CD, deployment, hosting, infrastructure, or merge workflow change. Local V1–V5 schema/history were previously verified read-only; the bootstrap has not been executed and production/other environments are unverified.
+
+## DEC-011 — Preserve Secure production cookies and enable plain-HTTP local development
+
+- **Date:** 28 November 2026
+- **Decision maker:** Implementation of the approved authentication architecture under the explicit local-integration authorization.
+- **Decision:** Continue using `__Host-medichannel_session`, `__Host-medichannel_csrf`, HTTP-only session cookies, non-HTTP-only CSRF cookies, and Secure cookies in production. In `NODE_ENV=development`, use `medichannel_session` and `medichannel_csrf` cookie names with non-Secure flags so the Next.js BFF can be exercised over plain local HTTP.
+- **Reason:** Plain-HTTP localhost cannot set or exercise the `__Host-` Secure-cookie variant. The environment gate does not alter production cookie properties.
+- **Verification:** The local Next.js BFF passed synthetic registration, login, `/me`, logout, and revoked-token checks over HTTP on 28 November 2026.
+- **Boundary:** This decision does not authorize weakening production TLS, HTTPS, WSS, or deployment configuration. Browser HTTPS remains required for production.

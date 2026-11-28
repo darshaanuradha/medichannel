@@ -1,36 +1,28 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# MediChannel Frontend
 
-## Getting Started
+The frontend is a Next.js App Router application. It contains role-labeled route shells, a connected CRUD demonstration, and server-side authentication route handlers. Healthcare workflow pages remain incomplete; dashboard values are static or placeholder content.
 
-First, run the development server:
+## Local development
+
+From this directory, install the locked dependencies and run the development server:
 
 ```bash
+npm ci
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+For local authentication forwarding, copy [`.env.local.example`](./.env.local.example) to `.env.local` and keep the placeholder file free of secrets. The example uses the local Spring API base at `http://localhost:8080/api/v1`. The browser authentication cookie and CSRF token are handled by the Next.js route handlers; do not expose JWT or private-key values to browser code.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+The application source is under `app/`, shared UI is under `components/`, and authentication helpers are under `lib/`. Only the CRUD demonstration and authentication flows are wired to backend APIs. Do not infer implemented API contracts from placeholder pages.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Available checks
 
-## Learn More
+```bash
+npx tsc --noEmit
+npm run lint
+npm run build
+```
 
-To learn more about Next.js, take a look at the following resources:
+These are type, lint, and build checks; no frontend unit or browser test framework is currently declared. A successful build does not verify healthcare workflows, authentication, authorization, or live API behavior.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+See the repository [README](../README.md) and [engineering current state](../docs/engineering/current-state.md) for verified project status. The existing CI/CD and deployment workflow is protected; do not modify it without explicit approval.

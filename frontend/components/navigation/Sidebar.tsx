@@ -3,13 +3,13 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-import {
-    navigationConfig,
-    UserRole,
-} from "@/constants/navigation";
+import { navigationConfig } from "@/constants/navigation";
+import type { UserRole } from "@/constants/navigation";
+import type { CurrentUser } from "@/lib/auth-contract";
 
 interface SidebarProps {
     role: UserRole;
+    user: CurrentUser;
     mobileOpen: boolean;
     onClose: () => void;
 }
@@ -23,6 +23,7 @@ const roleNames: Record<UserRole, string> = {
 
 export default function Sidebar({
     role,
+    user,
     mobileOpen,
     onClose,
 }: SidebarProps) {
@@ -71,8 +72,8 @@ export default function Sidebar({
                     <div className="user-avatar">U</div>
 
                     <div>
-                        <strong>Demo User</strong>
-                        <span>{role}</span>
+                        <strong>User {user.userId}</strong>
+                        <span>{user.role}</span>
                     </div>
                 </div>
             </div>

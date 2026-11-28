@@ -1,20 +1,31 @@
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL;
+const API_URL = "/api/v1";
 
 async function apiRequest<T>(
     endpoint: string,
     options: RequestInit = {}
 ): Promise<T> {
-    if (!API_URL) {
-        throw new Error("NEXT_PUBLIC_API_URL is not configured");
+    const method = options.method?.toUpperCase() ?? "GET";
+    const headers = new Headers(options.headers);
+    if (method !== "GET" && method !== "HEAD") {
+        const csrf = await fetch("/api/v1/auth/csrf", {
+            cache: "no-store",
+            credentials: "same-origin",
+        });
+        const csrfBody: unknown = await csrf.json().catch(() => null);
+        if (!csrf.ok || !isCsrfResponse(csrfBody)) {
+            throw new Error("Unable to start a secure request. Please try again.");
+        }
+        headers.set("X-CSRF-Token", csrfBody.csrfToken);
     }
 
     const response = await fetch(`${API_URL}${endpoint}`, {
         ...options,
         headers: {
             "Content-Type": "application/json",
-            ...options.headers,
+            ...Object.fromEntries(headers.entries()),
         },
+        credentials: "same-origin",
         cache: "no-store",
     });
 
@@ -60,4 +71,12 @@ export function apiDelete(endpoint: string): Promise<void> {
     return apiRequest<void>(endpoint, {
         method: "DELETE",
     });
+}
+
+function isCsrfResponse(value: unknown): value is { csrfToken: string } {
+    return !!value
+        && typeof value === "object"
+        && "csrfToken" in value
+        && typeof value.csrfToken === "string"
+        && value.csrfToken.length > 0;
 }

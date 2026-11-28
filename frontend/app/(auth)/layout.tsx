@@ -1,5 +1,9 @@
-import { ReactNode } from "react";
 import Link from "next/link";
+import { redirect } from "next/navigation";
+import { Suspense } from "react";
+import { roleHome } from "@/lib/auth-contract";
+import { getCurrentUser } from "@/lib/server-auth";
+import type { ReactNode } from "react";
 
 export default function AuthLayout({
     children,
@@ -17,7 +21,9 @@ export default function AuthLayout({
             </div>
 
             <div className="auth-card">
-                {children}
+                <Suspense fallback={<p role="status">Loading account access...</p>}>
+                    <AuthenticatedUserRedirect>{children}</AuthenticatedUserRedirect>
+                </Suspense>
             </div>
 <p className="auth-footer">
     © 2026 MediChannel
@@ -25,4 +31,12 @@ export default function AuthLayout({
 
         </div>
     );
+}
+
+async function AuthenticatedUserRedirect({ children }: { children: ReactNode }) {
+    const user = await getCurrentUser();
+    if (user) {
+        redirect(roleHome[user.role]);
+    }
+    return children;
 }

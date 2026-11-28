@@ -1,23 +1,27 @@
 "use client";
 
-import { ReactNode, useState } from "react";
+import { useState } from "react";
+import type { ReactNode } from "react";
 
 import Sidebar from "@/components/navigation/Sidebar";
 import Header from "@/components/navigation/Header";
 import Footer from "@/components/navigation/Footer";
 
-import { UserRole } from "@/constants/navigation";
+import type { CurrentUser } from "@/lib/auth-contract";
+import type { UserRole } from "@/constants/navigation";
 
 interface DashboardLayoutProps {
     children: ReactNode;
     role: UserRole;
     title: string;
+    user: CurrentUser;
 }
 
 export default function DashboardLayout({
     children,
     role,
     title,
+    user,
 }: DashboardLayoutProps) {
 
     const [mobileOpen, setMobileOpen] = useState(false);
@@ -27,6 +31,7 @@ export default function DashboardLayout({
 
             <Sidebar
                 role={role}
+                user={user}
                 mobileOpen={mobileOpen}
                 onClose={() => setMobileOpen(false)}
             />
@@ -42,6 +47,7 @@ export default function DashboardLayout({
 
                 <Header
                     title={title}
+                    user={user}
                     onMenuClick={() => setMobileOpen(!mobileOpen)}
                 />
 
