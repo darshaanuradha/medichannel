@@ -26,7 +26,7 @@ The ADMIN bootstrap reads credentials only from `MEDICHANNEL_SECURITY_ADMIN_BOOT
 
 ### Temporary HTTP demonstration transport exposure
 
-The explicitly gated HTTP demonstration mode allows the browser to send credentials and the session JWT over plaintext HTTP. Secure-cookie defaults, server-side JWT validation, authorization, and CSRF/Origin checks remain in place, but they do not provide transport confidentiality. Use synthetic accounts/data only and restore HTTPS with Secure cookies before real user or patient data is handled. The source change does not configure systemd, Nginx, or the live deployment.
+The explicitly gated HTTP demonstration mode allows the browser to send credentials and the session JWT over plaintext HTTP. Secure-cookie defaults, server-side JWT validation, authorization, and CSRF/Origin checks remain in place, but they do not provide transport confidentiality. Production Origin checks require a canonical server-only `MEDICHANNEL_PUBLIC_ORIGIN`; the live runtime value and proxy routing remain unverified. Use synthetic accounts/data only and restore HTTPS with Secure cookies before real user or patient data is handled. The source change does not configure systemd, Nginx, or the live deployment.
 
 ## High — data integrity and required workflows
 

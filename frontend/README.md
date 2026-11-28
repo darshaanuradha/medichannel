@@ -11,7 +11,7 @@ npm ci
 npm run dev
 ```
 
-For local authentication forwarding, copy [`.env.example`](./.env.example) to `.env.local` and keep the placeholder file free of secrets. `MEDICHANNEL_BACKEND_URL` is server-only; the example points to `http://localhost:8080/api/v1`. `AUTH_COOKIE_SECURE=false` is appropriate for local HTTP development, and `MEDICHANNEL_DEMO_HTTP` must remain false locally. The browser authentication cookie and CSRF token are handled by the Next.js route handlers; do not expose JWT or private-key values to browser code.
+For local authentication forwarding, copy [`.env.example`](./.env.example) to `.env.local` and keep the placeholder file free of secrets. `MEDICHANNEL_BACKEND_URL` is server-only; the example points to `http://localhost:8080/api/v1`. `MEDICHANNEL_PUBLIC_ORIGIN` is not required locally; development compares against the request URL origin. `AUTH_COOKIE_SECURE=false` is appropriate for local HTTP development, and `MEDICHANNEL_DEMO_HTTP` must remain false locally. The browser authentication cookie and CSRF token are handled by the Next.js route handlers; do not expose JWT or private-key values to browser code.
 
 ### Temporary university HTTP demonstration
 
@@ -19,11 +19,12 @@ The approved temporary demonstration uses the frontend at `http://18.140.113.216
 
 ```text
 MEDICHANNEL_BACKEND_URL=http://172.31.10.5:8080/api/v1
+MEDICHANNEL_PUBLIC_ORIGIN=http://18.140.113.216
 MEDICHANNEL_DEMO_HTTP=true
 AUTH_COOKIE_SECURE=false
 ```
 
-Production defaults to Secure cookies. The application rejects the HTTP backend unless both explicit demo settings are present and the backend URL exactly matches the approved address. This is a temporary university demonstration exception: HTTP does not protect passwords or session tokens in transit. Use synthetic accounts and data only. Restore HTTPS with Secure cookies before handling any real user or patient data.
+Production defaults to Secure cookies and requires `MEDICHANNEL_PUBLIC_ORIGIN` to be set to the canonical, browser-visible origin. Origin validation does not derive trust from proxy headers. The application rejects the HTTP backend unless both explicit demo settings are present and the backend URL exactly matches the approved address; in that mode, the public origin must use HTTP. Otherwise the configured public origin must use HTTPS. This is a temporary university demonstration exception: HTTP does not protect passwords or session tokens in transit. Use synthetic accounts and data only. Restore HTTPS with Secure cookies before handling any real user or patient data.
 
 The application source is under `app/`, shared UI is under `components/`, and authentication helpers are under `lib/`. Only the CRUD demonstration and authentication flows are wired to backend APIs. Do not infer implemented API contracts from placeholder pages.
 

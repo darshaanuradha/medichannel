@@ -48,6 +48,14 @@ These are project progress statuses, not claims that assignment requirements are
 - Updated the frontend environment example, READMEs, traceability, current state, roadmap, technical debt, and this log. DEC-012 records the temporary exception; the assignment HTTPS/Secure target remains final.
 - No production configuration was applied or verified. CI/CD, Nginx, systemd, AWS, backend, database, migrations, `/ws`, and Git history remain untouched; no commit or push was created.
 
+## Production BFF public-origin validation — 28 November 2026
+
+- Production state-changing requests now require a canonical server-only `MEDICHANNEL_PUBLIC_ORIGIN`. The BFF compares the incoming `Origin` exactly against this configured value; it does not derive trust from request, Host, or forwarded headers. HTTP is accepted only with the existing explicit demo and non-Secure-cookie flags; other production configurations require HTTPS.
+- Missing or invalid origin configuration returns 503 without forwarding. Missing, `null`, malformed, or mismatched request origins return 403. CSRF cookie/header double-submit and timing-safe comparison remain mandatory. Development continues to compare against the request URL origin.
+- `npm test` passed 68 tests across 3 files; `npx tsc --noEmit`, `npm run lint`, and `npm run build` passed. No live backend or deployment was contacted.
+- Source/test changes: `frontend/lib/server-bff.ts`, `frontend/tests/server-bff.test.ts`, and `frontend/tests/auth-routes.test.ts`. Related docs updated: root/frontend READMEs, requirements traceability, current state, implementation roadmap, technical debt, decision log (DEC-013), and this log.
+- Production runtime configuration and proxy routing remain unverified. No CI/CD, Nginx, systemd, AWS, backend, database, migration, `/ws`, commit, or push changes were made.
+
 ## Database evidence and business-rule decisions — 28 November 2026
 
 - **Evidence provenance:** the user supplied a PostgreSQL schema-only dump and prior local query outputs. The outputs report successful V1/V2 history and zero users at the time queried. Copilot inspected the dump as a file and compared it with source SQL, but did not connect to PostgreSQL or execute SQL.

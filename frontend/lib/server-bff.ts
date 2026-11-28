@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 export class BackendConfigurationError extends Error {
   constructor() {
-    super("The backend API URL is not configured for server-side forwarding");
+    super("Server-side backend or origin configuration is invalid");
   }
 }
 
@@ -46,6 +46,39 @@ if (
   || (!IS_PRODUCTION && DEMO_HTTP_ENABLED)
 ) {
   throw new BackendConfigurationError();
+}
+
+function readProductionPublicOrigin(): string {
+  const configuredOrigin = process.env.MEDICHANNEL_PUBLIC_ORIGIN;
+  if (
+    !configuredOrigin
+    || configuredOrigin !== configuredOrigin.trim()
+    || /[\u0000-\u001f]/.test(configuredOrigin)
+  ) {
+    throw new BackendConfigurationError();
+  }
+
+  let parsedOrigin: URL;
+  try {
+    parsedOrigin = new URL(configuredOrigin);
+  } catch {
+    throw new BackendConfigurationError();
+  }
+
+  const requiredProtocol = DEMO_HTTP_ENABLED && !AUTH_COOKIE_SECURE ? "http:" : "https:";
+  if (
+    parsedOrigin.protocol !== requiredProtocol
+    || parsedOrigin.username
+    || parsedOrigin.password
+    || parsedOrigin.pathname !== "/"
+    || parsedOrigin.search
+    || parsedOrigin.hash
+    || (configuredOrigin !== parsedOrigin.origin && configuredOrigin !== `${parsedOrigin.origin}/`)
+  ) {
+    throw new BackendConfigurationError();
+  }
+
+  return parsedOrigin.origin;
 }
 
 export const SESSION_COOKIE = AUTH_COOKIE_SECURE
@@ -136,7 +169,21 @@ export async function requestBackend(
 
 export function stateChangingRequestError(request: NextRequest): NextResponse | null {
   const origin = request.headers.get("origin");
-  if (!origin || origin !== new URL(request.url).origin) {
+  let expectedOrigin: string;
+  try {
+    expectedOrigin = IS_PRODUCTION
+      ? readProductionPublicOrigin()
+      : new URL(request.url).origin;
+  } catch (error) {
+    if (error instanceof BackendConfigurationError) {
+      return NextResponse.json(
+        { error: "Request origin validation is not configured" },
+        { status: 503 },
+      );
+    }
+    throw error;
+  }
+  if (!origin || origin !== expectedOrigin) {
     return NextResponse.json({ error: "Request origin is not allowed" }, { status: 403 });
   }
 

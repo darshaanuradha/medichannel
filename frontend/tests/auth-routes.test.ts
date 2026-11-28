@@ -5,18 +5,22 @@ type EnvironmentKey =
   | "NODE_ENV"
   | "MEDICHANNEL_BACKEND_URL"
   | "MEDICHANNEL_DEMO_HTTP"
-  | "AUTH_COOKIE_SECURE";
+  | "AUTH_COOKIE_SECURE"
+  | "MEDICHANNEL_PUBLIC_ORIGIN";
 const LOCAL_BACKEND_URL = "http://localhost:8080/api/v1";
 const CSRF_TOKEN = "A".repeat(43);
 const SESSION_TOKEN = "synthetic.session.token";
 const USER = { userId: "7", role: "CUSTOMER" };
 const SECURE_BACKEND_URL = "https://172.31.10.5:8080/api/v1";
+const DEMO_PUBLIC_ORIGIN = "http://18.140.113.216";
+const SECURE_PUBLIC_ORIGIN = "https://app.example.test";
 
 beforeEach(() => {
   vi.stubEnv("NODE_ENV", "test");
   vi.stubEnv("MEDICHANNEL_BACKEND_URL", LOCAL_BACKEND_URL);
   vi.stubEnv("MEDICHANNEL_DEMO_HTTP", "false");
   vi.stubEnv("AUTH_COOKIE_SECURE", "false");
+  vi.stubEnv("MEDICHANNEL_PUBLIC_ORIGIN", "");
 });
 
 afterEach(() => {
@@ -137,6 +141,7 @@ describe("authentication routes", () => {
       MEDICHANNEL_BACKEND_URL: "http://172.31.10.5:8080/api/v1",
       MEDICHANNEL_DEMO_HTTP: "true",
       AUTH_COOKIE_SECURE: "false",
+      MEDICHANNEL_PUBLIC_ORIGIN: DEMO_PUBLIC_ORIGIN,
     });
 
     const response = routes.csrf.GET(request("/api/v1/auth/csrf", "GET"));
@@ -238,6 +243,7 @@ describe("authentication routes", () => {
       MEDICHANNEL_BACKEND_URL: SECURE_BACKEND_URL,
       MEDICHANNEL_DEMO_HTTP: "false",
       AUTH_COOKIE_SECURE: "true",
+      MEDICHANNEL_PUBLIC_ORIGIN: SECURE_PUBLIC_ORIGIN,
     });
     const token = tokenWithExpiry();
     const fetchMock = vi.fn<typeof fetch>()
@@ -245,11 +251,11 @@ describe("authentication routes", () => {
       .mockResolvedValueOnce(responseWithJson(USER));
     vi.stubGlobal("fetch", fetchMock);
     const response = await routes.login.POST(new NextRequest(
-      "http://localhost/api/v1/auth/login",
+      `${SECURE_PUBLIC_ORIGIN}/api/v1/auth/login`,
       {
         method: "POST",
         headers: {
-          origin: "http://localhost",
+          origin: SECURE_PUBLIC_ORIGIN,
           cookie: `${routes.bff.CSRF_COOKIE}=${CSRF_TOKEN}`,
           "x-csrf-token": CSRF_TOKEN,
           "content-type": "application/json",
