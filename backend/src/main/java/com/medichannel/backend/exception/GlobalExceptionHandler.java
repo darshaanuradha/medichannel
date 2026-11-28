@@ -11,6 +11,14 @@ import java.util.Map;
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
+    @ExceptionHandler(PasswordComplexityException.class)
+    public ResponseEntity<Map<String, String>> handlePasswordComplexityException(
+            PasswordComplexityException exception) {
+
+        return ResponseEntity.badRequest()
+                .body(Map.of("error", "Password does not meet complexity requirements"));
+    }
+
     @ExceptionHandler(RuntimeException.class)
     public ResponseEntity<Map<String, String>> handleRuntimeException(
             RuntimeException exception) {

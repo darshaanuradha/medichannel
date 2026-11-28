@@ -282,6 +282,17 @@ class AuthenticationServiceTest {
         }
     }
 
+    @Test
+    void loginDoesNotRequirePasswordComplexityOrModifyPassword() {
+        String existingPassword = "  old password  ";
+        LoginRequest request = new LoginRequest("synthetic.user@example.invalid", existingPassword);
+
+        try (ValidatorFactory factory = Validation.buildDefaultValidatorFactory()) {
+            assertEquals(0, factory.getValidator().validate(request).size());
+        }
+        assertEquals(existingPassword, request.password());
+    }
+
     private User user(
             boolean active,
             boolean locked,

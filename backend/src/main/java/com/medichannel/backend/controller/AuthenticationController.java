@@ -2,9 +2,12 @@ package com.medichannel.backend.controller;
 
 import com.medichannel.backend.dto.AuthenticationResult;
 import com.medichannel.backend.dto.LoginRequest;
+import com.medichannel.backend.dto.RegistrationRequest;
+import com.medichannel.backend.exception.PasswordComplexityException;
 import com.medichannel.backend.security.JwtAuthenticationDetails;
 import com.medichannel.backend.service.AuthenticationService;
 import com.medichannel.backend.service.RevokedTokenService;
+import com.medichannel.backend.service.UserCreationService;
 import jakarta.validation.Valid;
 import java.util.Map;
 import org.springframework.http.HttpStatus;
@@ -23,20 +26,31 @@ import org.springframework.web.bind.annotation.RestController;
 public class AuthenticationController {
 
     private static final String INVALID_CREDENTIALS_MESSAGE = "Invalid email or password";
+    private static final String INVALID_REGISTRATION_MESSAGE = "Invalid registration request";
+    private static final String REGISTRATION_CONFLICT_MESSAGE = "Registration could not be completed";
 
     private final AuthenticationService authenticationService;
     private final RevokedTokenService revokedTokenService;
+    private final UserCreationService userCreationService;
 
     public AuthenticationController(
             AuthenticationService authenticationService,
-            RevokedTokenService revokedTokenService) {
+            RevokedTokenService revokedTokenService,
+            UserCreationService userCreationService) {
         this.authenticationService = authenticationService;
         this.revokedTokenService = revokedTokenService;
+        this.userCreationService = userCreationService;
     }
 
     @PostMapping("/login")
     public AuthenticationResult login(@Valid @RequestBody LoginRequest request) {
         return authenticationService.authenticate(request);
+    }
+
+    @PostMapping("/register")
+    public ResponseEntity<Void> register(@Valid @RequestBody RegistrationRequest request) {
+        userCreationService.createUser(request.email(), request.password(), "CUSTOMER");
+        return ResponseEntity.status(HttpStatus.CREATED).build();
     }
 
     @PostMapping("/logout")
@@ -61,6 +75,18 @@ public class AuthenticationController {
     ResponseEntity<Map<String, String>> handleMalformedRequest() {
         return ResponseEntity.badRequest()
                 .body(Map.of("error", "Invalid request"));
+    }
+
+    @ExceptionHandler(UserCreationService.DuplicateEmailException.class)
+    ResponseEntity<Map<String, String>> handleDuplicateRegistration() {
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(Map.of("error", REGISTRATION_CONFLICT_MESSAGE));
+    }
+
+    @ExceptionHandler(PasswordComplexityException.class)
+    ResponseEntity<Map<String, String>> handleRegistrationPasswordValidation() {
+        return ResponseEntity.badRequest()
+                .body(Map.of("error", INVALID_REGISTRATION_MESSAGE));
     }
 
     @ExceptionHandler(RuntimeException.class)

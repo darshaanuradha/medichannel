@@ -71,3 +71,33 @@ Record significant project decisions with their reason and effect. Each entry st
 - **Duplicate requests and cleanup:** Revocation inserts are idempotent on `jti`. No cleanup scheduler is included. A later reviewed maintenance task may delete records after expiry; expired JWTs remain invalid because JWT expiry is checked before revocation lookup.
 - **Verification boundary:** Focused unit/MVC tests may use synthetic keys and mocked repositories. The feature is not production-ready until V4 and V5 are separately applied and PostgreSQL persistence, availability/fail-closed behavior, and relevant concurrency are verified.
 - **Effect:** Do not store raw JWTs or change role mapping, lockout behavior, frontend, CI/CD, deployment, or infrastructure. Do not execute V4/V5 or access a database under this approval.
+
+## DEC-008 — Approve AES-256-GCM email encryption foundation
+
+- **Date:** 28 November 2026
+- **Decision maker:** User.
+- **Status:** APPROVED DESIGN; STANDALONE FOUNDATION IMPLEMENTED AND TESTED.
+- **Decision:** Use Java JCA `AES/GCM/NoPadding`, exactly 32 bytes of Base64-decoded key material from `medichannel.security.email-encryption.key` / `MEDICHANNEL_SECURITY_EMAIL_ENCRYPTION_KEY`, a fresh cryptographically random 12-byte nonce per encryption, and a 128-bit authentication tag. Store as `v1:<base64-nonce>:<base64-ciphertext-and-tag>` and authenticate the `v1:` header as additional authenticated data.
+- **Verification:** On 28 November 2026, `Set-Location backend; .\mvnw.cmd clean '-Dtest=EmailEncryptionServiceTest,EmailHmacServiceTest,JwtServiceTest,AuthenticationServiceTest' test` passed 54 tests with zero failures, errors, or skips. Encryption tests use synthetic key material.
+- **Effect and boundary:** At the time this decision was recorded, the service and configuration did not integrate with `User` or repositories. DEC-009 records the later user-authorized creation-service integration. No database connection or verification of persisted records is claimed.
+
+## DEC-009 — Approve transactional encrypted user creation foundation
+
+- **Date:** 28 November 2026
+- **Decision maker:** User.
+- **Status:** IMPLEMENTED AND FOCUSED-TESTED.
+- **Decision:** Add a reusable transactional user-creation service that accepts plaintext email transiently, normalizes with the existing `trim()` and `toLowerCase(Locale.ROOT)` rule, encrypts that normalized value, computes its HMAC, BCrypt-hashes the password, and persists only ciphertext/HMAC/password hash plus the caller-supplied unchanged role value.
+- **Duplicate/privacy handling:** Reject an existing HMAC lookup before writing and translate a concurrent unique-key conflict to a safe duplicate-email error. Mark email ciphertext, email HMAC, and password hash getters ignored for JSON serialization.
+- **Verification:** On 28 November 2026, `Set-Location backend; .\mvnw.cmd '-Dtest=UserCreationServiceTest,EmailEncryptionServiceTest,EmailHmacServiceTest,AuthenticationServiceTest,JwtServiceTest,JwtAuthenticationFilterTest,SecurityConfigAuthorizationTest,PasswordEncoderConfigTest' test` passed 93 tests with zero failures, errors, or skips. Tests use synthetic inputs and a mocked user repository; no database write occurred.
+- **Effect and boundary:** Source inspection found no prior user-creation call path, so this service establishes the reusable path. No endpoint, registration flow, ADMIN bootstrap, role mapping, schema, migration, database, or login behavior was changed. Do not claim existing accounts or live database values are encrypted; integration with an account-creation flow and database-backed verification remain outstanding.
+
+## DEC-010 — Approve secure one-time first-ADMIN bootstrap implementation
+
+- **Date:** 28 November 2026
+- **Decision maker:** User.
+- **Status:** IMPLEMENTED AND FOCUSED-TESTED; NOT RUN AGAINST A DATABASE.
+- **Decision:** Bootstrap is disabled unless `MEDICHANNEL_SECURITY_ADMIN_BOOTSTRAP_ENABLED=true` is present in the server process environment. Read the initial email and password only from `MEDICHANNEL_SECURITY_ADMIN_BOOTSTRAP_EMAIL` and `MEDICHANNEL_SECURITY_ADMIN_BOOTSTRAP_PASSWORD`; do not provide defaults or a request endpoint.
+- **Creation and idempotency:** Validate configuration without exposing values, acquire a transaction-scoped PostgreSQL advisory lock, and check whether any ADMIN exists. If none exists, call `UserCreationService` with fixed role `ADMIN`; otherwise skip. This uses the existing email normalization, AES-256-GCM, HMAC, password policy, and BCrypt path. Public registration remains fixed to `CUSTOMER`.
+- **Safe procedure:** Inject the three values through protected server environment configuration for the intended startup only. After provisioning, disable the flag and remove the credential variables. Do not store them in source, application properties, command-line arguments, request data, logs, or documentation.
+- **Verification:** `Set-Location backend; .\mvnw.cmd '-Dtest=AdminBootstrapRunnerTest,AdminBootstrapServiceTest,UserCreationServiceTest,SecurityConfigAuthorizationTest' test` passed 56 tests (0 failures/errors/skips). Tests use synthetic credentials and mocked persistence; no full backend startup, bootstrap execution, DB write, Flyway run, or migration occurred.
+- **Boundary:** No schema/migration, login/JWT, encryption algorithm, CI/CD, deployment, hosting, infrastructure, or merge workflow change. Local V1–V5 schema/history were previously verified read-only; the bootstrap has not been executed and production/other environments are unverified.

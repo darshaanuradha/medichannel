@@ -12,6 +12,8 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
     Optional<User> findByEmailHmac(String emailHmac);
 
+    boolean existsByRole(String role);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select user from User user where user.emailHmac = :emailHmac")
     Optional<User> findByEmailHmacForUpdate(@Param("emailHmac") String emailHmac);

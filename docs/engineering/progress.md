@@ -10,11 +10,11 @@
 |---|---|---|
 | Health/CRUD foundation | PARTIALLY COMPLETED | Backend source contains health and CRUD-test routes; the source audit did not execute its test. |
 | MediChannel domain workflows | NOT STARTED | Schema and UI route shells exist, but no assignment healthcare workflow is implemented. |
-| Authentication, authorization, privacy, and encryption | PARTIALLY COMPLETED | Login, random JWT `jti`, revocation-aware filtering, current-token logout, route authorization, and five-failure/15-minute lockout have focused test coverage. Registration, domain ownership/privacy enforcement, NIC HMAC, and AES-256-GCM remain incomplete. V4/V5 are created but not applied; database persistence is not verified. |
-| Authentication/security contract | PARTIALLY COMPLETED | The conditional approval is recorded in [authentication-security-contract.md](./authentication-security-contract.md). Login/logout foundations are implemented; bootstrap, cookie/CSRF flow, WebSocket hand-off, and database migration/integration verification remain outstanding. |
+| Authentication, authorization, privacy, and encryption | PARTIALLY COMPLETED | Login, random JWT `jti`, revocation-aware filtering, current-token logout, route authorization, five-failure/15-minute lockout, public CUSTOMER registration, and opt-in first-ADMIN bootstrap have focused tests. Local V1–V5 schema/history were verified read-only. Login remains complexity-unrestricted. Frontend registration, database-backed account creation, domain ownership/privacy enforcement, and NIC/phone validation remain incomplete. |
+| Authentication/security contract | PARTIALLY COMPLETED | The conditional approval is recorded in [authentication-security-contract.md](./authentication-security-contract.md). Login/logout, public CUSTOMER registration, and secure one-time first-ADMIN bootstrap are implemented; cookie/CSRF flow, WebSocket hand-off, deployment secret configuration, and database-backed bootstrap remain outstanding. |
 | Sessions, booking, payments, medical records, and realtime | NOT STARTED | No implemented domain services/APIs or STOMP flows were found. |
-| Database schema/source reconciliation | COMPLETED | The user-supplied schema-only dump was structurally compared with V1/V2 and `database/schema.sql` and matches. V3, V4, and V5 migration files are created but not applied; none is evidence of a database update. |
-| Current database rows and other environments | BLOCKED | The schema-only dump has no table rows. Data in other tables, current state, and other environments are not established by the supplied evidence. |
+| Database schema/source reconciliation | COMPLETED | The user-supplied schema-only dump was structurally compared with V1/V2 and `database/schema.sql` and matches. V1–V5 are verified successful on local `medichannel_dev`; no migration was run in this task. |
+| Current database rows and other environments | PARTIALLY COMPLETED | Read-only verification found zero users in local `medichannel_dev`; other table contents and other environments remain unverified. |
 | Assignment test/delivery evidence | NOT STARTED | No 30-case test report or assignment delivery artifacts were found in the repository. |
 | Documentation audit and synchronization | COMPLETED | Maintained documentation was updated from repository evidence; no application, SQL, CI/CD, hosting, or infrastructure files were changed. |
 
@@ -34,7 +34,7 @@ These are project progress statuses, not claims that assignment requirements are
 
 - **Status:** PARTIALLY COMPLETED; the user approved the architecture with conditions. This records a design decision only, not implementation.
 - Updated [authentication-security-contract.md](./authentication-security-contract.md) to distinguish approved decisions, mandatory conditions, and unresolved implementation details.
-- Recorded the approval and conditions in [decision-log.md](./decision-log.md); updated the roadmap approval gate. Authentication implementation remains NOT STARTED.
+- Recorded the approval and conditions in [decision-log.md](./decision-log.md); updated the roadmap approval gate. At the time of this approval record, authentication implementation remained NOT STARTED; backend authentication foundations have since been added as described below.
 - **Conditions:** inspect actual database records and Flyway migration history before any role mapping/migration; use secure one-time server-side first-ADMIN bootstrap with no hardcoded/default password; keep cookie-authenticated WebSocket handshake provisional until assignment wording and routing compatibility are verified.
 - No application source, tests, SQL/migrations, manifests, environment files, CI/CD, hosting, or infrastructure were changed. No database access, application startup, or migration was performed.
 - No application tests were run; this was documentation-only work.
@@ -42,6 +42,7 @@ These are project progress statuses, not claims that assignment requirements are
 ## Database evidence and business-rule decisions — 28 November 2026
 
 - **Evidence provenance:** the user supplied a PostgreSQL schema-only dump and prior local query outputs. The outputs report successful V1/V2 history and zero users at the time queried. Copilot inspected the dump as a file and compared it with source SQL, but did not connect to PostgreSQL or execute SQL.
+- Later direct read-only verification of local `medichannel_dev` on 28 November 2026 confirmed V1–V5 success and zero users; details are recorded in the later database-verification section below. The earlier evidence above remains a record of the source and user-supplied evidence available at that point.
 - The dump structurally matches the V1/V2 application-table definitions, as documented in [database-verification-report.md](./database-verification-report.md). The schema-only dump contains no application rows and cannot establish current rows in other tables or data in other environments.
 - A schema object alone does not establish runtime behavior. Domain workflows and authentication remain NOT STARTED.
 - Recorded for future design only: PHYSICAL sessions require a physical room; ONLINE sessions may have `room_id` NULL. BR-04 active statuses are BOOKED, ARRIVED, IN_CONSULTATION; COMPLETED, CANCELLED, NO_SHOW are terminal. Online flow is BOOKED -> IN_CONSULTATION -> COMPLETED; NO_SHOW and cancellation follow the assignment's applicable rules. Do not introduce CONFIRMED.
@@ -51,19 +52,26 @@ These are project progress statuses, not claims that assignment requirements are
 
 | Check | Result | Notes |
 |---|---|---|
-| Backend `BackendApplicationTests.contextLoads` | NOT RUN | The application-context test was not run; no backend startup occurred. Database/Flyway runtime state is unverified. |
+| Backend `BackendApplicationTests.contextLoads` | BLOCKED | Attempted during the bootstrap-runner fix; context creation stopped because required `medichannel.security.email-encryption.key` configuration was absent. The bootstrap was disabled and did not execute. |
+| Focused ADMIN bootstrap runner/service tests | PASS | `Set-Location backend; .\mvnw.cmd clean '-Dtest=AdminBootstrapRunnerTest,AdminBootstrapServiceTest' test` passed 13 tests (0 failures, 0 errors, 0 skipped); sources and tests were cleanly recompiled. |
 | Backend source compilation after User mapping | PASS | `Set-Location backend; .\mvnw.cmd -DskipTests compile` completed successfully; 17 main source files compiled. |
 | Focused BCrypt/JWT tests | PASS | `Set-Location backend; .\mvnw.cmd '-Dtest=PasswordEncoderConfigTest,JwtServiceTest' test` passed: 12 tests, 0 failures, 0 errors, 0 skipped. The selected tests use explicit unit-test configurations and do not start the full application context or access PostgreSQL. |
 | Focused email HMAC, BCrypt, and JWT tests | PASS | `Set-Location backend; .\mvnw.cmd '-Dtest=EmailHmacServiceTest,PasswordEncoderConfigTest,JwtServiceTest' test` passed: 18 tests, 0 failures, 0 errors, 0 skipped. Tests use synthetic inputs and do not access PostgreSQL. |
 | Focused authentication, email HMAC, BCrypt, and JWT tests | PASS | `Set-Location backend; .\mvnw.cmd '-Dtest=AuthenticationServiceTest,EmailHmacServiceTest,PasswordEncoderConfigTest,JwtServiceTest' test` passed: 24 tests, 0 failures, 0 errors, 0 skipped. Authentication tests mock the repository/security collaborators and use synthetic data; no PostgreSQL access occurred. |
 | Focused lockout, authentication, HMAC, BCrypt, and JWT tests | PASS | `Set-Location backend; .\mvnw.cmd clean '-Dtest=AuthenticationServiceTest,JwtServiceTest,EmailHmacServiceTest,PasswordEncoderConfigTest' test` passed: 45 tests, 0 failures, 0 errors, 0 skipped. Includes 25 authentication-service tests; all collaborators are mocked and no PostgreSQL access occurred. |
 | Focused JWT, filter, logout, authentication, and authorization tests | PASS | `Set-Location backend; .\mvnw.cmd clean '-Dtest=JwtServiceTest,JwtAuthenticationFilterTest,SecurityConfigAuthorizationTest,AuthenticationServiceTest,RevokedTokenServiceTest,EmailHmacServiceTest,PasswordEncoderConfigTest' test` passed: 76 tests, 0 failures, 0 errors, 0 skipped. The MVC test slice ran; no database connection or Flyway execution occurred. |
-| Persistent-lockout PostgreSQL/concurrency verification | NOT RUN | Unit tests verify service behavior and lock/transaction annotations, but no PostgreSQL integration test or simultaneous-login test ran. |
-| JWT revocation PostgreSQL integration/concurrency verification | NOT RUN | Repository behavior is mocked in unit tests; V5 was not applied and no PostgreSQL revocation lookup/write or concurrent logout test ran. |
+| Focused AES-256-GCM email encryption, HMAC, JWT, and authentication tests | PASS | `Set-Location backend; .\mvnw.cmd clean '-Dtest=EmailEncryptionServiceTest,EmailHmacServiceTest,JwtServiceTest,AuthenticationServiceTest' test` passed: 54 tests, 0 failures, 0 errors, 0 skipped, including 11 encryption tests. Synthetic key material only; no database connection or persisted-field integration was tested. |
+| Initial user-creation test compilation | FAILED, RESOLVED | The first focused test attempt could not compile because Jackson databind is not on the current test classpath. No dependency was added; the JSON-safety test now verifies `@JsonIgnore` on sensitive entity getters. |
+| Focused user-creation, encryption, HMAC, JWT, and authentication/security tests | PASS | `Set-Location backend; .\mvnw.cmd '-Dtest=UserCreationServiceTest,EmailEncryptionServiceTest,EmailHmacServiceTest,AuthenticationServiceTest,JwtServiceTest,JwtAuthenticationFilterTest,SecurityConfigAuthorizationTest,PasswordEncoderConfigTest' test` passed: 93 tests, 0 failures, 0 errors, 0 skipped. The new user-creation tests use synthetic keys/emails and a mocked repository; no database operation occurred. |
+| Initial BR-10 password policy test run | FAILED, RESOLVED | `Set-Location backend; .\mvnw.cmd '-Dtest=UserCreationServiceTest,AuthenticationServiceTest,SecurityConfigAuthorizationTest,GlobalExceptionHandlerTest' test` reported 4 failures and 5 errors because the shared synthetic creation password did not meet the newly enforced policy. Updated the test fixture to a compliant synthetic password; no product behavior was weakened. |
+| Focused BR-10 password policy and authentication validation tests | PASS | `Set-Location backend; .\mvnw.cmd '-Dtest=UserCreationServiceTest,AuthenticationServiceTest,SecurityConfigAuthorizationTest,GlobalExceptionHandlerTest' test` passed: 60 tests, 0 failures, 0 errors, 0 skipped. Covers exact 8-character acceptance, short input, missing letter/digit/symbol, unchanged password whitespace, login without complexity rules, and generic password-policy error response. |
+| Focused CUSTOMER registration, password policy, and authentication tests | PASS | `Set-Location backend; .\mvnw.cmd '-Dtest=SecurityConfigAuthorizationTest,AuthenticationServiceTest,UserCreationServiceTest,GlobalExceptionHandlerTest' test` passed: 70 tests, 0 failures, 0 errors, 0 skipped. MVC tests cover unauthenticated registration, fixed CUSTOMER role despite supplied privileged roles, duplicate conflict, invalid/missing fields, safe errors, and existing login behavior. Service/repository behavior is mocked in MVC; no database write was performed. |
+| Persistent-lockout PostgreSQL/concurrency verification | PARTIALLY VERIFIED | V4's nullable `locked_until` column is present on local `medichannel_dev`; no PostgreSQL concurrent-login or persistence behavior test ran. |
+| JWT revocation PostgreSQL integration/concurrency verification | PARTIALLY VERIFIED | V5's table, columns, and expiry index are present on local `medichannel_dev`; no repository lookup/write or concurrent-logout integration test ran. |
 | Frontend unit/browser tests | NOT RUN | No frontend test framework or test script was found. |
 | CI backend/frontend jobs | NOT RUN | Workflow configuration was inspected only; no recent workflow result was checked. |
-| Supplied schema-only dump vs migration/schema source | COMPLETED | Copilot compared the provided SQL dump file with V1/V2 and `database/schema.sql`; no database connection or SQL execution occurred. |
-| Copilot direct PostgreSQL inspection | NOT RUN | Copilot did not connect or execute SQL. User terminal outputs report local V1/V2 success and zero users at query time; other table data and other environments remain unverified. |
+| Supplied schema-only dump vs migration/schema source | COMPLETED | Copilot compared the provided SQL dump file with V1/V2 and `database/schema.sql`; separate direct read-only catalog queries verified V1–V5 on the local target. |
+| Copilot direct PostgreSQL inspection | PARTIALLY COMPLETED | Read-only catalog and `information_schema` queries verified local `medichannel_dev`, V1–V5, relevant schema objects, 16 application tables, and zero users. No row contents, other table data, or other environments were inspected. |
 | V3 role-check migration static inspection | PASS | Confirmed the file drops and re-adds only `users_role_check`, keeps the existing `role VARCHAR(30) NOT NULL`, and permits only the four approved uppercase values. No migration was executed. |
 | Live deployment/HTTPS/WSS/API routing | NOT RUN | No endpoint was contacted. |
 | Prior audit `git diff --check` | PASS | Executed after the earlier documentation synchronization; this is historical evidence, not the current proposal check. |
@@ -83,7 +91,59 @@ No failure is claimed for tests that were not run. The focused authentication te
 
 - Added a standalone HMAC-SHA256 helper for email lookup. It applies the approved `trim()` and `toLowerCase(Locale.ROOT)` normalization and returns lowercase hexadecimal.
 - The dedicated key is read from `medichannel.security.email-hmac.key` or the approved `MEDICCHANNEL_SECURITY_EMAIL_HMAC_KEY` environment variable. No key value is recorded; missing and shorter-than-32-byte UTF-8 keys fail explicitly.
-- The helper is used by the credential-verification service for repository lookup. Registration, NIC HMAC, AES-256-GCM field encryption, and authorization remain NOT IMPLEMENTED. No database or Flyway access occurred.
+- The helper is used by the credential-verification service for repository lookup. Registration, NIC HMAC, and authorization remain NOT IMPLEMENTED. No database or Flyway access occurred.
+
+## AES-256-GCM email encryption foundation — 28 November 2026
+
+- Implemented `EmailEncryptionService` with Java JCA `AES/GCM/NoPadding`, 256-bit key material, a fresh `SecureRandom` 12-byte nonce per encryption, and a 128-bit authentication tag. The versioned envelope is `v1:<base64-nonce>:<base64-ciphertext-and-tag>`; the `v1:` header is authenticated as additional authenticated data.
+- The Base64-encoded key is read from `medichannel.security.email-encryption.key` or `MEDICCHANNEL_SECURITY_EMAIL_ENCRYPTION_KEY`; missing, malformed, and non-32-byte keys fail explicitly. No key value is recorded.
+- Focused encryption/HMAC/JWT/authentication tests passed: 54 tests, 0 failures/errors/skips, including round-trip, randomized nonces, wrong keys, tampering, malformed/unsupported envelopes, empty and Unicode plaintext, and configuration validation.
+- At this point in the work, before the later user-creation integration recorded below, the cryptographic service was standalone. No entity, HMAC helper, schema, migration, or database was changed/accessed in this milestone.
+
+## Transactional user-creation encryption foundation — 28 November 2026
+
+- Source inspection found no existing user-creation path in main Java code: no `new User(...)` and no `UserRepository.save*` call. Added `UserCreationService` as the reusable transactional path; no endpoint or ADMIN bootstrap was added.
+- The service trims and lowercases email using `Locale.ROOT` before both encryption and HMAC, stores only the versioned ciphertext envelope and lowercase HMAC on `User`, hashes the supplied password with the configured `PasswordEncoder`, and preserves the caller-provided role value unchanged.
+- Existing HMAC matches are rejected before writing. A concurrent unique-key conflict is translated to a safe duplicate-email exception. Ciphertext, HMAC, and password-hash getters are ignored by JSON serialization.
+- Focused user-creation and existing encryption/HMAC/JWT/authentication/security tests passed: 93 tests, 0 failures/errors/skips. Synthetic emails/keys only. Repository behavior was mocked; no database write or PostgreSQL verification occurred.
+- The first test compilation attempt failed because Jackson databind is not available in the test classpath. No dependency was added; the test verifies the existing `@JsonIgnore` serialization annotations directly.
+- At this checkpoint, before the public registration API was added in the later section below, the foundation had no invoking account flow. Do not claim database contents or existing accounts are encrypted. No login, role mapping, migration, schema, or database change was made in that step.
+
+## BR-10 password complexity validation — 28 November 2026
+
+- At this checkpoint, inspection found no registration or password-change request DTO. `LoginRequest` remained the only authentication request; its password remains `@NotBlank` only and its record constructor does not transform password input. The later registration task introduced an email/password-only request DTO; password-change remains absent.
+- `UserCreationService` now enforces at least 8 Unicode code points, one Unicode letter, one digit, and one non-letter/non-digit symbol before hashing or persistence. It does not trim or normalize the password. Invalid input raises a generic password-policy exception; the global handler returns a generic 400 response without echoing the submitted password.
+- Focused password-policy and existing authentication/security tests passed: 60 tests, 0 failures/errors/skips. Invalid-length/category cases are rejected; an 8-character compliant password succeeds; login accepts a nonblank legacy-shaped password with no complexity; whitespace in creation passwords is preserved.
+- In this password-policy step, no request DTO, registration/password-change endpoint, BCrypt behavior, login authentication, database, schema, migration, or deployment behavior was changed. BR-10 remains partially implemented: NIC, phone, and other profile validation are not implemented.
+
+## Minimum CUSTOMER registration API — 28 November 2026
+
+- Added public `POST /api/v1/auth/register`, accepting required email and password only. The request has no role property; unknown properties such as `role` are ignored, and the controller always invokes `UserCreationService` with `CUSTOMER`.
+- Reuses the existing user creation flow for email normalization/encryption/HMAC, password complexity, BCrypt, and duplicate detection. Success returns HTTP 201 with no sensitive account fields; duplicate email returns a generic HTTP 409; invalid password returns a generic HTTP 400. Required email/password and email syntax use existing Bean Validation conventions.
+- Focused registration and authentication/security tests passed: 70 tests, 0 failures/errors/skips. Tests use synthetic inputs and a mocked creation service; database-backed registration and frontend integration were not tested.
+- Existing login behavior remains unchanged. No doctor/manager registration, ADMIN bootstrap, profile fields, schema/migration, or database operation was added.
+
+## Read-only V1–V5 database verification — 28 November 2026
+
+- Verified the exact target `medichannel_dev` on `localhost:5432` using PostgreSQL catalog and `information_schema` queries in a read-only transaction.
+- V1–V5 all reported success. The canonical `users.role` check, nullable `users.locked_until TIMESTAMPTZ`, `revoked_tokens` columns/primary key/expiry index, existing user columns/constraints, and 16 public application tables were present.
+- The users table count was zero. No email, password, or other user field values were selected. No write operation or migration was executed during the ADMIN-bootstrap task.
+
+## Secure first-ADMIN bootstrap — 28 November 2026
+
+- Added an `ApplicationRunner` that is disabled unless `MEDICHANNEL_SECURITY_ADMIN_BOOTSTRAP_ENABLED=true` is set in the process environment. It reads only `MEDICHANNEL_SECURITY_ADMIN_BOOTSTRAP_EMAIL` and `MEDICHANNEL_SECURITY_ADMIN_BOOTSTRAP_PASSWORD`; missing or invalid configuration fails without echoing values.
+- Added a transactional bootstrap service that takes a PostgreSQL transaction-scoped advisory lock, checks for an existing `ADMIN`, and otherwise calls `UserCreationService` with the fixed `ADMIN` role. This serializes simultaneous bootstrap attempts across application instances without a schema change.
+- Existing user-creation behavior provides email normalization, AES-256-GCM encryption, HMAC lookup, password-complexity validation, and BCrypt hashing. Public registration remains fixed to `CUSTOMER`.
+- Focused command: `Set-Location backend; .\mvnw.cmd '-Dtest=AdminBootstrapRunnerTest,AdminBootstrapServiceTest,UserCreationServiceTest,SecurityConfigAuthorizationTest' test` — 56 tests passed, 0 failures, 0 errors, 0 skipped. The bootstrap/database boundary is unit-tested with mocks; no full backend startup, bootstrap execution, or database operation occurred.
+- **Operational constraint:** configure the three variables only through protected server environment injection for a single intended startup; after successful provisioning, set the flag to `false` and remove the credential variables. Never place values in source, application properties, command-line arguments, request data, logs, or documentation.
+
+## ADMIN bootstrap runner Spring injection fix — 28 November 2026
+
+- Fixed Spring instantiation by replacing multiple unannotated constructors with one public constructor requiring `AdminBootstrapService` and `Validator`. No default constructor was added; the environment-only enablement and credential handling remain unchanged.
+- Updated the runner test to use a package-private environment seam while production continues to read `System.getenv()`.
+- `Set-Location backend; .\mvnw.cmd clean '-Dtest=AdminBootstrapRunnerTest,AdminBootstrapServiceTest' test` passed 13 tests (0 failures, 0 errors, 0 skipped). The initial test attempt exposed a missing closing parenthesis in the adapted test; it was corrected before this clean compile and passing run.
+- `BackendApplicationTests.contextLoads` was attempted but could not complete because the required email-encryption property was not configured. Bootstrap remained disabled; no bootstrap or database change was performed.
+- Files changed for this fix: `backend/src/main/java/com/medichannel/backend/config/AdminBootstrapRunner.java`, `backend/src/test/java/com/medichannel/backend/config/AdminBootstrapRunnerTest.java`, `docs/engineering/current-state.md`, `docs/engineering/progress.md`, and `docs/engineering/technical-debt.md`. `git diff --check` reported no whitespace errors.
 
 ## Canonical role-check migration — 28 November 2026
 
@@ -115,9 +175,9 @@ No failure is claimed for tests that were not run. The focused authentication te
 
 ## Pending and blocked work
 
-- **BLOCKED:** Before applying V3, V4, or V5, inspect user rows and Flyway history for the exact target and confirm current migration state. User-reported local outputs do not establish other environments. No migration execution is approved by creating these files.
-- **BLOCKED:** Resolve remaining bootstrap, cookie/CSRF, WebSocket hand-off, and deployment decisions before their dependent implementation.
-- **IN PROGRESS:** Complete authentication hardening and database verification; then implement domain ownership/privacy, encryption, booking rules, STOMP, and connected role workflows.
+- **COMPLETED LOCALLY / NOT VERIFIED ELSEWHERE:** Read-only inspection verified V1–V5 and the relevant schema on `medichannel_dev` at `localhost:5432`. Other environments remain unverified; no further migration execution is authorized by this task.
+- **BLOCKED:** Resolve remaining cookie/CSRF, WebSocket hand-off, and deployment decisions before their dependent implementation. The bootstrap was implemented but has not been run against the database.
+- **IN PROGRESS:** Complete authentication hardening and database verification; then implement domain ownership/privacy, integrate user creation with an approved account flow, extend encryption to approved fields, and implement booking rules, STOMP, and connected role workflows.
 - **NOT STARTED:** Create and execute the assignment's 30+ test cases and required external delivery materials.
 
 See the [roadmap](./implementation-roadmap.md) for dependencies and the [technical-debt register](./technical-debt.md) for risks.

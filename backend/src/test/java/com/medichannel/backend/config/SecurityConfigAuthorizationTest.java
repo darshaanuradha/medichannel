@@ -9,8 +9,10 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.http.MediaType.APPLICATION_JSON;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -19,10 +21,12 @@ import com.medichannel.backend.controller.CrudTestController;
 import com.medichannel.backend.controller.HealthController;
 import com.medichannel.backend.dto.AuthenticationResult;
 import com.medichannel.backend.dto.LoginRequest;
+import com.medichannel.backend.exception.PasswordComplexityException;
 import com.medichannel.backend.service.AuthenticationService;
 import com.medichannel.backend.service.CrudTestService;
 import com.medichannel.backend.service.JwtService;
 import com.medichannel.backend.service.RevokedTokenService;
+import com.medichannel.backend.service.UserCreationService;
 import com.nimbusds.jwt.JWTClaimsSet;
 import java.time.Instant;
 import java.util.Date;
@@ -59,6 +63,9 @@ class SecurityConfigAuthorizationTest {
     private AuthenticationService authenticationService;
 
     @MockitoBean
+    private UserCreationService userCreationService;
+
+    @MockitoBean
     private RevokedTokenService revokedTokenService;
 
     @MockitoBean
@@ -87,6 +94,125 @@ class SecurityConfigAuthorizationTest {
                 .andExpect(jsonPath("$.passwordHash").doesNotExist());
 
         verify(authenticationService).authenticate(request);
+    }
+
+    @Test
+    void registrationIsPublicCreatesCustomerAndReturnsNoSensitiveData() throws Exception {
+        String email = "synthetic.customer@example.invalid";
+        String password = "Synthetic-Password1";
+
+        String response = mockMvc.perform(post("/api/v1/auth/register")
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {"email":"synthetic.customer@example.invalid","password":"Synthetic-Password1"}
+                                """))
+                .andExpect(status().isCreated())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+
+        assertFalse(response.contains(email));
+        assertFalse(response.contains(password));
+        assertFalse(response.contains("passwordHash"));
+        assertFalse(response.contains("emailCiphertext"));
+        assertFalse(response.contains("emailHmac"));
+        verify(userCreationService).createUser(email, password, "CUSTOMER");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"ADMIN", "DOCTOR", "MANAGER"})
+    void suppliedPrivilegedRoleIsIgnoredAndAccountIsAlwaysCustomer(String role) throws Exception {
+        mockMvc.perform(post("/api/v1/auth/register")
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {"email":"synthetic.customer@example.invalid","password":"Synthetic-Password1","role":"%s"}
+                                """.formatted(role)))
+                .andExpect(status().isCreated());
+
+        verify(userCreationService)
+                .createUser("synthetic.customer@example.invalid", "Synthetic-Password1", "CUSTOMER");
+    }
+
+    @Test
+    void duplicateEmailReturnsGenericConflict() throws Exception {
+        when(userCreationService.createUser(
+                        "synthetic.customer@example.invalid",
+                        "Synthetic-Password1",
+                        "CUSTOMER"))
+                .thenThrow(new UserCreationService.DuplicateEmailException());
+
+        String response = mockMvc.perform(post("/api/v1/auth/register")
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {"email":"synthetic.customer@example.invalid","password":"Synthetic-Password1"}
+                                """))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error").value("Registration could not be completed"))
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+
+        assertFalse(response.contains("synthetic.customer@example.invalid"));
+        assertFalse(response.contains("Synthetic-Password1"));
+    }
+
+    @Test
+    void invalidPasswordReturnsGenericValidationError() throws Exception {
+        when(userCreationService.createUser(
+                        "synthetic.customer@example.invalid",
+                        "weak",
+                        "CUSTOMER"))
+                .thenThrow(new PasswordComplexityException());
+
+        String response = mockMvc.perform(post("/api/v1/auth/register")
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {"email":"synthetic.customer@example.invalid","password":"weak"}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("Invalid registration request"))
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+
+        assertFalse(response.contains("weak"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "{}",
+        "{\"email\":\"synthetic.customer@example.invalid\"}",
+        "{\"password\":\"Synthetic-Password1\"}"
+    })
+    void missingRegistrationFieldsReturnValidationErrorsWithoutCallingService(String request)
+            throws Exception {
+        String response = mockMvc.perform(post("/api/v1/auth/register")
+                        .contentType(APPLICATION_JSON)
+                        .content(request))
+                .andExpect(status().isBadRequest())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+
+        assertFalse(response.contains("Synthetic-Password1"));
+        verify(userCreationService, never()).createUser(any(), any(), any());
+    }
+
+    @Test
+    void invalidEmailReturnsValidationErrorWithoutCallingService() throws Exception {
+        String response = mockMvc.perform(post("/api/v1/auth/register")
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {"email":"not-an-email","password":"Synthetic-Password1"}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+
+        assertFalse(response.contains("not-an-email"));
+        assertFalse(response.contains("Synthetic-Password1"));
+        verify(userCreationService, never()).createUser(any(), any(), any());
     }
 
     @Test
@@ -218,6 +344,22 @@ class SecurityConfigAuthorizationTest {
                 .andExpect(status().isUnauthorized());
     }
 
+    @Test
+    void everyCrudMethodRequiresAuthentication() throws Exception {
+        mockMvc.perform(post("/api/v1/crud-tests")
+                        .contentType(APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/v1/crud-tests/1"))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(put("/api/v1/crud-tests/1")
+                        .contentType(APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(delete("/api/v1/crud-tests/1"))
+                .andExpect(status().isUnauthorized());
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"ADMIN", "CUSTOMER", "DOCTOR", "MANAGER"})
     void everyExplicitlyAllowedRoleCanAccessCrudEndpoint(String role) throws Exception {
@@ -232,6 +374,39 @@ class SecurityConfigAuthorizationTest {
 
         assertNull(result.getRequest().getSession(false));
         verify(crudTestService).findAll();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"UNKNOWN", "GUEST", "admin", "patient", "staff"})
+    void unknownOrNonCanonicalJwtRolesAreRejected(String role) throws Exception {
+        String token = "synthetic-" + role;
+        when(jwtService.validateToken(token)).thenReturn(claims(role));
+
+        mockMvc.perform(get("/api/v1/crud-tests")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isUnauthorized());
+
+        verify(revokedTokenService, never()).isRevoked("synthetic-jti");
+        verify(crudTestService, never()).findAll();
+    }
+
+    @Test
+    void nonStringJwtRoleIsRejected() throws Exception {
+        String token = "synthetic-numeric-role";
+        JWTClaimsSet claims = new JWTClaimsSet.Builder()
+                .subject("42")
+                .jwtID("synthetic-jti")
+                .expirationTime(Date.from(TOKEN_EXPIRES_AT))
+                .claim("role", 42)
+                .build();
+        when(jwtService.validateToken(token)).thenReturn(claims);
+
+        mockMvc.perform(get("/api/v1/crud-tests")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isUnauthorized());
+
+        verify(revokedTokenService, never()).isRevoked("synthetic-jti");
+        verify(crudTestService, never()).findAll();
     }
 
     @Test

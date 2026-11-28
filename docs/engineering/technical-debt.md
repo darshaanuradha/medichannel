@@ -1,6 +1,6 @@
 # MediChannel Technical Debt and Risks
 
-**Review date:** 27 November 2026
+**Review date:** 28 November 2026
 **Requirements authority:** The user-selected populated [assignment specification](../assignment/assignment-specification.md). The user selected Section 15 over the conflicting DEP-002 row and DOCX API-hosting target; see the [decision log](./decision-log.md).
 **Scope:** Repository/source review only by Copilot; Copilot did not access the database or live deployment. The user-supplied database evidence is described below and in the [database verification report](./database-verification-report.md).
 
@@ -14,9 +14,11 @@
 
 There is no implementation restricting consultation notes, prescriptions, visit reasons, or chat to the customer and treating doctor. MANAGER and ADMIN must be denied this clinical content in both REST and WebSocket paths.
 
-### Encryption is not implemented
+### Persisted-field encryption is not implemented
 
-Schema fields named for ciphertext/HMAC are not evidence of encryption. BCrypt password verification and email HMAC-SHA256 lookup are implemented, but AES-256-GCM field encryption with a random IV per value and NIC HMAC are not. Implement and test the remaining cryptographic behavior before claiming data protection.
+Schema fields named for ciphertext/HMAC are not evidence of encryption. Public CUSTOMER registration and the opt-in first-ADMIN bootstrap now use the transactional `UserCreationService`, which normalizes email and prepares the AES-256-GCM envelope, email HMAC, and BCrypt hash for repository persistence. Focused tests use a mocked repository; database-backed account creation and existing account data remain unverified. Do not claim current database fields or records are encrypted. Encryption of other assignment-specified fields, NIC HMAC, and key rotation/custody operations remain outstanding.
+
+The ADMIN bootstrap reads credentials only from `MEDICHANNEL_SECURITY_ADMIN_BOOTSTRAP_EMAIL` and `MEDICHANNEL_SECURITY_ADMIN_BOOTSTRAP_PASSWORD`, with `MEDICHANNEL_SECURITY_ADMIN_BOOTSTRAP_ENABLED=true` required to activate it. It is disabled by default and serializes attempts with a PostgreSQL transaction advisory lock. The user must inject these values through protected server environment configuration and remove them after the one-time run; no live bootstrap has been performed.
 
 ### Tracked database-password fallback
 
@@ -26,17 +28,17 @@ Schema fields named for ciphertext/HMAC are not evidence of encryption. BCrypt p
 
 ### Schema vocabulary and behavior conflicts
 
-Source SQL conflicts with the selected assignment on role names (`patient`/`staff` versus CUSTOMER/MANAGER), online-session room nullability, session status OPEN, appointment statuses ARRIVED/IN_CONSULTATION, and history preservation. V3 was created to replace the role constraint but has not been applied. Cascading foreign keys may remove history. Payment cardinality also needs confirmation.
+Source SQL conflicts with the selected assignment on role names (`patient`/`staff` versus CUSTOMER/MANAGER), online-session room nullability, session status OPEN, appointment statuses ARRIVED/IN_CONSULTATION, and history preservation. V3–V5 are verified applied on local `medichannel_dev`; other environments are unverified. Cascading foreign keys may remove history. Payment cardinality also needs confirmation.
 
 **Evidence:** `backend/src/main/resources/db/migration/V2__create_medichannel_schema.sql` and `database/schema.sql`. Resolve semantics before proposing a migration. Do not edit V1/V2 in place or run migrations without explicit approval.
 
 ### Lockout schema migration is pending
 
-The login service now implements the approved five-failure/15-minute lockout and the JPA entity maps `locked_until`. V4 adds only `public.users.locked_until TIMESTAMPTZ NULL`, but it is **created, not applied**. The user-supplied schema evidence reports no such column, so startup/JPA compatibility and durable behavior are unverified until V4 is separately applied and verified against the intended database. Unit tests do not establish PostgreSQL concurrency behavior.
+The login service implements the approved five-failure/15-minute lockout and the JPA entity maps `locked_until`. V4's nullable `public.users.locked_until TIMESTAMPTZ` was verified on local `medichannel_dev`; other environments and PostgreSQL lockout concurrency remain unverified.
 
 ### JWT revocation schema migration is pending
 
-Issued access tokens now include a random `jti`; the filter checks PostgreSQL revocation state on each accepted request, and logout revokes only the current token ID/expiry. V5 creates `public.revoked_tokens` and an `expires_at` index but is **created, not applied**. No raw JWT is stored. The supplied dump predates V5; application startup, repository behavior, and fail-closed lookup against PostgreSQL remain unverified. No cleanup scheduler was added; a separately reviewed maintenance task can remove records after expiry because JWT expiry is checked before revocation lookup.
+Issued access tokens include a random `jti`; the filter checks PostgreSQL revocation state on each accepted request, and logout revokes only the current token ID/expiry. V5's `public.revoked_tokens` and `expires_at` index were verified on local `medichannel_dev`. No raw JWT is stored. Application behavior, fail-closed lookup, and other environments remain unverified. No cleanup scheduler was added; a separately reviewed maintenance task can remove records after expiry because JWT expiry is checked before revocation lookup.
 
 ### No booking/session implementation
 
@@ -48,7 +50,7 @@ The dependency is present, but no broker, endpoint, message mapping, client, aut
 
 ### Database evidence is user-supplied; direct Copilot verification was not performed
 
-The user reports a successful local PostgreSQL 18.6 read-only connection. Supplied query outputs report successful V1/V2 history and zero users at query time. Copilot inspected the supplied schema-only dump as a file and compared it with V1/V2 and `database/schema.sql`; the structures match. Copilot did not connect to PostgreSQL or execute SQL. The dump's origin/capture time and currentness are not independently verified, it contains no row data, and current data in other tables or environments is not established by the supplied evidence. V3, V4, and V5 are created but not applied. See [database-verification-report.md](./database-verification-report.md).
+On 28 November 2026, Copilot directly verified local `medichannel_dev` (`localhost:5432`) with read-only PostgreSQL catalog and `information_schema` queries: V1–V5 succeeded, the expected schema objects were present, and `users` had zero rows at query time. No user fields were queried. Other table contents and other environments remain unverified. No database changes were made for the ADMIN-bootstrap implementation.
 
 ## Medium — frontend, tests, and delivery
 
@@ -58,7 +60,7 @@ Login/register forms are inert, role routes are not server protected, several pa
 
 ### Test coverage does not prove assignment behavior
 
-Focused login, lockout, logout/revocation, email-HMAC, BCrypt, and JWT unit tests exist and passed; no PostgreSQL persistence/concurrency integration test or healthcare-domain test suite was run. No frontend unit/browser test runner was found. CI config includes Maven verification, TypeScript checking, lint, and frontend build; no recent CI result was independently checked. The assignment's 30-case test evidence is absent.
+Focused login, lockout, logout/revocation, email-HMAC, BCrypt, JWT, and ADMIN bootstrap unit tests exist and passed; no PostgreSQL persistence/concurrency integration test or healthcare-domain test suite was run. `BackendApplicationTests.contextLoads` could not complete in the local test environment because the required email-encryption key property was not configured. No frontend unit/browser test runner was found. CI config includes Maven verification, TypeScript checking, lint, and frontend build; no recent CI result was independently checked. The assignment's 30-case test evidence is absent.
 
 ### Assignment hosting target and protected workflow need coordination
 

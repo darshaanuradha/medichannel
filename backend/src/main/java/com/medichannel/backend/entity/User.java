@@ -54,6 +54,7 @@ public class User {
         return id;
     }
 
+    @JsonIgnore
     public String getEmailCiphertext() {
         return emailCiphertext;
     }
@@ -62,6 +63,7 @@ public class User {
         this.emailCiphertext = emailCiphertext;
     }
 
+    @JsonIgnore
     public String getEmailHmac() {
         return emailHmac;
     }

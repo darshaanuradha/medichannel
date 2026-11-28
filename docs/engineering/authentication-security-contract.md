@@ -4,7 +4,7 @@
 **Prepared:** 27 November 2026
 **Scope:** Architecture and implementation contract only. This document does not authorize application changes, schema changes, migration execution, database access, environment changes, or deployment work.
 
-The user approved the architectural direction on 27 November 2026, subject to the three mandatory conditions in [Section 14](#14-approved-decisions-conditions-and-unresolved-details). Approved architecture decisions are distinguished below from unresolved implementation details. Authentication implementation remains NOT STARTED.
+The user approved the architectural direction on 27 November 2026, subject to the three mandatory conditions in [Section 14](#14-approved-decisions-conditions-and-unresolved-details). Approved architecture decisions are distinguished below from unresolved implementation details. Backend login/logout, lockout, and public CUSTOMER-registration foundations are partially implemented; the cookie flow, frontend wiring, domain authorization, and database verification remain incomplete.
 
 ## 1. Scope and authority
 
@@ -12,20 +12,22 @@ This contract translates the selected [assignment specification](../assignment/a
 
 The project must remain on the existing Next.js, Spring Boot REST/WebSocket, and PostgreSQL stack. The current CI/CD, hosting, infrastructure, deployment targets, and branch workflow remain protected and out of scope.
 
-This contract does not define business endpoint paths, environment-variable names, live issuer/audience strings, deployment URLs, database state, or actual secret values. Those require approved contracts or verification.
+This contract does not define business endpoint paths, unrelated environment-variable names, live issuer/audience strings, deployment URLs, database state, or actual secret values. The approved email-encryption key setting is specified in Section 12.
 
 ## 2. Current implementation status
 
 The following are source-code findings, not claims about a running deployment or live database:
 
-- Spring Security currently permits every request and disables CSRF, form login, and HTTP Basic in [SecurityConfig.java](../../backend/src/main/java/com/medichannel/backend/config/SecurityConfig.java).
-- No authentication controller/service, user JPA entity/repository, password encoder, JWT issuer/validator, role/ownership authorization, or WebSocket handler was found in backend Java source.
-- Spring Security and WebSocket dependencies are declared, but no JWT dependency or authentication implementation was found in [pom.xml](../../backend/pom.xml).
+- [SecurityConfig.java](../../backend/src/main/java/com/medichannel/backend/config/SecurityConfig.java) uses stateless JWT authentication, permits login, registration, and health endpoints, restricts CRUD routes to the four canonical roles, and denies unmatched routes. CSRF, form login, and HTTP Basic remain disabled; assignment-specific ownership/privacy enforcement is not implemented.
+- `AuthenticationController`/`AuthenticationService`, the `User` entity/repository, BCrypt password encoder, RS256 JWT issuer/validator, lockout, and logout revocation are present in backend source. No healthcare ownership or clinical-data authorization is implemented.
+- Spring Security, WebSocket, and JWT dependencies are declared in [pom.xml](../../backend/pom.xml); dependencies alone are not runtime verification.
 - The frontend login and registration pages are inert forms. No authentication route handler, cookie flow, or route authorization implementation was found.
 - [api.ts](../../frontend/lib/api.ts) is used by the CRUD demonstration and calls the API directly; it does not forward authentication.
 - [V2](../../backend/src/main/resources/db/migration/V2__create_medichannel_schema.sql) and [schema.sql](../../database/schema.sql) define a `users` table with password-hash, account-active, lock, attempt-count, and email/NIC HMAC-named fields. The role constraint uses `admin`, `patient`, `doctor`, and `staff`. The user-supplied schema-only dump structurally matches V1/V2, as documented in [database-verification-report.md](./database-verification-report.md). These fields do not prove hashing, encryption, or lockout behavior.
+- Public `POST /api/v1/auth/register` accepts only email/password and always calls the transactional `UserCreationService` with the fixed `CUSTOMER` role. The service normalizes a transient email, encrypts it for `User.email_ciphertext`, computes the matching email HMAC, hashes the password with BCrypt, enforces password complexity, and submits the entity to `UserRepository`. Its MVC tests mock the service; database-backed writes are unverified. The response exposes no account fields, and `User` ciphertext, HMAC, and password-hash getters are excluded from JSON serialization. `EmailHmacService` remains unchanged.
+- `AdminBootstrapRunner` is disabled unless the documented server environment flag is true. It validates environment-provided email/password and delegates to a transactional `AdminBootstrapService`, which serializes attempts with a PostgreSQL advisory lock, skips if an ADMIN exists, and otherwise uses the same user-creation service with the fixed `ADMIN` role. Focused tests passed; the runner was not executed against a database.
 - The tracked [application.properties](../../backend/src/main/resources/application.properties) includes an inline database-password fallback; its value is intentionally omitted. No environment file was opened.
-- The user supplied local PostgreSQL query outputs reporting successful V1/V2 history and zero users at query time, plus a schema-only dump. Copilot inspected the dump as a file but did not connect to PostgreSQL or execute SQL. The dump contains no application rows and cannot establish current data in other tables or any other environment.
+- Read-only PostgreSQL catalog queries directly verified local `medichannel_dev` on `localhost:5432`: V1–V5 succeeded and `users` had zero rows at query time. No user fields were selected. Other table contents and environments remain unverified; the schema-only dump contains no application rows.
 
 Further evidence: [CorsConfig.java](../../backend/src/main/java/com/medichannel/backend/config/CorsConfig.java), [login/page.tsx](<../../frontend/app/(auth)/login/page.tsx>), and [register/page.tsx](<../../frontend/app/(auth)/register/page.tsx>).
 
@@ -62,6 +64,17 @@ The architecture above is user-approved with conditions. Exact issuer/audience i
 Use the assignment's four authenticated role identifiers exactly: `ADMIN`, `CUSTOMER`, `DOCTOR`, and `MANAGER`. Guest is an unauthenticated public actor, not a persisted account role.
 
 Public registration must always create a `CUSTOMER`. Only an authorized `ADMIN` may create `DOCTOR` or `MANAGER` accounts. The first `ADMIN` is bootstrapped from environment-supplied values as required by the assignment.
+
+### One-time first-ADMIN bootstrap
+
+The backend bootstrap is disabled unless `MEDICHANNEL_SECURITY_ADMIN_BOOTSTRAP_ENABLED=true` is present in the process environment. Credentials are read only from these environment variables:
+
+- `MEDICHANNEL_SECURITY_ADMIN_BOOTSTRAP_EMAIL`
+- `MEDICHANNEL_SECURITY_ADMIN_BOOTSTRAP_PASSWORD`
+
+The runner rejects missing credentials, invalid email input, and an invalid enable flag without logging or echoing credential values. Password complexity is enforced by the existing `UserCreationService`. A transactional PostgreSQL advisory lock serializes bootstrap attempts across backend instances; while holding the lock, the service checks whether any `ADMIN` exists and creates one only when none exists. Creation delegates to `UserCreationService` with the fixed `ADMIN` role, preserving the existing email normalization, AES-256-GCM encryption, HMAC lookup, and BCrypt hashing. Public registration remains fixed to `CUSTOMER`.
+
+Safe operational procedure: generate a unique strong password using the operator's approved secret manager; set the three variables only in the protected environment of the intended backend instance; start the backend once; then immediately set the enable flag to `false` and remove the email/password variables from the process environment and secret store. Do not put credential values in source, application properties, command-line arguments, request bodies, shell history, logs, or documentation. If an `ADMIN` already exists, bootstrap skips creation. If enabled configuration is invalid, startup fails without creating an account. No bootstrap was run against a database as part of this implementation.
 
 | Actor | Proposed access |
 |---|---|
@@ -296,7 +309,7 @@ No refresh-token table is proposed while refresh is deferred. Do not claim a mig
 ## 12. Security controls
 
 - BCrypt password hashes; never log, return, or reversibly encrypt passwords.
-- AES-256-GCM with fresh random IVs and HMAC-SHA256 lookup hashes for assignment-specified fields, implemented only after key custody/rotation are approved.
+- AES-256-GCM with a fresh random 12-byte nonce and 128-bit tag. The approved email-encryption key is a Base64-encoded 32-byte value from `medichannel.security.email-encryption.key` / `MEDICHANNEL_SECURITY_EMAIL_ENCRYPTION_KEY`. The versioned `v1:<base64-nonce>:<base64-ciphertext-and-tag>` envelope authenticates its `v1:` header as additional authenticated data. The public registration endpoint invokes the transactional `UserCreationService`, and both have focused tests. MVC tests mock the service, so no database-backed write was tested; this does not establish that current database fields or existing accounts are encrypted. HMAC-SHA256 lookup remains separate.
 - Signed, expiring JWT with algorithm allow-list, strict issuer/audience/signature/time validation, key rotation, minimal claims, and revocation check.
 - HTTP-only Secure cookie, host-only scope, CSRF token, and origin validation.
 - Backend authorization on every REST resource and every WebSocket subscription/message; explicit ownership and clinical-data denial.
@@ -310,7 +323,7 @@ The current security filter chain does not enforce these controls. This contract
 
 ## 13. Testing and acceptance criteria
 
-No authentication test has been executed. The existing context-load test does not verify authentication behavior. The following are future acceptance criteria and must not be reported as passed until run:
+Focused authentication and AES-256-GCM email-encryption unit tests have been executed; they do not verify persisted-field encryption, database integration, or end-to-end authentication. The existing context-load test does not verify these behaviors. The following are future acceptance criteria and must not be reported as passed until run:
 
 ### Account and login
 
@@ -320,7 +333,7 @@ No authentication test has been executed. The existing context-load test does no
 - Unknown user, wrong password, locked, and inactive accounts receive the approved generic response.
 - Failures 1–4 do not lock; the fifth locks for exactly 15 minutes; expiry and counter reset work at exact boundaries.
 - Concurrent failure attempts do not bypass or extend lockout inconsistently; lockout does not disclose account state.
-- ADMIN-only staff creation, self-deactivation denial, temporary-password change, and first-ADMIN bootstrap are tested.
+- First-ADMIN bootstrap unit tests cover disabled-by-default behavior, missing/invalid environment configuration, creation through the existing encrypted/HMAC/BCrypt service, sequential idempotency, advisory-lock invocation, and absence of credential values in captured output. PostgreSQL multi-instance concurrency and an actual startup/bootstrap remain unverified. ADMIN-only staff creation, self-deactivation denial, and temporary-password change remain future tests.
 
 ### JWT, cookie, BFF, and CSRF
 
@@ -370,6 +383,10 @@ The user approved:
 
 Approval is limited to these architectural decisions. It does not approve an implementation, schema change, migration, database operation, environment change, or deployment action.
 
+### Approved email-encryption design — 28 November 2026
+
+The user approved AES-256-GCM for the email-encryption foundation with exactly 32 bytes of Base64-decoded key material, a new cryptographically random 12-byte nonce per encryption, and a 128-bit authentication tag. The key is supplied through `medichannel.security.email-encryption.key` or `MEDICCHANNEL_SECURITY_EMAIL_ENCRYPTION_KEY`; the versioned Base64 envelope is `v1:<base64-nonce>:<base64-ciphertext-and-tag>`, with the `v1:` header authenticated as additional authenticated data. The standalone Java service and focused tests are implemented. No entity/persistence integration has been performed; this does not establish that email or any other database field is encrypted.
+
 ### Mandatory approval conditions
 
 1. **Roles/database:** Do not map or migrate existing database role values until actual database records **and** Flyway migration history have been inspected through an authorized process. Do not assume any role mapping.
@@ -396,9 +413,9 @@ Approval is limited to these architectural decisions. It does not approve an imp
 
 ### Decisions requiring database/environment verification
 
-- User-supplied local outputs report successful V1/V2 history and zero users at query time; the supplied schema-only dump structurally matches source. Copilot did not connect to PostgreSQL. Current data in other tables, other environments, and current database state remain unverified. Inspect actual records and Flyway history for the target before any role mapping/migration.
+- Local `medichannel_dev` account count and V1–V5 Flyway/schema state were directly verified read-only. This does not approve any role mapping or migration, and does not establish data in other tables or environments. Inspect the exact target before any future role mapping/migration.
 - No actual data mapping (`patient` to CUSTOMER, `staff` to MANAGER, or otherwise) is approved.
-- Runtime secret injection source, key custody/rotation process, first-admin provisioning inputs, and environment-variable names are not verified.
+- The bootstrap environment-variable names and safe procedure are documented, but the runtime secret-injection source and key custody/rotation process are not verified.
 - Production frontend/API origin, same-origin BFF routing, cookie domain behavior, WSS routing, TLS termination, and backend reachability are unknown.
 - Confirm whether the existing audit schema can meet the required authentication events and retention controls.
 
