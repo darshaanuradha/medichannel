@@ -5,6 +5,17 @@
 **Repository state:** `dev` branch; existing documentation changes were preserved
 **Document status:** Proposed contracts only; no application work is authorized
 
+**Primary owner:** Developer 1. The authoritative five-person ownership and shared-file boundaries are in [master-team-task-allocation.md](master-team-task-allocation.md). Developer 1 owns the CUSTOMER UI, customer-specific integration and role tests; this does not transfer shared authentication/BFF/STOMP security to Developer 1 or the appointment-allocation engine to Developer 1.
+
+### Ownership clarifications
+
+- `CT-01`/`CT-02` own CUSTOMER registration/profile workflows and customer data mapping. Team Lead owns shared identity/security policy and migration review.
+- `CT-03` owns the public/CUSTOMER discovery experience; Developer 2 owns doctor/session domain reads, and Developer 3 owns manager-maintained reference/session data.
+- `CT-04` owns the customer booking experience and approved API integration. Developer 2 owns the transactional appointment allocator and booking invariants; do not duplicate that logic in the client/controller.
+- `CT-06` owns the customer cancellation flow; Developer 2 owns the shared cancellation business rule, and Developer 3 owns manager-initiated session cancellation.
+- `CT-07`/`CT-12` own customer-facing consultation/realtime consumption. Team Lead owns shared STOMP authentication and per-subscription/message authorization; Developer 2 owns doctor-side consultation and event production.
+- `CT-11` owns CUSTOMER-focused auth integration evidence. Any PostgreSQL integration target requires explicit approval; Team Lead owns shared auth/database policy.
+
 ## Executive summary
 
 The existing CUSTOMER module is a partial authentication shell, not a working patient service:
@@ -167,7 +178,7 @@ Exact field names and required/nullability remain team-lead decisions.
 
 - Team lead: registration contract, profile field requirements and migration approval.
 - Developer 1: security and profile foundation.
-- Developer 2: patient/JPA/database work.
+- Developer 1: customer profile/JPA work; Team Lead reviews shared schema and migration; Developer 2 owns appointment/session domain mapping, not customer profile ownership.
 
 ### CT-02 — Implement CUSTOMER profile view and update
 
@@ -362,7 +373,7 @@ Payload names and pagination envelope require team-lead approval.
 
 **15. Dependencies**
 
-- Session/doctor schema contract owned by Developer 2.
+- Manager owns doctor/reference/session configuration; Developer 2 owns doctor schedule/appointment domain behavior; Team Lead coordinates the shared schema decision.
 - Team-lead migration approval.
 - CT-12 for live availability updates.
 
@@ -473,7 +484,7 @@ No exact endpoint or response envelope is established; team lead/API ownership m
 
 - CT-03
 - CT-01/CT-02 identity and patient mapping
-- Developer 2 session/schema implementation
+- Developer 2 appointment allocator/domain implementation and Developer 3 session configuration
 - CT-12 availability publication
 
 ### CT-05 — Implement CUSTOMER appointment history and live queue view
@@ -668,7 +679,7 @@ Proposed:
 
 - CT-04
 - Approved payment status/cardinality
-- CT-10 notifications
+- CT-09 notifications
 - CT-12 realtime availability
 
 ### CT-07 — Implement secure online consultation join
@@ -1136,22 +1147,22 @@ Verify that CUSTOMER authentication remains correct across application restart a
 - Approved local/disposable PostgreSQL target
 - Team lead database authorization
 
-### CT-12 — Implement CUSTOMER realtime queue, availability and STOMP security
+### CT-12 — Implement CUSTOMER realtime queue and availability client integration
 
 **1. Task ID and title**
 
-- `CT-12` — Secured customer realtime queue and availability
+- `CT-12` — Customer realtime queue and availability client
 
 **2. Business objective**
 
-Deliver RT-01 and RT-02 updates and protect customer subscriptions/messages.
+Display approved RT-01 and RT-02 updates in the CUSTOMER experience. Shared STOMP authentication and subscription/message authorization belong to Team Lead task TL-05; doctor-side queue event production belongs to Developer 2.
 
 **3. Assignment requirement reference**
 
 - RT-01
 - RT-02
-- RT-03/04 security where shared
-- WebSocket security and resilience
+- RT-03/RT-04 dependencies where relevant
+- Shared transport security is TL-05
 
 **4. Current implementation and evidence**
 
@@ -1163,59 +1174,54 @@ Deliver RT-01 and RT-02 updates and protect customer subscriptions/messages.
 
 - Publish now-serving and patients-ahead updates.
 - Publish session numbers-left after booking/cancellation.
-- Authenticate WSS/STOMP connection.
-- Authorize every subscription and message.
-- Support reconnect and no stale cross-user updates.
+- Subscribe using only Team Lead-approved destinations and token/cookie handoff.
+- Render reconnect/loading/error states without widening data access.
+- Do not define server-side authentication or authorization in this customer task.
 
 **6. Frontend files likely involved**
 
 - Patient appointments/dashboard
-- Shared STOMP client/provider
+- Customer-facing realtime subscription/view; shared transport client changes coordinated with Team Lead
 - Session detail/search components
 
 **7. Backend files likely involved**
 
-- New STOMP configuration/interceptor/controller
-- Queue/availability event publisher
-- Booking/cancellation/session services
-- Security configuration
+- No shared STOMP security changes. Consume queue/availability events produced by Developer 2/3 using TL-05-approved transport and payloads.
 
 **8. Database impact**
 
-- Read-only or event/status fields in existing domain tables.
-- No schema required before the contract unless event persistence is approved.
+- No customer-owned schema change is assumed. Any event persistence or queue field change requires TL-03 review and approval.
 
 **9. API contract and dependencies**
 
-Exact STOMP destinations and token handoff are unresolved and must be designed. REST polling must not be claimed as the WebSocket contract.
+Exact STOMP destinations, payloads and token handoff are unresolved and must be approved by TL-05 before implementation. REST polling must not be claimed as the WebSocket contract.
 
 **10. Authorization and data privacy**
 
 - Customer sees only owned or public queue information.
-- Doctor/manager topics are role-authorized.
-- Every subscription/message is checked; connection-time authentication is insufficient.
+- Customer subscriptions expose only approved public queue state or the authenticated customer's own data.
+- Team Lead owns server authorization of every subscription/message; connection-time authentication alone is insufficient.
 
 **11. Acceptance criteria**
 
 - Availability changes after committed booking/cancellation.
 - Running-session now-serving updates reach approved recipients.
-- Unauthorized subscribers receive no events.
-- Reconnect resumes only authorized state.
-- Production transport is WSS.
+- The customer view receives only approved queue/availability events.
+- Reconnect resumes only the approved customer-visible state.
+- Production transport is WSS after separate authorized deployment verification.
 
 **12. Required tests**
 
-- STOMP connection/subscription/message authorization.
-- Concurrent booking/cancellation.
-- Duplicate/retry delivery.
-- Reconnect and stale-session test.
-- WSS deployment verification.
+- Customer view/subscription ownership and role tests.
+- Concurrent booking/cancellation event refresh.
+- Duplicate/retry handling and reconnect UI state.
+- Server STOMP connection/subscription/message authorization is verified under TL-05, not owned by this task.
 
 **13. Definition of done**
 
-- RT-01/RT-02 work end-to-end.
-- STOMP security and reconnect evidence exist.
-- Destination and token contract are documented.
+- Customer RT-01/RT-02 view works against approved events.
+- TL-05 provides security and protocol evidence.
+- Destination and token contract are documented and approved.
 
 **14. Estimated complexity**
 
@@ -1224,8 +1230,8 @@ Exact STOMP destinations and token handoff are unresolved and must be designed. 
 **15. Dependencies**
 
 - CT-04 and CT-05
-- Doctor queue implementation
-- Team-lead STOMP handshake decision
+- DR-02/DR-03 queue and availability producers
+- TL-05 approved STOMP contract/security foundation
 
 ## Independent and sequential tasks
 
@@ -1234,7 +1240,7 @@ Exact STOMP destinations and token handoff are unresolved and must be designed. 
 These can begin independently after team-lead approvals:
 
 - CT-11 authentication integration verification
-- CT-12 STOMP contract and security design
+- CT-12 customer-client integration planning; Team Lead TL-05 owns the STOMP protocol/security contract
 - CT-10 customer dashboard contract/design
 
 Application implementation for CT-10 is not independent of CT-04/CT-05.
