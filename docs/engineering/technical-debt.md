@@ -1,6 +1,6 @@
 # MediChannel Technical Debt and Risks
 
-**Review date:** 28 November 2026
+**Review date:** 30 November 2026
 **Requirements authority:** The user-selected populated [assignment specification](../assignment/assignment-specification.md). The user selected Section 15 over the conflicting DEP-002 row and DOCX API-hosting target; see the [decision log](./decision-log.md).
 **Scope:** Repository/source review only by Copilot; Copilot did not access the database or live deployment. The user-supplied database evidence is described below and in the [database verification report](./database-verification-report.md).
 
@@ -17,6 +17,8 @@ There is no implementation restricting consultation notes, prescriptions, visit 
 ### Persisted-field encryption is not implemented
 
 Schema fields named for ciphertext/HMAC are not evidence of encryption. Public CUSTOMER registration and the opt-in first-ADMIN bootstrap use the transactional `UserCreationService`, which normalizes email and prepares the AES-256-GCM envelope, email HMAC, and BCrypt hash for repository persistence. Synthetic database-backed CUSTOMER registration was locally verified on 28 November 2026; existing account data and the first-ADMIN bootstrap remain unverified. Do not claim current database fields or all existing records are encrypted. Encryption of other assignment-specified fields, NIC HMAC, and key rotation/custody operations remain outstanding.
+
+Stage 2B adds standalone, versioned activation-code HMAC, staff display-name AES-256-GCM bound to user ID/field, and rate-limit-scope HMAC services. Their keys are independently configured and required at startup; startup rejects reused key material across these purposes and the existing email crypto keys, and local loading supports retained versions. Focused tests passed 16 cases on 30 November 2026. These services are not yet wired into staff creation, activation-code persistence/consumption, ADMIN listing, or PostgreSQL rate limiting; no database-backed encryption or rotation operation has been verified. Local secret-file configuration must be provisioned before starting the updated backend, and production secret injection/key custody remain unverified.
 
 The ADMIN bootstrap reads credentials only from `MEDICHANNEL_SECURITY_ADMIN_BOOTSTRAP_EMAIL` and `MEDICHANNEL_SECURITY_ADMIN_BOOTSTRAP_PASSWORD`, with `MEDICHANNEL_SECURITY_ADMIN_BOOTSTRAP_ENABLED=true` required to activate it. It is disabled by default and serializes attempts with a PostgreSQL transaction advisory lock. The user must inject these values through protected server environment configuration and remove them after the one-time run; no live bootstrap has been performed.
 
@@ -43,6 +45,10 @@ The login service implements the approved five-failure/15-minute lockout and the
 ### JWT revocation schema is locally verified; persistence behavior remains partially verified
 
 Issued access tokens include a random `jti`; the filter checks PostgreSQL revocation state on each accepted request, and logout revokes only the current token ID/expiry. V5's `public.revoked_tokens` and `expires_at` index were verified on local `medichannel_dev`. Synthetic local logout/revocation was exercised, and focused unit tests passed. No raw JWT is stored. Concurrent PostgreSQL behavior and other environments remain unverified. No cleanup scheduler was added; a separately reviewed maintenance task can remove records after expiry because JWT expiry is checked before revocation lookup.
+
+### Account status is integrated for login; JWT request-time enforcement remains
+
+On 30 November 2026, `User` was changed to map V6 `account_status` as a string enum and no longer maps legacy `active`. The V6 trigger is the compatibility bridge for old active-only application versions. User creation explicitly assigns `ACTIVE`, and login rejects other statuses; 90 focused tests passed. The V6 migration has not been applied or verified against a database in this task. The JWT filter still does not reload current account status or role for each authenticated request; that behavior is explicitly outside Stage 2A and remains required before account deactivation/role changes can invalidate existing tokens immediately.
 
 ### No booking/session implementation
 

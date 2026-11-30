@@ -131,3 +131,23 @@ Record significant project decisions with their reason and effect. Each entry st
 - **Reason:** Reverse-proxy request URLs may not reflect the browser-visible origin. A fixed, explicitly configured public origin avoids trusting proxy or attacker-supplied headers while allowing the approved HTTP demonstration.
 - **Security boundary:** Missing, malformed, `null`, or mismatched Origin values are rejected. The existing CSRF cookie/header double-submit and timing-safe comparison remain mandatory.
 - **Effect:** BFF source, mocked tests, and related documentation only. No Nginx, systemd, AWS, backend, database, migration, CI/CD, workflow, deployment, commit, or push change is authorized or performed. Runtime configuration remains unverified.
+
+## DEC-014 — Use V6 account status as the JPA account-state authority
+
+- **Date:** 30 November 2026
+- **Decision maker:** User, through Stage 2A implementation authorization.
+- **Decision:** Map `users.account_status` as a Java string enum and do not map the legacy `users.active` column in `User`. Set existing user-creation flows to `ACTIVE`; reject any non-ACTIVE account during login.
+- **Compatibility:** V6's database trigger synchronizes old active-only writes with `account_status` and new status writes with `active`. Application code must not maintain a second writable Java status field. V6 remains untracked Stage 1 work, and its application state is not established by this task.
+- **Verification:** Focused CUSTOMER creation, ADMIN bootstrap, login, pending/deactivated rejection, lockout, and registration tests passed on 30 November 2026. No database or migration was accessed.
+- **Boundary:** This decision covers only the account-status foundation. It does not authorize staff creation, activation codes, JWT-filter changes, a new migration, frontend/BFF work, or database/migration execution.
+
+## DEC-015 — Establish independent versioned staff cryptographic services
+
+- **Date:** 30 November 2026
+- **Decision maker:** User, through Stage 2B implementation authorization.
+- **Status:** IMPLEMENTED AND FOCUSED-TESTED; STANDALONE ONLY.
+- **Decision:** Use a dedicated versioned HMAC-SHA-256 key ring for activation-code digests, a separate versioned AES-256-GCM key ring for staff display names, and a third separate versioned HMAC-SHA-256 key ring for rate-limit scope digests. Each active version is explicit, each key is standard Base64 encoding of exactly 32 random bytes, and prior versions remain available by version for controlled rotation. Purpose-specific domain separation is required for activation and rate-limit HMACs. Activation digest verification uses `MessageDigest.isEqual`. Startup rejects duplicate key material across these key rings and existing email encryption/HMAC keys.
+- **Display-name contract:** Store/display-name ciphertext as `vN:<base64-12-byte-nonce>:<base64-ciphertext-and-128-bit-tag>`. Bind AES-GCM additional authenticated data to the `users` record ID, `display_name` field, and key version. Use a fresh `SecureRandom` nonce for each encryption and fail safely on malformed, unsupported, wrong-record, or tampered ciphertext.
+- **Configuration:** Spring requires separate active-version and key-ring configuration for all three purposes. `run-local.ps1` reads versioned files under the developer's local secrets directory, validates key sizes and active versions, and never prints values. No key material was generated or added to the repository. No existing email crypto service or key was changed/reused as a fallback.
+- **Verification:** `Set-Location backend; .\mvnw.cmd '-Dtest=ActivationCodeHmacServiceTest,RateLimitScopeHmacServiceTest,StaffDisplayNameEncryptionServiceTest,StaffCryptographyPropertiesTest' test` passed 16 tests (0 failures/errors/skips); `backend/run-local.ps1` passed a PowerShell parser check. No database, service, production system, migration, or full Maven suite was accessed/run.
+- **Boundary:** Standalone crypto/configuration foundation only. It does not implement staff account creation, activation persistence/lifecycle, PostgreSQL rate limiting, audit events, JWT filter changes, controllers, BFF/frontend, migrations, deployment, or infrastructure. Further stages require their own authorized scope.

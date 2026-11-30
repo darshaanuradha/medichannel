@@ -1,5 +1,6 @@
 package com.medichannel.backend.service;
 
+import com.medichannel.backend.entity.AccountStatus;
 import com.medichannel.backend.entity.User;
 import com.medichannel.backend.exception.PasswordComplexityException;
 import com.medichannel.backend.repository.UserRepository;
@@ -53,6 +54,7 @@ public class UserCreationService {
         user.setEmailHmac(emailHmac);
         user.setPasswordHash(passwordHash);
         user.setRole(role);
+        user.setAccountStatus(AccountStatus.ACTIVE);
 
         try {
             return userRepository.saveAndFlush(user);

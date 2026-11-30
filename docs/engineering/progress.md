@@ -1,7 +1,7 @@
 # MediChannel Project Progress
 
 **Last updated:** 30 November 2026
-**Current branch:** `dev`
+**Current branch:** `feature/auth`
 **Assignment authority:** The user-selected populated Markdown specification; the Section 15 choice over DEP-002 and the DOCX is recorded in [decision-log.md](./decision-log.md).
 
 ## Current status
@@ -10,7 +10,7 @@
 |---|---|---|
 | Health/CRUD foundation | PARTIALLY COMPLETED | Backend source contains health and CRUD-test routes; backend `clean verify` is recorded as passing, but these routes are not healthcare workflows. |
 | MediChannel domain workflows | NOT STARTED | Schema and UI route shells exist, but no assignment healthcare workflow is implemented. |
-| Authentication, authorization, privacy, and encryption | PARTIALLY COMPLETED | Login, random JWT `jti`, revocation-aware filtering, current-token logout, route authorization, five-failure/15-minute lockout, public CUSTOMER registration, first-ADMIN bootstrap, frontend auth routes, CSRF/Origin, and bounded BFF forwarding have focused tests. Synthetic local account flow was verified. Production HTTP demo source support is explicitly gated; production deployment config remains unverified. Domain ownership/privacy enforcement, full-field encryption, and NIC/phone validation remain incomplete. |
+| Authentication, authorization, privacy, and encryption | PARTIALLY COMPLETED | Login, random JWT `jti`, revocation-aware filtering, current-token logout, route authorization, five-failure/15-minute lockout, public CUSTOMER registration, first-ADMIN bootstrap, V6 account-status mapping/login enforcement, standalone versioned staff crypto foundations, frontend auth routes, CSRF/Origin, and bounded BFF forwarding have focused tests. Synthetic local account flow was verified. Production HTTP demo source support is explicitly gated; production deployment config remains unverified. Staff provisioning integration, per-request JWT status/role refresh, domain ownership/privacy enforcement, full-field encryption, and NIC/phone validation remain incomplete. |
 | Authentication/security contract | PARTIALLY COMPLETED | The conditional approval is recorded in [authentication-security-contract.md](./authentication-security-contract.md). Auth route handlers, CSRF/Origin validation, Secure-by-default cookies, and gated demo HTTP config have focused tests; WebSocket hand-off, production systemd/Nginx configuration, and database-backed bootstrap remain outstanding. |
 | Sessions, booking, payments, medical records, and realtime | NOT STARTED | No implemented domain services/APIs or STOMP flows were found. |
 | Database schema/source reconciliation | COMPLETED | The user-supplied schema-only dump was structurally compared with V1/V2 and `database/schema.sql` and matches. V1–V5 are verified successful on local `medichannel_dev`; no migration was run in this task. |
@@ -19,6 +19,17 @@
 | Documentation audit and synchronization | COMPLETED | Maintained documentation was updated from repository evidence; no application, SQL, CI/CD, hosting, or infrastructure files were changed. |
 
 These are project progress statuses, not claims that assignment requirements are complete. Detailed requirement-by-requirement statuses are in [requirements-traceability.md](./requirements-traceability.md).
+
+## Stage 2B cryptographic foundation — 30 November 2026
+
+- **Status:** COMPLETED FOR THIS STAGE; standalone foundation only.
+- Added versioned activation-code HMAC-SHA-256 with an active key version, retained-version lookup, a purpose-specific domain separator, fixed 32-byte digests, and a verification API using `MessageDigest.isEqual`.
+- Added versioned staff display-name AES-256-GCM using a fresh 12-byte nonce, 128-bit tag, `vN:<base64-nonce>:<base64-ciphertext-and-tag>` envelope, and authenticated data bound to the `users` record ID, `display_name` field, and key version. Decryption rejects malformed envelopes, unknown versions, wrong-user ciphertext, and authentication failures without exposing plaintext or keys.
+- Added purpose-separated, versioned rate-limit-scope HMAC-SHA-256 for activation attempts, ADMIN staff creation, and activation reissue. All three new key rings require explicit active versions and independent 32-byte Base64 key files/configuration; startup rejects reused key material across the new key rings and existing email encryption/HMAC keys.
+- Extended `run-local.ps1` to load and validate versioned key files and active-version files without printing key contents. Updated local-secret instructions only; no key values were generated or added to source control.
+- Added focused synthetic tests for HMAC determinism, input/purpose separation, key-version selection, verification, AES-GCM round-trip/randomization/tampering/user binding/rotation/malformed input, canonical environment-variable binding, and rejection of reused key material. Command: `Set-Location backend; .\mvnw.cmd '-Dtest=ActivationCodeHmacServiceTest,RateLimitScopeHmacServiceTest,StaffDisplayNameEncryptionServiceTest,StaffCryptographyPropertiesTest' test` — 16 tests passed, 0 failures, 0 errors, 0 skipped. The PowerShell parser also accepted `backend/run-local.ps1`.
+- The first run after adding the key-reuse assertion failed at test compilation because a package-private synthetic-key helper was referenced from a different test package. The fixture was corrected to generate its own synthetic key, then the same focused command passed as recorded above; no application behavior was involved.
+- No staff-account or activation lifecycle, persistence, rate limiter, audit logging, JWT filter, database/migration, frontend/BFF, CI/CD, deployment, hosting, or infrastructure work was included. No database or application service was accessed or started.
 
 ## Fresh team onboarding rescan — 30 November 2026
 
@@ -298,3 +309,13 @@ Before any role mapping or migration in another environment, obtain approved evi
 - Source inspection confirmed the backend health/auth/CRUD-only foundation, V1–V5 migration inventory, schema-only domain tables, placeholder/static role pages, limited BFF allowlist, and absence of healthcare/STOMP behavior. Unknown API, schema, payment and STOMP decisions remain explicit blockers.
 - Verification: 7 Markdown files were checked for internal links/anchors, task-register coverage and trailing whitespace; all 44 task IDs appeared once in role contracts and once in the master register. `git diff --check` and final Git status are recorded in the task completion report. Application tests/builds, database access, services, migrations and deployment were not run.
 - Files created: `docs/team-tasks/master-team-task-allocation.md`, `team-lead-task-contracts.md`, `doctor-task-contracts.md`, `manager-task-contracts.md`, `admin-task-contracts.md`. Files modified: `docs/team-tasks/customer-task-contracts.md`, `docs/engineering/implementation-roadmap.md`, and this progress log.
+
+## Stage 2A account-status foundation — 30 November 2026
+
+- **Status:** COMPLETED for the authorized account-status foundation only. Stage 2B and staff provisioning remain NOT STARTED.
+- Added `AccountStatus` values `PENDING_ACTIVATION`, `ACTIVE`, and `DEACTIVATED`. `User` maps `account_status` with string enum storage and no longer maps legacy `active`; the V6 database trigger remains the compatibility mechanism.
+- User creation explicitly sets `ACTIVE`, preserving public CUSTOMER registration and first-ADMIN bootstrap. Login continues its dummy BCrypt check and rejects non-ACTIVE accounts with the existing generic credential error before lockout mutation or JWT issuance.
+- Added narrow status projections by user ID and email HMAC. No JWT filter behavior was changed.
+- Verification: `Set-Location backend; .\mvnw.cmd '-Dtest=UserCreationServiceTest,AdminBootstrapServiceTest,AuthenticationServiceTest,SecurityConfigAuthorizationTest' test` passed 90 tests (0 failures, 0 errors, 0 skipped). The tests use mocked persistence/MVC slices; no database or external service was accessed. Maven emitted private-feed metadata 401 warnings, but the selected tests completed successfully.
+- Files modified: `backend/src/main/java/com/medichannel/backend/entity/AccountStatus.java` (created); `User.java`, `UserRepository.java`, `UserCreationService.java`, `AuthenticationService.java`; `UserCreationServiceTest.java`, `AdminBootstrapServiceTest.java`, `AuthenticationServiceTest.java`; and relevant engineering status/decision documentation.
+- Preserved all four untracked Stage 1 files. No migrations, application properties, JWT filter, frontend/BFF, CI/CD, deployment, services, database, commit, or push were changed or used.

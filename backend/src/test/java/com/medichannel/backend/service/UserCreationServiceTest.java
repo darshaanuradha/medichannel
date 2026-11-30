@@ -13,9 +13,14 @@ import static org.mockito.Mockito.when;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.medichannel.backend.config.EmailEncryptionProperties;
 import com.medichannel.backend.config.EmailHmacProperties;
+import com.medichannel.backend.entity.AccountStatus;
 import com.medichannel.backend.entity.User;
 import com.medichannel.backend.exception.PasswordComplexityException;
 import com.medichannel.backend.repository.UserRepository;
+import jakarta.persistence.Column;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import java.lang.reflect.Field;
 import java.sql.SQLException;
 import java.util.Base64;
 import java.util.Optional;
@@ -71,7 +76,17 @@ class UserCreationServiceTest {
                 createdUser.getEmailHmac());
         assertTrue(createdUser.getEmailHmac().matches("[0-9a-f]{64}"));
         assertEquals(ROLE, createdUser.getRole());
+        assertEquals(AccountStatus.ACTIVE, createdUser.getAccountStatus());
         verify(userRepository).saveAndFlush(createdUser);
+    }
+
+    @Test
+    void mapsAccountStatusToV6StringColumnWithoutMappingLegacyActive() throws Exception {
+        Field statusField = User.class.getDeclaredField("accountStatus");
+
+        assertEquals(EnumType.STRING, statusField.getAnnotation(Enumerated.class).value());
+        assertEquals("account_status", statusField.getAnnotation(Column.class).name());
+        assertThrows(NoSuchFieldException.class, () -> User.class.getDeclaredField("active"));
     }
 
     @Test
