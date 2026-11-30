@@ -1,0 +1,1 @@
+$secretDir = Join-Path $env:LOCALAPPDATA "MediChannel\dev-secrets"; Get-ChildItem -Path $secretDir -File | Select-Object Name,Length | Format-Table -AutoSize
