@@ -1,6 +1,6 @@
 # MediChannel Project Progress
 
-**Last updated:** 28 November 2026
+**Last updated:** 30 November 2026
 **Current branch:** `dev`
 **Assignment authority:** The user-selected populated Markdown specification; the Section 15 choice over DEP-002 and the DOCX is recorded in [decision-log.md](./decision-log.md).
 
@@ -19,6 +19,16 @@
 | Documentation audit and synchronization | COMPLETED | Maintained documentation was updated from repository evidence; no application, SQL, CI/CD, hosting, or infrastructure files were changed. |
 
 These are project progress statuses, not claims that assignment requirements are complete. Detailed requirement-by-requirement statuses are in [requirements-traceability.md](./requirements-traceability.md).
+
+## Fresh team onboarding rescan — 30 November 2026
+
+- **Status:** COMPLETED
+- Rechecked the clean worktree and current `dev` branch.
+- Reconfirmed the current stack, source routes, Flyway migration inventory, JPA mappings, frontend route groups, test locations, protected CI/CD workflow, and existing engineering documents.
+- Added [team-onboarding.md](../team-onboarding.md) for cloning, environment setup, local startup, database safety, testing, architecture, and contribution workflow.
+- Added [team-work-allocation.md](./team-work-allocation.md) for a one-lead/four-developer partition of remaining backend, frontend, realtime, data, QA, documentation, and review work.
+- Added links from the root [README](../../README.md) to both team guides.
+- No application, test, database, migration, environment, CI/CD, workflow, infrastructure, or Git history change was made.
 
 ## Completed documentation work
 
