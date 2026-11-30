@@ -120,3 +120,5 @@ The assignment deadline is **5 December 2026** and prohibits repository/live-sys
 - [Technical debt](docs/engineering/technical-debt.md)
 - [Requirements traceability](docs/engineering/requirements-traceability.md)
 - [Database verification](docs/engineering/database-verification-report.md)
+- [Team onboarding and collaboration guide](docs/team-onboarding.md)
+- [Five-person work allocation](docs/engineering/team-work-allocation.md)
