@@ -2,6 +2,10 @@
 
 **Audit status: 28 November 2026.** This repository contains a Next.js/Spring Boot foundation, authentication flow, and CRUD demonstration; most healthcare workflows in the assignment are not implemented. This README separates current source evidence from assignment targets. A route, SQL table, dependency, or CI step does not by itself prove a working feature.
 
+MediChannel is a university project targeting a healthcare appointment and channelling system. The current source is a partial foundation, not a complete implementation of the assignment.
+
+**Start here:** [Windows developer onboarding](docs/team-onboarding.md) · [Local configuration and secrets](docs/local-development-secrets.md) · [Architecture and current state](docs/engineering/architecture.md) · [Deployment overview](docs/deployment-overview.md)
+
 ## Requirements authority
 
 The user selected the populated [assignment specification](docs/assignment/assignment-specification.md) as the requirements authority for this audit. For deployment, Section 15 (three AWS EC2 API servers) was selected over the Markdown's conflicting DEP-002 row and the original [DOCX brief](docs/IT404050%20Assignment%202%20-%20MediChannel%20Brief.docx) (both name Render/Railway). The decision is recorded in [decision-log.md](docs/engineering/decision-log.md); neither assignment source has been rewritten.
@@ -23,6 +27,19 @@ Use the [current-state report](docs/engineering/current-state.md) and [requireme
 **Assignment target:** Next.js frontend, Spring Boot REST/WebSockets backend, PostgreSQL.
 **Current source:** Browser requests use same-origin `/api/v1` Next.js route handlers; the server-side BFF forwards the implemented authentication and CRUD requests to Spring Boot using runtime `MEDICHANNEL_BACKEND_URL`. No Next.js rewrite is required for these routes.
 
+```mermaid
+flowchart LR
+    Browser[Browser]
+    Next[Next.js App Router and Node.js BFF]
+    Spring[Spring Boot REST API]
+    DB[(PostgreSQL)]
+    STOMP[Target STOMP over WebSocket]
+    Browser --> Next
+    Next -->|"Implemented auth and CRUD calls"| Spring
+    Spring --> DB
+    Browser -. "Target only; not implemented" .-> STOMP
+```
+
 | Component | Version/evidence |
 |---|---|
 | Next.js | 16.4.6 |
@@ -30,10 +47,11 @@ Use the [current-state report](docs/engineering/current-state.md) and [requireme
 | TypeScript | 5.x |
 | Tailwind CSS | 4.3.3 |
 | Spring Boot | 4.1.2 |
-| Java | 25 |
-| Node.js in CI | 24 |
-| PostgreSQL | Driver/configuration target is PostgreSQL. PostgreSQL 18.6 is developer-provided and was not independently verified against a database. |
-| Flyway | Enabled for `classpath:db/migration`; source contains V1 and V2. |
+| Java | 25 in the Maven project and CI |
+| Maven | Wrapper distribution 3.10.0; use `backend/mvnw.cmd` |
+| Node.js | 24 in CI; npm is not separately pinned |
+| PostgreSQL | PostgreSQL 18 is the documented development baseline because CI uses it. This is not a claim about the minimum supported version. |
+| Flyway | Enabled for `classpath:db/migration`; source contains V1-V5. |
 
 More detail is in [architecture.md](docs/engineering/architecture.md).
 
@@ -41,40 +59,26 @@ More detail is in [architecture.md](docs/engineering/architecture.md).
 
 ```text
 backend/                         Spring Boot source, properties, Flyway migrations, focused authentication/security tests
+backend/run-local.ps1            Local launcher; loads backend/.env and local keys
 database/schema.sql              Standalone domain schema
 docs/assignment/                 Selected assignment specification
 docs/engineering/                Architecture, current state, roadmap, progress, decisions, debt, reports
+docs/                            Onboarding, local secrets, and deployment documentation
 frontend/app/                    Next.js App Router pages/layouts
 frontend/components/             Shared UI
 frontend/lib/api.ts               Shared fetch helper (currently used by CRUD demo)
 .github/workflows/ci.yml          Protected CI and automatic deployment workflow
 ```
 
-## Local frontend development
+## Local development
 
-From `frontend/`, install locked dependencies and run the frontend:
+Follow the [Windows developer onboarding guide](docs/team-onboarding.md) before starting either application. It documents the current environment files, safe local database setup, launcher behavior, and account limitations. Do not start the backend until you have verified that its configured database is your own local development database.
 
-```bash
-npm ci
-npm run dev
-```
+The frontend template is [frontend/.env.example](frontend/.env.example); Next.js reads local environment files from the frontend project directory. The backend template is [backend/.env.example](backend/.env.example); Spring Boot itself does not load `.env`, while the repository's `backend/run-local.ps1` explicitly loads `backend/.env`.
 
-Available configured frontend checks are:
+Local cryptographic key storage and the existing key-generation procedure are documented in [Local development secrets](docs/local-development-secrets.md).
 
-```bash
-npm test
-npx tsc --noEmit
-npm run lint
-npm run build
-```
-
-These are frontend unit, type, lint, and build checks; they do not prove deployment routing, live API behavior, or assignment healthcare workflows.
-
-### Backend/database caution
-
-The backend references `DB_URL`, `DB_USERNAME`, and `DB_PASSWORD`. The tracked Spring properties file contains an inline password fallback; its value is intentionally not documented. Do not run the backend or migrations as part of this audit. Resolve the fallback through an approved secret-safe configuration and confirm the intended database before any database operation. The local database name, PostgreSQL version, and Flyway history remain unverified; see the [database verification report](docs/engineering/database-verification-report.md).
-
-The frontend BFF uses server-only runtime `MEDICHANNEL_BACKEND_URL`; never expose backend configuration through `NEXT_PUBLIC_*`. Production also requires `MEDICHANNEL_PUBLIC_ORIGIN`, the canonical browser-visible origin; it is not derived from Host or forwarded headers. Local HTTP development uses loopback with non-Secure cookies; the placeholder is in [frontend/.env.example](frontend/.env.example). The temporary HTTP demonstration requires both `MEDICHANNEL_DEMO_HTTP=true` and `AUTH_COOKIE_SECURE=false` and permits only the approved private backend URL and configured `http://18.140.113.216` public origin. Store runtime values outside the replaceable standalone deployment directory. HTTP is not suitable for real user or patient data; HTTPS and Secure cookies remain required. The protected workflow still supplies the obsolete, unused `NEXT_PUBLIC_API_URL=/api/v1` build value and is intentionally unchanged.
+Available frontend checks are `npm test`, `npx tsc --noEmit`, `npm run lint`, and `npm run build`, run from `frontend/`. Backend verification uses `.\mvnw.cmd clean verify` from `backend/`. These checks do not prove live deployment or assignment healthcare workflows.
 
 ## API routes found in source
 
@@ -96,11 +100,7 @@ See [database-verification-report.md](docs/engineering/database-verification-rep
 
 ## CI/CD and deployment — protected
 
-The existing GitHub Actions workflow is not modified by this audit. It configures backend Maven verification with a PostgreSQL service and frontend Node.js setup, TypeScript checking, lint, build, and artifact preparation. It triggers on pull requests and pushes to `develop` and `main`; deployment runs after successful jobs on a push to `main`.
-
-The selected assignment target requires free services: PostgreSQL on Neon/Supabase, API/WebSockets on three AWS EC2 servers, and frontend on Vercel. The existing workflow deploys backend/frontend artifacts to AWS hosts and does not provision PostgreSQL or deploy the frontend to Vercel. Live URLs, database connectivity, TLS/WSS, proxy routing, and recent deployment success are **unverified**. Do not replace, disable, or modify CI/CD, hosting, infrastructure, deployment secrets, or branch workflows without explicit user approval and a documented risk/rollback plan.
-
-The checked-out branch and project README convention use `dev`; the workflow uses `develop`. This discrepancy is recorded for maintainer confirmation, not changed here.
+The checked-out development branch is `dev`. The protected workflow triggers on `develop` and `main`; this mismatch requires maintainer review and is not changed here. The selected assignment target and existing AWS deployment workflow differ. Neither the live deployment nor its runtime configuration is verified. See the [deployment overview](docs/deployment-overview.md); do not change CI/CD, hosting, infrastructure, deployment secrets, or branch workflows without explicit approval.
 
 ## Assignment status, tests, and next work
 

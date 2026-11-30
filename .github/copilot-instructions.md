@@ -20,16 +20,16 @@ Treat assignment requirements as the target and current source as evidence of ac
 
 The assignment stack is Next.js frontend, Spring Boot REST/WebSockets backend, and PostgreSQL database. Do not introduce a different frontend framework, backend framework, database, or architectural platform without explicit approval. Existing React, TypeScript, Tailwind, Node.js runtime for Next.js handlers, Maven, and test/build tools support the required stack.
 
-Verified versions/dependencies are in `frontend/package.json` and `backend/pom.xml`. A declared dependency (including WebSocket or Security) is not proof of an implemented feature. Current working application behavior is health checks and a CRUD demonstration; most MediChannel healthcare workflows are missing.
+Verified versions/dependencies are in `frontend/package.json` and `backend/pom.xml`. A declared dependency (including WebSocket or Security) is not proof of an implemented feature. Current source includes health checks, authentication, and a CRUD demonstration; most MediChannel healthcare workflows are missing.
 
 ## 2. Repository and component responsibilities
 
 - `frontend/app/`: Next.js App Router pages/layouts. Current patient/staff labels differ from assignment CUSTOMER/MANAGER; do not silently rename roles/routes.
 - `frontend/components/`: reusable UI.
 - `frontend/lib/api.ts`: shared fetch helper, currently used by the CRUD demo only.
-- `backend/src/main/java/com/medichannel/backend/`: current health and CRUD-test Spring layers.
-- `backend/src/main/resources/db/migration/`: Flyway V1/V2; `database/schema.sql` is the standalone schema.
-- `backend/src/test/`: currently only a context-load test.
+- `backend/src/main/java/com/medichannel/backend/`: current health, CRUD-test, and authentication/JWT Spring layers.
+- `backend/src/main/resources/db/migration/`: Flyway V1-V5; `database/schema.sql` is a standalone V2 domain-schema snapshot and does not include V3-V5.
+- `backend/src/test/`: focused authentication, JWT, encryption/HMAC, security, bootstrap, exception, and application-context tests.
 - `docs/engineering/`: architecture, current state, debt, roadmap, progress, decisions, and traceability.
 - `.github/workflows/ci.yml`: CI and existing AWS-oriented frontend/backend deployment. Treat it as protected and read-only without explicit approval.
 
@@ -63,18 +63,18 @@ Inspect relevant source, configuration, migrations, and tests before proposing o
 
 ## 4. API and business-rule conventions
 
-- Existing routes use `/api/v1`; confirmed paths are only health/database-health and `/crud-tests`.
+- Existing routes use `/api/v1`; confirmed paths include health/database-health, authentication (`/auth/*`), and the `/crud-tests` demonstration. Do not invent healthcare endpoints.
 - Do not invent MediChannel API endpoints. Define contracts from approved requirements before implementation.
 - Implement BR-01 through BR-11 in Spring service logic and suitable database constraints. Maintain the exact bounds, cutoffs, estimate formula, status transitions, privacy rules, and Asia/Colombo time behavior in `requirements-traceability.md`.
 - In particular, BR-03 must remain correct under concurrent last-slot bookings: numbers start at 1, never duplicate, are never reused, and do not exceed capacity.
 - Use DTOs, validation, correct status codes, and pagination for long lists. Do not expose JPA entities as public API contracts by default.
 - API routing in production is unverified: the CI build uses a relative `/api/v1` path but no proxy/rewrite is defined in repository source.
-- No authentication token forwarding, pagination response shape, WebSocket destination names, or error envelope beyond the current CRUD example is established. Ask/record a decision instead of guessing.
+- The implemented Next.js BFF forwards backend-issued JWTs server-side for current authentication/CRUD calls. No pagination response shape, WebSocket token hand-off/destination names, or global error envelope beyond current routes is established. Ask/record a decision instead of guessing.
 
 ## 5. Database and migration rules
 
 - Flyway loads `classpath:db/migration`; JPA is configured to validate mapped entities.
-- V1 creates the CRUD-test table. V2 and `database/schema.sql` describe 14 domain tables and 11 explicit indexes. Only the CRUD-test record is currently mapped as a JPA entity.
+- V1 creates the CRUD-test table. V2 and `database/schema.sql` describe 14 domain tables and 11 explicit indexes; V3-V5 add auth-related changes not reflected in the standalone schema. JPA maps the CRUD record, user, and revoked-token entities; other domain tables remain unmapped.
 - Resolve assignment/schema conflicts before implementing against them: CUSTOMER/MANAGER versus patient/staff roles; online sessions without room versus non-null `room_id`; required OPEN/ARRIVED/IN_CONSULTATION statuses versus current check constraints; payment-table omission in the assignment's minimum list.
 - Never edit an existing migration as a shortcut. Before proposing any migration change, explain existing-data impact, compatibility, rollout, and recovery. Obtain human approval before migration execution or destructive DB operations.
 - Prefer reviewed, ordered migrations for approved changes; keep standalone schema and migrations reconciled. Do not claim a migration ran because its file exists.
@@ -82,12 +82,12 @@ Inspect relevant source, configuration, migrations, and tests before proposing o
 
 ## 6. Security, authentication, authorization, and privacy
 
-The current security filter chain permits all requests and disables CSRF, form login, and HTTP Basic. Authentication, authorization, patient ownership, JWT handling, encryption, and WebSocket security are not implemented. Do not treat this configuration as acceptable for new protected features.
+Current implementation includes stateless JWT authentication, limited route authorization for health, authentication, and CRUD routes, email encryption/HMAC on the user-creation path, and Next.js BFF CSRF/Origin checks for unsafe requests. Unmatched backend routes are denied. These controls do not implement healthcare resource ownership, clinical-data privacy, all assignment-required field encryption, or WebSocket authorization. Do not describe those target controls as implemented.
 
 Assignment requirements:
 
 - Four authenticated roles: CUSTOMER, DOCTOR, MANAGER, ADMIN; Guest is public. Use the populated Markdown specification as the selected authority before changing current patient/staff labels or migrations.
-- Signed expiring JWT in an HTTP-only, Secure cookie set by a Next.js Node.js route handler. The issuer, forwarding, validation, logout, and STOMP token hand-off details are not fully specified; do not invent them.
+- Spring issues and validates signed expiring JWTs. Next.js Node.js route handlers set an HTTP-only cookie and forward the token server-side for implemented BFF requests. The STOMP token hand-off is not implemented; do not invent its behavior.
 - Enforce all permissions in backend REST and each STOMP subscription/message. Enforce resource ownership, especially that a CUSTOMER cannot read or alter another CUSTOMER's profile, appointments, or medical records.
 - MANAGER and ADMIN must never read consultation notes, prescriptions, reasons for visit, or chat. Only the patient and treating doctor can access the specified medical content.
 - BCrypt password hashes only. AES-256-GCM with a random IV per value for the specified personal/medical fields; HMAC-SHA256 lookup hashes for email/NIC in separate columns.
@@ -97,7 +97,7 @@ Assignment requirements:
 
 ## 7. Testing requirements
 
-- Add focused tests for every implemented behavior; CI's current one context-load test, type checking, lint, and builds do not prove feature behavior.
+- Add focused tests for every implemented behavior. Focused auth/security tests exist, but CI checks and the current suite do not prove complete assignment behavior.
 - The assignment requires at least 30 documented test cases, including permissions, booking rules, encryption, and real-time behavior. Record setup, action, expected/actual result, and pass/fail; do not report unrun cases as passing.
 - Test BR boundaries and concurrency, including simultaneous booking of the last number, number non-reuse, ownership, session/room overlap, exact time cutoffs, transitions, and timezone behavior.
 - Test roles and privacy for REST and WebSocket, encryption/HMAC/password behavior, no sensitive logs/errors, STOMP payload length and reconnect, and DB/migration constraints.

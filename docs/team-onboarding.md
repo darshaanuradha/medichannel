@@ -1,52 +1,70 @@
 # MediChannel Team Onboarding and Collaboration Guide
 
-**Rescan date:** 30 November 2026
-**Repository state at rescan:** `dev` branch, clean worktree
-**Scope:** Accurate setup, run, test, and contribution guidance from the current repository.
+**Last verified against source:** 30 November 2026
+**Scope:** Windows PowerShell onboarding for local development. This guide separates verified behavior from assignment targets.
 
 This guide documents verified source behavior. It does not claim that placeholder pages, database tables, or declared dependencies are complete assignment features.
 
 ## 1. Team and requirements context
 
-MediChannel is a hospital channelling and appointment management project built with:
+MediChannel is a university project targeting a healthcare appointment and channelling system, built with:
 
 - Next.js, React, and TypeScript frontend
 - Spring Boot, Java, REST, and a declared WebSocket dependency backend
 - PostgreSQL with Flyway migrations
 - Git and GitHub Actions
 
-The selected assignment authority is `docs/assignment/assignment-specification.md`. The Section 15 deployment target uses Neon/Supabase PostgreSQL, three AWS EC2 API/WebSocket servers, and Vercel for Next.js. This is different from the conflicting Render/Railway API target in DEP-002 and the DOCX. The existing CI/CD and AWS deployment configuration is protected and has not been changed.
+The selected assignment authority is [the populated Markdown specification](./assignment/assignment-specification.md). Deployment details are intentionally outside local onboarding; see the [deployment overview](./deployment-overview.md). The selected Section 15 target conflicts with DEP-002 and the original DOCX, and the existing CI/CD/AWS configuration is protected.
 
 The canonical authenticated roles are `CUSTOMER`, `DOCTOR`, `MANAGER`, and `ADMIN`; public Guest is unauthenticated. Frontend route names currently use patient/staff labels for CUSTOMER/MANAGER and must not be silently renamed.
 
-## 2. Pristine clone and branch setup
+## 2. Prerequisites and version checks
 
-Prerequisites:
+Required tools:
 
 - Git
-- Node.js 24 for the CI-matched toolchain
-- npm
-- JDK 25
-- PostgreSQL 14 or newer for source compatibility
-- Visual Studio Code
+- JDK 25 (project and CI version)
+- Node.js 24 (CI version) and its bundled npm
+- PostgreSQL 18 as the documented development baseline because CI uses it; this is **not** a stated minimum supported version
 
-Clone and enter the repository:
+Visual Studio Code is optional. Git and PostgreSQL installer/client minimum versions are not pinned by the repository. Maven is provided by the wrapper; its configured distribution is 3.10.0.
 
-```bash
-git clone <repository-url> MediChannel
-cd MediChannel
+Official download starting points:
+
+- [Git for Windows](https://git-scm.com/download/win)
+- [Eclipse Temurin JDK 25](https://adoptium.net/temurin/releases/?version=25) (or another approved JDK 25 distribution)
+- [Node.js downloads](https://nodejs.org/en/download) (select Node.js 24)
+- [PostgreSQL for Windows](https://www.postgresql.org/download/windows/) (install PostgreSQL 18)
+- [Visual Studio Code](https://code.visualstudio.com/download) (optional)
+
+Check installed tools in PowerShell:
+
+```powershell
+git --version
+java -version
+node --version
+npm --version
+psql --version
+code --version # Optional: only if VS Code is installed and on PATH
+```
+
+`psql --version` reports the client version, not necessarily the server version. Only after you have confirmed a connection is to your own local development database, query `SHOW server_version;` in that local PostgreSQL session. Do not connect to a remote or production database to perform onboarding checks.
+
+### Clone the current development branch
+
+```powershell
+git clone --branch dev https://github.com/darshaanuradha/medichannel.git MediChannel
+Set-Location .\MediChannel
 git status --short --branch
-git fetch --all --prune
-git switch dev
 git pull --ff-only origin dev
 ```
 
-The repository currently uses `dev` and `main`; GitHub Actions also declares `develop` and `main`. Treat `develop` as a branch-name mismatch until the maintainers confirm branch policy. Do not create or merge branches that bypass maintainer approval.
+`dev` is the documented development branch. GitHub Actions currently triggers on `develop` and `main`; this mismatch requires maintainer review. Do not change CI/CD or create a substitute integration branch.
 
 Create a feature branch from the agreed integration branch:
 
-```bash
-git switch -c feature/<short-name>
+```powershell
+git switch -c feature/short-name
 ```
 
 Keep application changes, documentation, tests, and migration changes in separate focused pull requests whenever possible.
@@ -66,32 +84,29 @@ backend/src/main/resources/db/migration/  Flyway V1-V5
 database/schema.sql       Standalone domain schema snapshot
 docs/assignment/          Assignment authority and original assignment files
 docs/engineering/         Architecture, state, debt, roadmap, progress, decisions
+docs/local-development-secrets.md  Local environment and key-generation guide
+docs/deployment-overview.md        Protected deployment context, separate from local setup
 .github/workflows/ci.yml  Protected CI/CD workflow
 ```
 
-## 4. Frontend setup and commands
+## 4. Frontend setup
 
-From `frontend/`:
+From the repository root, copy the frontend template only if a local file does not already exist. Do not overwrite or share an existing `.env.local`.
 
-```bash
+```powershell
+Set-Location .\frontend
+if (-not (Test-Path .env.local)) { Copy-Item .env.example .env.local }
 npm ci
 npm run dev
 ```
 
-The normal development server is Next.js on port 3000.
+Next.js loads environment files from the frontend project directory. The local template supplies `MEDICHANNEL_BACKEND_URL`, `MEDICHANNEL_DEMO_HTTP=false`, and `AUTH_COOKIE_SECURE=false`. `MEDICHANNEL_PUBLIC_ORIGIN` is not required for ordinary local HTTP development. Never put backend secrets or JWT keys in frontend configuration or `NEXT_PUBLIC_*`.
 
-Use the existing server-only environment variables for authentication integration:
-
-- `MEDICHANNEL_BACKEND_URL`
-- `MEDICHANNEL_PUBLIC_ORIGIN`
-- `MEDICHANNEL_DEMO_HTTP`
-- `AUTH_COOKIE_SECURE`
-
-Copy only the documented placeholder template if a maintainer instructs you to configure local development. Never add backend secrets or JWT private keys to `NEXT_PUBLIC_*` variables. Never print, commit, or share secret values.
+The development server defaults to port 3000. Existing authentication and CRUD route handlers use the server-side BFF. Healthcare pages remain partial/placeholders; a successful frontend build does not prove complete role workflows.
 
 Frontend checks:
 
-```bash
+```powershell
 npm test
 npx tsc --noEmit
 npm run lint
@@ -100,7 +115,7 @@ npm run build
 
 `npm test` runs 68 currently recorded Vitest cases across 3 files in the focused mocked suite. These tests do not prove browser flows or a live backend.
 
-Frontend behavior:
+Frontend behavior verified in source:
 
 - Public and authentication route groups are under `frontend/app/(public)` and `frontend/app/(auth)`.
 - Patient, doctor, staff, and admin route groups map to their role layouts.
@@ -109,27 +124,53 @@ Frontend behavior:
 - Several patient, doctor, staff, and admin healthcare pages remain placeholders or static dashboards.
 - The CRUD page is a demonstration, not a MediChannel assignment workflow.
 
-## 5. Backend setup and commands
+## 5. PostgreSQL and backend setup
 
-The backend uses Java 25 and Spring Boot 4.1.2. Use the Maven wrapper:
+Create a PostgreSQL 18 instance and disposable database owned by you. The repository does not provision or reset a database. Only run a database creation command while connected to your own local PostgreSQL server; never use production or a shared database:
+
+```sql
+CREATE DATABASE medichannel_dev;
+```
+
+The datasource uses `DB_URL`, `DB_USERNAME`, and `DB_PASSWORD`. Before running the backend launcher, inspect `DB_URL` privately and confirm it targets your own loopback PostgreSQL instance and the intended local database. If the target is remote, shared, production, or unclear, stop. Do not paste the connection string into chat, tickets, or logs.
+
+From the repository root:
 
 ```powershell
-Set-Location backend
+Set-Location .\backend
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+```
+
+Set the local database values in `backend/.env` without sharing them. Generate the required local key files using [Local development secrets](./local-development-secrets.md). The launcher reads `backend/.env` itself; Spring Boot does not load it automatically.
+
+**Important:** verify the database target before either launcher command. `-ValidateOnly` checks required values and basic key formats but does not check the database target, connect to PostgreSQL, or verify that the RSA keys match. Once the target is confirmed to be local and disposable:
+
+```powershell
+.\run-local.ps1 -ValidateOnly
+.\run-local.ps1
+```
+
+Flyway is enabled at Spring startup and may apply pending migrations to the configured database. The local launcher has no production-database guard. Never run local development against production.
+
+Spring Boot is configured for Java 25 and Spring Boot 4.1.2. The Maven wrapper distribution is 3.10.0:
+
+```powershell
+.\mvnw.cmd --version
 .\mvnw.cmd clean verify
-.\mvnw.cmd spring-boot:run
 ```
 
-On a non-Windows shell:
+The backend listens on port 8080 and exposes the current health routes:
 
-```bash
-cd backend
-./mvnw clean verify
-./mvnw spring-boot:run
+```powershell
+Invoke-RestMethod http://localhost:8080/api/v1/health
+Invoke-RestMethod http://localhost:8080/api/v1/db-health
 ```
 
-Required local runtime inputs include database URL, database credentials, email AES key, email HMAC key, and RSA JWT key pair. Inject them through the process environment or a maintainer-approved local secret mechanism. The repository `.env.example` is a variable-name example only.
+Run these health checks only after starting against the verified local database. No command in this guide connects to a production database.
 
-Do not use the tracked database-password fallback. Do not run migrations or start the application against an unknown database until the database URL and target are confirmed.
+### JWT key environment-name uncertainty
+
+`JwtProperties` binds `medichannel.security.jwt` properties for `privateKeyPem` and `publicKeyPem`; `JwtService` parses PKCS#8 private and X.509 public PEM. The launcher sets `MEDICHANNEL_SECURITY_JWT_PRIVATEKEYPEM` and `MEDICHANNEL_SECURITY_JWT_PUBLICKEYPEM` from local key files. The template and backend README show underscore-separated `...PRIVATE_KEY_PEM`/`...PUBLIC_KEY_PEM`. No test in the repository verifies those environment names through Spring Boot binding, so do not assume they are interchangeable. The launcher is the existing intended path, but its JWT binding is not verified; if it reports missing JWT properties, stop and ask the maintainer rather than guessing another spelling. See the [secrets guide](./local-development-secrets.md).
 
 Backend source areas:
 
@@ -155,37 +196,17 @@ The implemented source API base is `/api/v1`:
 
 Do not add or call invented MediChannel healthcare endpoints before contracts are approved and recorded.
 
-## 6. Local PostgreSQL and Flyway
+## 6. Accounts and login
 
-Create only a disposable local development database using fictional test data:
+Public registration creates a `CUSTOMER`. Use a fictional local account and synthetic data. `DOCTOR` and `MANAGER` accounts require authorized maintainer provisioning. The code includes a guarded first-ADMIN bootstrap via optional backend environment settings; it is not an ADMIN account-management feature. Do not attempt to provision other roles through undocumented APIs.
 
-```sql
-CREATE DATABASE medichannel_dev;
-```
+Open the frontend at `http://localhost:3000`. Use `/register` to create a fictional CUSTOMER account and `/login` to sign in. DOCTOR and MANAGER accounts require authorized maintainer provisioning. Do not assume dashboard placeholders represent live or complete assignment workflows.
 
-Configure `DB_URL`, `DB_USERNAME`, and `DB_PASSWORD` for that database. The application uses:
+## 7. Database and migration behavior
 
-- Hibernate `ddl-auto=validate`
-- Flyway at `classpath:db/migration`
-- Flyway migrations V1-V5 in the current repository
+The application uses Hibernate `ddl-auto=validate` and Flyway at `classpath:db/migration`, with migrations V1-V5 in the repository. The local launcher can run pending migrations when Spring starts. This guide does not instruct developers to run migrations against existing/shared/production databases.
 
-Inspect the database only with maintainer-approved local credentials:
-
-```sql
-SELECT version, success, script
-FROM flyway_schema_history
-ORDER BY installed_rank;
-
-SELECT table_name
-FROM information_schema.tables
-WHERE table_schema = 'public';
-```
-
-Never run migrations against production or a shared database without explicit approval. Never edit an existing migration to repair a deployed database. New migrations require compatibility, existing-data impact, rollout, and recovery review.
-
-Verified local evidence previously reached V1-V5 with zero users in `medichannel_dev`, but that evidence does not establish other environments or current records.
-
-## 7. Request and WebSocket flow
+## 8. Request and WebSocket flow
 
 Current HTTP flow:
 
@@ -206,9 +227,9 @@ Browser -> WSS -> Spring STOMP/WebSocket -> PostgreSQL
 
 No working STOMP endpoint, broker configuration, message handler, destination contract, or client is present. Do not treat the declared WebSocket dependency as implementation evidence.
 
-## 8. Contribution workflow
+## 9. Contribution workflow
 
-1. Inspect `git status` and the current branch.
+1. Inspect `git status` and the current branch (`dev`).
 2. Read the relevant assignment and engineering documents.
 3. Create a focused branch.
 4. Implement only the approved scope.
@@ -216,7 +237,7 @@ No working STOMP endpoint, broker configuration, message handler, destination co
 6. Run the smallest relevant test set, then build/type/lint checks as appropriate.
 7. Update maintained documentation and traceability for real implementation evidence.
 8. Run `git diff --check`.
-9. Open a pull request against the agreed integration branch.
+9. Open a pull request against the maintainer-confirmed integration branch; `dev` versus the CI `develop` trigger mismatch remains unresolved.
 10. Obtain review and explicit commit/push approval before Git history changes when project rules require it.
 
 Never modify CI/CD, deployment scripts, hosting, infrastructure, environment files, secrets, or migrations as part of an ordinary feature pull request.
@@ -231,7 +252,7 @@ Before a pull request, review:
 - Database schema, entities, migrations, and documentation agree.
 - Tests cover the approved behavior, not only build success.
 
-## 9. Testing expectations
+## 10. Testing expectations
 
 Minimum review coverage by work area:
 
@@ -245,7 +266,7 @@ Minimum review coverage by work area:
 
 The assignment requires at least 30 documented cases. Record setup, action, expected result, actual result, execution method, and pass/fail/blocked/not-run. Do not mark an unrun or blocked case as passing.
 
-## 10. Known blockers
+## 11. Known blockers
 
 - Most healthcare domain workflows are not implemented.
 - No STOMP server/client or realtime authorization exists.
