@@ -6,7 +6,7 @@ The populated [assignment specification](../assignment/assignment-specification.
 
 The repository currently has health checks and a CRUD demonstration; most healthcare workflows are absent. The user-supplied schema-only dump was structurally reconciled with V1/V2 and `database/schema.sql`. Direct read-only queries verified V1–V5 and zero users on local `medichannel_dev` at `localhost:5432`; other table contents and environments are not established. Deployment state remains unverified. Preserve the existing CI/CD workflow and hosting configuration unless the user explicitly approves a change.
 
-The fresh 30 November 2026 rescan is summarized in [team-work-allocation.md](./team-work-allocation.md) and [team-onboarding.md](../team-onboarding.md). Those documents organize repository setup and the remaining 4-developer/1-lead assignment work; they do not change implementation status.
+The fresh 30 November 2026 rescan is summarized in [team-onboarding.md](../team-onboarding.md) and the role-based [master-team-task-allocation.md](../team-tasks/master-team-task-allocation.md). The older [team-work-allocation.md](./team-work-allocation.md) is preserved as historical planning material; use the master allocation and its linked role contracts for current ownership. None of these planning documents changes implementation status.
 
 ## Ordered work
 
