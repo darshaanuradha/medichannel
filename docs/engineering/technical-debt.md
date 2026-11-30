@@ -48,7 +48,7 @@ Issued access tokens include a random `jti`; the filter checks PostgreSQL revoca
 
 ### Account status is integrated for login; JWT request-time enforcement remains
 
-On 30 November 2026, `User` was changed to map V6 `account_status` as a string enum and no longer maps legacy `active`. The V6 trigger is the compatibility bridge for old active-only application versions. User creation explicitly assigns `ACTIVE`, and login rejects other statuses; 90 focused tests passed. The V6 migration has not been applied or verified against a database in this task. The JWT filter still does not reload current account status or role for each authenticated request; that behavior is explicitly outside Stage 2A and remains required before account deactivation/role changes can invalidate existing tokens immediately.
+On 30 November 2026, `User` was changed to map V6 `account_status` as a string enum and no longer maps legacy `active`. The V6 trigger is the compatibility bridge for old active-only application versions. User creation explicitly assigns `ACTIVE`, and login rejects other statuses; 90 focused tests passed. Stage 2D.1 applied and verified V1–V6 only on a fresh disposable PostgreSQL test cluster. V6 remains unverified on local `medichannel_dev`, shared databases, and production. The JWT filter still does not reload current account status or role for each authenticated request; that behavior is explicitly outside Stage 2A and remains required before account deactivation/role changes can invalidate existing tokens immediately.
 
 ### No booking/session implementation
 
@@ -60,7 +60,7 @@ The dependency is present, but no broker, endpoint, message mapping, client, aut
 
 ### Direct database verification has a limited scope
 
-On 28 November 2026, a prior read-only Copilot verification checked local `medichannel_dev` (`localhost:5432`) with PostgreSQL catalog and `information_schema` queries: V1–V5 were up to date, the expected schema objects were present, and `users` had zero rows at query time. A subsequent synthetic local authentication test exercised registration/login/logout/revocation. No user fields were queried by the catalog check, and no migration ran during verification. Other table contents and other environments remain unverified. The current audit did not access a database.
+On 28 November 2026, a prior read-only Copilot verification checked local `medichannel_dev` (`localhost:5432`) with PostgreSQL catalog and `information_schema` queries: V1–V5 were up to date, the expected schema objects were present, and `users` had zero rows at query time. A subsequent synthetic local authentication test exercised registration/login/logout/revocation. On 30 November, Stage 2D.1 used a separately initialized PostgreSQL 18 cluster and dedicated database, verified its identity before migration, then stopped and removed that cluster after confirming no remaining connections. No other database was queried or changed. Other environments remain unverified.
 
 ## Medium — frontend, tests, and delivery
 
@@ -70,7 +70,7 @@ Login/register forms and role route layouts are now connected through the Next.j
 
 ### Test coverage does not prove assignment behavior
 
-Focused login, lockout, logout/revocation, email-HMAC, BCrypt, JWT, and ADMIN bootstrap tests exist and passed. On 28 November 2026, backend `clean verify` passed 148 tests and `BackendApplicationTests` passed with synthetic configuration; the real local BFF also passed synthetic registration/login/me/logout/revocation. No concurrency suite or healthcare-domain test suite was run. The current audit's `npm test` passed 68 frontend tests across three files; no browser-flow suite or live API behavior was tested. CI config includes Maven verification, TypeScript checking, lint, and frontend build; no recent CI result was independently checked. The assignment's 30-case test evidence is absent.
+Focused login, lockout, logout/revocation, email-HMAC, BCrypt, JWT, and ADMIN bootstrap tests exist and passed. On 28 November 2026, backend `clean verify` passed 148 tests and `BackendApplicationTests` passed with synthetic configuration; the real local BFF also passed synthetic registration/login/me/logout/revocation. Stage 2D.1 adds real-PostgreSQL migration, compatibility, activation, concurrency, rollback, and regression coverage (9 new PostgreSQL test cases; 176 focused regression cases, all passed). Booking/healthcare-domain concurrency and privacy suites remain absent. The current audit's `npm test` passed 68 frontend tests across three files; no browser-flow suite or live API behavior was tested. CI config includes Maven verification, TypeScript checking, lint, and frontend build; no recent CI result was independently checked. The assignment's 30-case test evidence is still absent.
 
 The focused frontend tests use Vitest 4.1.12. Prior `npm audit --omit=dev` reported zero production dependency vulnerabilities; the full audit reported seven moderate development-tree advisories through `typescript-eslint`/`minimatch`. No unrelated dependency upgrades were applied.
 

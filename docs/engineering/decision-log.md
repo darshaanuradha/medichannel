@@ -181,3 +181,13 @@ Record significant project decisions with their reason and effect. Each entry st
 - **Transaction and response:** One Spring transaction owns password/status/code/audit writes. Failures propagate for transaction rollback; PostgreSQL rollback/concurrency remains unverified. The endpoint returns 204 without a JWT/session/cookie and sets `no-store` on success and errors.
 - **Boundary:** No migration or V7, database access, application startup, rate limiting, reissue, frontend/BFF, CI/CD, deployment, or infrastructure change was made. No real database concurrency test is claimed.
 - **Verification:** `Set-Location backend; .\mvnw.cmd clean '-Dtest=StaffActivationServiceTest,StaffActivationControllerTest,AuthenticationServiceTest,SecurityConfigAuthorizationTest' test` passed 80 tests (0 failures/errors/skips).
+
+## DEC-019 — Verify Stage 2D using a disposable PostgreSQL cluster
+
+- **Date:** 30 November 2026
+- **Decision maker:** User, through Stage 2D.1 integration-test authorization.
+- **Status:** COMPLETED — TEST ENVIRONMENT ONLY.
+- **Environment:** Use the installed PostgreSQL 18 server utilities to initialize a new GUID-named cluster beneath the current user's temporary directory, bind only to `127.0.0.1`, choose a free port, and create a uniquely named `medichannel_stage2d_*` database. Verify PostgreSQL version, database, host, port, data directory, and zero public tables before running Flyway or tests.
+- **Isolation and cleanup:** The runner refuses to proceed unless the database URL and data directory match the unique disposable cluster. It checks that test connections are gone before stopping the instance and removes only its own temporary directory. The run did not access `medichannel_dev`, another existing database, shared services, or production.
+- **Verification:** V1–V6 migration/backfill, V6 compatibility/constraints, staff activation, lock contention, three rollback injection points, and focused regression tests passed. Exact evidence is in the [Stage 2D.1 verification report](./runtime-validation-report.md).
+- **Boundary:** Test-only PostgreSQL results do not establish V6 state on any existing database. No migration, production code, existing database, CI/CD, deployment, hosting, or infrastructure configuration was changed. No commit or push was made.
