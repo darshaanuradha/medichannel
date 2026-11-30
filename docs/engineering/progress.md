@@ -20,6 +20,34 @@
 
 These are project progress statuses, not claims that assignment requirements are complete. Detailed requirement-by-requirement statuses are in [requirements-traceability.md](./requirements-traceability.md).
 
+## Stage 2D staff account activation — 30 November 2026
+
+- **Status:** COMPLETED FOR THIS STAGE; DATABASE CONCURRENT-PERSISTENCE BEHAVIOR NOT VERIFIED.
+- Added public `POST /api/v1/auth/activate-staff` with normalized email lookup, HMAC-based staff identification, persisted activation-code key-version verification, existing password-complexity validation, Strength-12 BCrypt replacement, account activation, code consumption, and transactional audit.
+- Activation locks the user row first by email HMAC and then locks the outstanding non-consumed/non-revoked activation-code row for the actual user ID. It rechecks pending status, role, expiry, consumed/revoked state, and HMAC digest within the transaction, using the injectable `Clock`.
+- Added `STAFF_ACCOUNT_ACTIVATED` audit writer with the staff account as both actor and target. It does not persist plaintext code, plaintext password, password hash, digest, email, or clinical data.
+- No JWT, authentication session, or cookie is created by the endpoint. Success is 204 and all success/error responses set `Cache-Control: no-store`.
+- Focused command: `Set-Location backend; .\mvnw.cmd clean '-Dtest=StaffActivationServiceTest,StaffActivationControllerTest,AuthenticationServiceTest,SecurityConfigAuthorizationTest' test` — 80 tests passed (0 failures, 0 errors, 0 skipped). Mocked persistence checks verify lock calls and exception propagation but do not prove PostgreSQL rollback or concurrency behavior.
+- No database, migration, application service, frontend/BFF, rate limiter, reissue flow, CI/CD, deployment, or infrastructure work was performed.
+
+## Stage 2C.1 narrow security hardening — 30 November 2026
+
+- **Status:** COMPLETED FOR THIS HARDENING TASK.
+- Corrected staff and general user-creation duplicate-email exception handling to recognize only PostgreSQL constraint `users_email_hmac_key`; unrelated 23505 violations remain distinct. Added focused tests for the email-HMAC constraint, an unrelated unique constraint, existing duplicate-email behavior, and activation-code uniqueness.
+- Added staff-route `Cache-Control: no-store` handling to Spring Security authentication-entry-point and access-denied responses, plus JWT-filter 401/revocation/unavailable branches. Existing authorization and CSRF/Origin configuration was unchanged.
+- Focused command: `Set-Location backend; .\mvnw.cmd clean '-Dtest=AdminStaffAccountControllerTest,AdminStaffAccountServiceTest,UserCreationServiceTest' test` — 45 tests passed (0 failures, 0 errors, 0 skipped). No database, migration, application service, frontend, CI/CD, deployment, or infrastructure work occurred.
+
+## Stage 2C ADMIN staff account creation — 30 November 2026
+
+- **Status:** COMPLETED FOR THIS STAGE; NOT OPERATIONAL FOR REAL STAFF PROVISIONING.
+- Added ADMIN-only `POST /api/v1/admin/staff-accounts` for DOCTOR/MANAGER creation and paginated `GET /api/v1/admin/staff-accounts`, with status filtering, server-side pagination, and `Cache-Control: no-store`.
+- Creation normalizes email with the existing trim/lowercase convention, persists its existing encrypted/HMAC forms, BCrypt-hashes an independently generated random placeholder password, and sets `PENDING_ACTIVATION`. The IDENTITY-generated user ID is obtained by flushing the initial user insert before encrypting/persisting the display name with that ID as AES-GCM additional authenticated data.
+- Generates a separate 32-byte random Base64URL activation code; only its versioned HMAC digest and key version are persisted with a 24-hour expiry. The plaintext is returned only in the no-store creation response. The user selected normalized plaintext email for the authorized ADMIN response; the response DTOs expose no password/hash, activation digest, or key version.
+- The user, encrypted display name, activation record, and focused `STAFF_ACCOUNT_CREATED` audit insert share the service's transaction. V2 `audit_logs` has an `INET` IP column; the writer leaves it null because no trusted client-IP source is established.
+- Final focused command: `Set-Location backend; .\mvnw.cmd clean '-Dtest=AdminStaffAccountServiceTest,AdminStaffAccountControllerTest,SecurityConfigAuthorizationTest,UserCreationServiceTest,AuthenticationServiceTest' test` — 108 tests passed (0 failures, 0 errors, 0 skipped), including 24 Stage 2C tests and focused auth/creation regression coverage. MVC tests use mock servlet contexts; service tests mock persistence. No existing database was accessed and no migration or runtime application service was started.
+- Two preliminary focused attempts exposed test/build issues (a controller response generic mismatch and stale generated classes, then a controller pagination-validation gap and a test mock verification issue); all were corrected before the clean passing run above.
+- V1-V6, Stage 1 artifacts, frontend/BFF, rate limiter, activation/reissue flows, CI/CD, deployment, and infrastructure were not changed. Stage 2E rate limiting and remaining security stages are still prerequisites to real operational use.
+
 ## Stage 2B cryptographic foundation — 30 November 2026
 
 - **Status:** COMPLETED FOR THIS STAGE; standalone foundation only.

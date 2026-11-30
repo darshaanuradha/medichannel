@@ -25,6 +25,10 @@ public class User {
     @Column(name = "email_hmac", nullable = false, length = 128, unique = true)
     private String emailHmac;
 
+    @JsonIgnore
+    @Column(name = "display_name_ciphertext", columnDefinition = "text")
+    private String displayNameCiphertext;
+
     @Column(name = "password_hash", nullable = false, columnDefinition = "text")
     private String passwordHash;
 
@@ -73,6 +77,15 @@ public class User {
 
     public void setEmailHmac(String emailHmac) {
         this.emailHmac = emailHmac;
+    }
+
+    @JsonIgnore
+    public String getDisplayNameCiphertext() {
+        return displayNameCiphertext;
+    }
+
+    public void setDisplayNameCiphertext(String displayNameCiphertext) {
+        this.displayNameCiphertext = displayNameCiphertext;
     }
 
     @JsonIgnore

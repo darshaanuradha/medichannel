@@ -4,7 +4,6 @@ import com.medichannel.backend.entity.AccountStatus;
 import com.medichannel.backend.entity.User;
 import com.medichannel.backend.exception.PasswordComplexityException;
 import com.medichannel.backend.repository.UserRepository;
-import java.sql.SQLException;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
@@ -15,8 +14,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class UserCreationService {
-
-    private static final String UNIQUE_VIOLATION_SQL_STATE = "23505";
 
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
@@ -59,14 +56,14 @@ public class UserCreationService {
         try {
             return userRepository.saveAndFlush(user);
         } catch (DataIntegrityViolationException exception) {
-            if (isUniqueConstraintViolation(exception)) {
+            if (UniqueConstraintViolationClassifier.isEmailHmacViolation(exception)) {
                 throw new DuplicateEmailException();
             }
             throw new UserCreationException();
         }
     }
 
-    private static String normalizeEmail(String email) {
+    static String normalizeEmail(String email) {
         if (email == null) {
             throw new IllegalArgumentException("Email must not be null");
         }
@@ -78,7 +75,7 @@ public class UserCreationService {
         return normalizedEmail;
     }
 
-    private static void validatePasswordComplexity(String password) {
+    public static void validatePasswordComplexity(String password) {
         if (password == null) {
             throw new PasswordComplexityException();
         }
@@ -103,16 +100,6 @@ public class UserCreationService {
         if (characterCount < 8 || !hasLetter || !hasDigit || !hasSymbol) {
             throw new PasswordComplexityException();
         }
-    }
-
-    private static boolean isUniqueConstraintViolation(Throwable exception) {
-        for (Throwable cause = exception; cause != null; cause = cause.getCause()) {
-            if (cause instanceof SQLException sqlException
-                    && UNIQUE_VIOLATION_SQL_STATE.equals(sqlException.getSQLState())) {
-                return true;
-            }
-        }
-        return false;
     }
 
     public static final class DuplicateEmailException extends RuntimeException {

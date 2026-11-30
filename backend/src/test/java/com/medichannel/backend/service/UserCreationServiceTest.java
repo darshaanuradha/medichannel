@@ -24,6 +24,7 @@ import java.lang.reflect.Field;
 import java.sql.SQLException;
 import java.util.Base64;
 import java.util.Optional;
+import org.hibernate.exception.ConstraintViolationException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -126,13 +127,31 @@ class UserCreationServiceTest {
         when(userRepository.saveAndFlush(any(User.class)))
                 .thenThrow(new DataIntegrityViolationException(
                         "sensitive persistence detail",
-                        new SQLException("sensitive persistence detail", "23505")));
+                        new ConstraintViolationException(
+                                "duplicate email_hmac",
+                                new SQLException("sensitive persistence detail", "23505"),
+                                "users_email_hmac_key")));
 
         UserCreationService.DuplicateEmailException exception = assertThrows(
                 UserCreationService.DuplicateEmailException.class,
                 () -> userCreationService.createUser(PLAINTEXT_EMAIL, PASSWORD, ROLE));
 
         assertEquals("A user with this email already exists", exception.getMessage());
+    }
+
+    @Test
+    void doesNotTranslateAnUnrelatedUniqueConstraintToDuplicateEmail() {
+        when(userRepository.saveAndFlush(any(User.class)))
+                .thenThrow(new DataIntegrityViolationException(
+                        "synthetic unrelated constraint",
+                        new ConstraintViolationException(
+                                "duplicate unrelated value",
+                                new SQLException("sensitive persistence detail", "23505"),
+                                "users_pkey")));
+
+        assertThrows(
+                UserCreationService.UserCreationException.class,
+                () -> userCreationService.createUser(PLAINTEXT_EMAIL, PASSWORD, ROLE));
     }
 
     @Test
@@ -214,6 +233,7 @@ class UserCreationServiceTest {
     void sensitiveGettersAreIgnoredByJsonSerialization() throws Exception {
         assertTrue(User.class.getMethod("getEmailCiphertext").isAnnotationPresent(JsonIgnore.class));
         assertTrue(User.class.getMethod("getEmailHmac").isAnnotationPresent(JsonIgnore.class));
+        assertTrue(User.class.getMethod("getDisplayNameCiphertext").isAnnotationPresent(JsonIgnore.class));
         assertTrue(User.class.getMethod("getPasswordHash").isAnnotationPresent(JsonIgnore.class));
     }
 

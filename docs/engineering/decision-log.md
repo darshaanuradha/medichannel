@@ -151,3 +151,33 @@ Record significant project decisions with their reason and effect. Each entry st
 - **Configuration:** Spring requires separate active-version and key-ring configuration for all three purposes. `run-local.ps1` reads versioned files under the developer's local secrets directory, validates key sizes and active versions, and never prints values. No key material was generated or added to the repository. No existing email crypto service or key was changed/reused as a fallback.
 - **Verification:** `Set-Location backend; .\mvnw.cmd '-Dtest=ActivationCodeHmacServiceTest,RateLimitScopeHmacServiceTest,StaffDisplayNameEncryptionServiceTest,StaffCryptographyPropertiesTest' test` passed 16 tests (0 failures/errors/skips); `backend/run-local.ps1` passed a PowerShell parser check. No database, service, production system, migration, or full Maven suite was accessed/run.
 - **Boundary:** Standalone crypto/configuration foundation only. It does not implement staff account creation, activation persistence/lifecycle, PostgreSQL rate limiting, audit events, JWT filter changes, controllers, BFF/frontend, migrations, deployment, or infrastructure. Further stages require their own authorized scope.
+
+## DEC-016 — Implement Stage 2C staff provisioning with ADMIN-visible normalized email
+
+- **Date:** 30 November 2026
+- **Decision maker:** User, through Stage 2C implementation authorization and the clarification response.
+- **Status:** IMPLEMENTED AND FOCUSED-TESTED FOR STAGE 2C.
+- **Decision:** Implement ADMIN-only creation of DOCTOR/MANAGER accounts and ADMIN-only paginated listing. Return normalized plaintext email only in the authenticated ADMIN response, as selected by the user after source inspection found no pre-existing email response representation. Keep passwords/hashes, activation HMAC/digest, key version, issuer identifiers, and internal security details out of API responses.
+- **Creation integrity:** Flush the identity-generated user row to obtain its actual ID before encrypting/persisting display name. Persist the activation HMAC/key version, then write the V2 audit event in the same service transaction. Leave V2 `audit_logs.ip_address` null because no trusted request-IP source was established.
+- **Operational boundary:** No V1–V6 change, activation/consumption/reissue flow, rate-limiter operation, frontend/BFF, database access, application startup, or deployment work is included. Do not use for real operational provisioning before PostgreSQL rate limiting and the remaining security stages. V6 application state remains unverified.
+- **Verification:** `Set-Location backend; .\mvnw.cmd clean '-Dtest=AdminStaffAccountServiceTest,AdminStaffAccountControllerTest,SecurityConfigAuthorizationTest,UserCreationServiceTest,AuthenticationServiceTest' test` passed 108 tests (0 failures/errors/skips), including 24 Stage 2C tests. Persistence is mocked and MVC uses test contexts; no database was accessed.
+
+## DEC-017 — Harden duplicate-email classification and staff response caching
+
+- **Date:** 30 November 2026
+- **Decision maker:** User, through Stage 2C.1 implementation authorization.
+- **Status:** IMPLEMENTED AND FOCUSED-TESTED.
+- **Duplicate constraint:** PostgreSQL derives `users_email_hmac_key` from `email_hmac VARCHAR(128) NOT NULL UNIQUE` in V2. Exception handling now accepts only that constraint name or matching constraint text for SQL-state 23505. Other unique constraints remain `DataIntegrityViolationException` or `UserCreationException`, and activation-code constraints remain separate.
+- **No-store handling:** Spring Security authentication-entry-point and access-denied handlers set `Cache-Control: no-store` for staff-account paths. The JWT filter also sets the header for staff 401 and 503 branches. Existing route authorization and CSRF/Origin behavior is unchanged.
+- **Boundary:** No migration was changed or executed and no database/application service was accessed. Focused controller/service tests passed 45 cases.
+
+## DEC-018 — Implement Staff Account Activation for Stage 2D
+
+- **Date:** 30 November 2026
+- **Decision maker:** User, through Stage 2D implementation authorization.
+- **Status:** IMPLEMENTED AND FOCUSED-TESTED.
+- **Activation flow:** Public `POST /api/v1/auth/activate-staff` accepts normalized email, activation code, and permanent password only. It resolves the staff by email HMAC, locks the user first, requires a DOCTOR/MANAGER PENDING_ACTIVATION account, locks the outstanding activation-code row, rechecks expiry/status/HMAC under the locks, replaces the password hash, sets ACTIVE, consumes the code, and records `STAFF_ACCOUNT_ACTIVATED`.
+- **Cryptography and privacy:** Existing activation HMAC verification uses the persisted key version and constant-time digest comparison. Existing password validation and configured strength-12 BCrypt are reused. Plaintext code/password are not persisted or audited.
+- **Transaction and response:** One Spring transaction owns password/status/code/audit writes. Failures propagate for transaction rollback; PostgreSQL rollback/concurrency remains unverified. The endpoint returns 204 without a JWT/session/cookie and sets `no-store` on success and errors.
+- **Boundary:** No migration or V7, database access, application startup, rate limiting, reissue, frontend/BFF, CI/CD, deployment, or infrastructure change was made. No real database concurrency test is claimed.
+- **Verification:** `Set-Location backend; .\mvnw.cmd clean '-Dtest=StaffActivationServiceTest,StaffActivationControllerTest,AuthenticationServiceTest,SecurityConfigAuthorizationTest' test` passed 80 tests (0 failures/errors/skips).

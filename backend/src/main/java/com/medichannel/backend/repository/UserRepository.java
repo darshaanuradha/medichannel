@@ -3,7 +3,10 @@ package com.medichannel.backend.repository;
 import com.medichannel.backend.entity.AccountStatus;
 import com.medichannel.backend.entity.User;
 import jakarta.persistence.LockModeType;
+import java.util.Collection;
 import java.util.Optional;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
@@ -19,6 +22,13 @@ public interface UserRepository extends JpaRepository<User, Long> {
             @Param("emailHmac") String emailHmac);
 
     Optional<User> findByEmailHmac(String emailHmac);
+
+    Page<User> findByRoleIn(Collection<String> roles, Pageable pageable);
+
+    Page<User> findByRoleInAndAccountStatus(
+            Collection<String> roles,
+            AccountStatus accountStatus,
+            Pageable pageable);
 
     boolean existsByRole(String role);
 

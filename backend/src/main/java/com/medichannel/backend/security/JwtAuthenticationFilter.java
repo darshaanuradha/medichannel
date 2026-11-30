@@ -54,13 +54,13 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         }
 
         if (separator < 0) {
-            reject(response);
+            reject(request, response);
             return;
         }
 
         String token = header.substring(separator).trim();
         if (token.isEmpty() || containsWhitespace(token)) {
-            reject(response);
+            reject(request, response);
             return;
         }
 
@@ -68,30 +68,30 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         try {
             claims = jwtService.validateToken(token);
         } catch (JwtService.TokenValidationException exception) {
-            reject(response);
+            reject(request, response);
             return;
         }
 
         Object roleClaim = claims.getClaim("role");
         if (!(roleClaim instanceof String role) || !CANONICAL_ROLES.contains(role)) {
-            reject(response);
+            reject(request, response);
             return;
         }
 
         Long userId = parseUserId(claims.getSubject());
         if (userId == null) {
-            reject(response);
+            reject(request, response);
             return;
         }
 
         String jti = claims.getJWTID();
         try {
             if (revokedTokenService.isRevoked(jti)) {
-                reject(response);
+                reject(request, response);
                 return;
             }
         } catch (DataAccessException exception) {
-            rejectUnavailable(response);
+            rejectUnavailable(request, response);
             return;
         }
 
@@ -139,13 +139,27 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         }
     }
 
-    private static void reject(HttpServletResponse response) {
+    private static void reject(HttpServletRequest request, HttpServletResponse response) {
         SecurityContextHolder.clearContext();
+        if (isStaffAccountRequest(request)) {
+            response.setHeader("Cache-Control", "no-store");
+        }
         response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
     }
 
-    private static void rejectUnavailable(HttpServletResponse response) {
+    private static void rejectUnavailable(
+            HttpServletRequest request,
+            HttpServletResponse response) {
         SecurityContextHolder.clearContext();
+        if (isStaffAccountRequest(request)) {
+            response.setHeader("Cache-Control", "no-store");
+        }
         response.setStatus(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
+    }
+
+    private static boolean isStaffAccountRequest(HttpServletRequest request) {
+        String path = request.getRequestURI();
+        return path != null
+                && path.startsWith("/api/v1/admin/staff-accounts");
     }
 }
