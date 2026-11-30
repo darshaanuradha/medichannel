@@ -1,0 +1,1 @@
+$secretDir = Join-Path $env:LOCALAPPDATA "MediChannel\dev-secrets"; $tempDir = Join-Path $env:TEMP "MediChannelKeyGenerator"; New-Item -ItemType Directory -Force -Path $secretDir,$tempDir | Out-Null; Write-Host "Secret folder:" $secretDir; Write-Host "Workspace ready."
