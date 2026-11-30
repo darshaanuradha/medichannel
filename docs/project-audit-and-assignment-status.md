@@ -182,3 +182,11 @@ The assignment Markdown and original DOCX were not changed. The `docs/API & ER.d
 ## J. Final verification boundary
 
 This audit distinguishes assignment target, source implementation, historical test evidence, prior local database verification, and unverified deployment state. It does not assert assignment compliance, a passing recent GitHub Actions run, live production availability, current state of non-local databases, a completed group contribution requirement, or submission of external materials.
+
+## Documentation status correction — 30 November 2026
+
+The environment-template statement in section E.7 above records an earlier repository state. At this update, `frontend/.env.local.example` is not present in the tracked tree; the current frontend template is [`frontend/.env.example`](../frontend/.env.example). The CI workflow still supplies the obsolete, unused `NEXT_PUBLIC_API_URL` value. No workflow or environment file was changed.
+
+The current JWT path is `JwtProperties` (`@ConfigurationProperties`), enabled by `JwtConfiguration` and consumed by `JwtService`. `run-local.ps1` loads the PEM files and sets `MEDICHANNEL_SECURITY_JWT_PRIVATEKEYPEM` / `...PUBLICKEYPEM`; the template and backend README use underscore-separated PEM names. No repository test verifies either environment-variable spelling through Spring Boot binding. See the [local secrets guide](./local-development-secrets.md); this documentation does not claim the spellings are interchangeable.
+
+The Copilot instructions and component READMEs were updated after this audit to reflect the current authentication routes, focused tests, launcher behavior, and remaining healthcare-workflow gaps. This does not change application behavior or replace the historical audit findings above.
