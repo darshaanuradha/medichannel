@@ -232,3 +232,15 @@ Record significant project decisions with their reason and effect. Each entry st
 - **Stage 3B.1 verification update:** The focused staff/BFF/CRUD suites passed 112 tests; the complete frontend Vitest suite passed 120 tests across 4 files; TypeScript, ESLint, and `git diff --check` passed.
 - **Stage 3B.2 verification update:** Stream overflow cancellation is independent of stream read errors, explicit HEAD handlers return no-store 405 without a body, route-level 429 headers are validated, and catch-all boundary cases are separately tested. Focused suites passed 125 tests and the complete frontend suite passed 133 tests.
 - **Boundary:** No UI page/component, backend code, database, migration, CI/CD, deployment, hosting, AWS/EC2, Nginx, systemd, commit, or push change was made.
+
+## DEC-023 — Invalidate matching creation code on confirmed reissue
+
+- **Date:** 1 December 2026
+- **Decision maker:** User, through Stage 3C.2E.1 requirements.
+- **Status:** IMPLEMENTED AND VERIFIED IN SOURCE AND NODE-BASED TESTS.
+- **Coordination:** Keep creation-code values local to the creation form. The parent coordinates only account IDs and reissue response state. A confirmed reissue hides the creation code only when its account ID matches; unrelated creation codes remain visible.
+- **Cancellation/failure:** Opening or cancelling the confirmation does not clear a code. Once Confirm starts the request, the matching old code stays cleared even on failure because the server may have invalidated it. A successful response displays the replacement, which is not removed by list refresh.
+- **Session expiry:** A 401 on create, list, or reissue clears both transient code states before redirecting to login.
+- **Validation:** Validate creation and list response shapes at the frontend staff feature boundary; preserve the shared API helper, contracts, BFF, and backend behavior.
+- **Verification:** Focused staff tests passed 93 cases and full frontend Vitest passed 247 tests. TypeScript, ESLint, and `git diff --check` passed. Browser interaction and live-backend behavior remain unverified.
+- **Boundary:** No dependencies, shared API/contracts, BFF, backend, database, migrations, CI/CD, deployment, hosting, or infrastructure were changed; no commit or push was created.

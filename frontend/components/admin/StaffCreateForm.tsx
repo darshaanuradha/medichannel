@@ -3,11 +3,13 @@
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { ApiError, apiPost } from "@/lib/api";
+import { isCreatedStaffAccountResponse } from "@/lib/staff-contract-validation";
 import type {
     CreateStaffAccountRequest,
     CreatedStaffAccountResponse,
     StaffRole,
 } from "@/lib/staff-contract";
+import { visibleCreatedActivationCode } from "@/components/admin/staff-code-lifecycle";
 
 export interface StaffCreateValues {
     displayName: string;
@@ -87,6 +89,11 @@ export function staffCreateErrorMessage(error: unknown): {
                     message: "The staff account service is temporarily unavailable. Please try again.",
                     unauthorized: false,
                 };
+            case 502:
+                return {
+                    message: "The server returned an invalid response. Check the staff list before retrying.",
+                    unauthorized: false,
+                };
             default:
                 return {
                     message: "The staff account could not be created. Please try again.",
@@ -104,10 +111,19 @@ export function staffCreateErrorMessage(error: unknown): {
 export async function createStaffAccount(
     request: CreateStaffAccountRequest,
 ): Promise<CreatedStaffAccountResponse> {
-    return apiPost<CreatedStaffAccountResponse>(
-        "/admin/staff-accounts",
-        request,
-    );
+    let response: unknown;
+    try {
+        response = await apiPost<unknown>("/admin/staff-accounts", request);
+    } catch (error) {
+        if (error instanceof ApiError && error.status >= 200 && error.status < 300) {
+            throw new ApiError(502, "Invalid staff creation response");
+        }
+        throw error;
+    }
+    if (!isCreatedStaffAccountResponse(response)) {
+        throw new ApiError(502, "Invalid staff creation response");
+    }
+    return response;
 }
 
 export async function copyActivationCode(
@@ -135,8 +151,14 @@ export function formatActivationExpiry(expiresAt: string): string {
 
 export default function StaffCreateForm({
     onCreated,
+    onCodeDismissed,
+    onUnauthorized,
+    invalidatedCodeAccountId = null,
 }: {
-    onCreated?: () => void;
+    onCreated?: (accountId: number) => void;
+    onCodeDismissed?: (accountId: number) => void;
+    onUnauthorized?: () => void;
+    invalidatedCodeAccountId?: number | null;
 }) {
     const router = useRouter();
     const [values, setValues] = useState<StaffCreateValues>({
@@ -181,7 +203,11 @@ export default function StaffCreateForm({
         }
 
         setSubmitting(true);
+        const previousAccountId = created?.id;
         setCreated(null);
+        if (previousAccountId !== undefined) {
+            onCodeDismissed?.(previousAccountId);
+        }
 
         const request: CreateStaffAccountRequest = {
             displayName: values.displayName.trim(),
@@ -192,7 +218,7 @@ export default function StaffCreateForm({
         try {
             const response = await createStaffAccount(request);
             setCreated(response);
-            onCreated?.();
+            onCreated?.(response.id);
             setValues({
                 displayName: "",
                 email: "",
@@ -204,6 +230,7 @@ export default function StaffCreateForm({
             const handled = staffCreateErrorMessage(error);
             setCreated(null);
             if (handled.unauthorized) {
+                onUnauthorized?.();
                 router.replace("/login");
                 router.refresh();
             } else {
@@ -215,11 +242,12 @@ export default function StaffCreateForm({
     }
 
     async function handleCopy() {
-        if (!created) {
+        const visibleCode = visibleCreatedActivationCode(created, invalidatedCodeAccountId);
+        if (!visibleCode) {
             return;
         }
         const copied = await copyActivationCode(
-            created.activationCode,
+            visibleCode.activationCode,
             typeof navigator !== "undefined" ? navigator.clipboard : undefined,
         );
         setCopyMessage(
@@ -230,9 +258,18 @@ export default function StaffCreateForm({
     }
 
     function dismissCode() {
+        const accountId = created?.id;
         setCreated(null);
         setCopyMessage("");
+        if (accountId !== undefined) {
+            onCodeDismissed?.(accountId);
+        }
     }
+
+    const displayedCode = visibleCreatedActivationCode(created, invalidatedCodeAccountId);
+    const displayedSuccessMessage = created?.id === invalidatedCodeAccountId
+        ? ""
+        : successMessage;
 
     return (
         <section className="staff-create-section">
@@ -246,9 +283,9 @@ export default function StaffCreateForm({
                     {formError}
                 </p>
             )}
-            {successMessage && (
+            {displayedSuccessMessage && (
                 <p className="staff-create-alert staff-create-alert-success" role="status">
-                    {successMessage}
+                    {displayedSuccessMessage}
                 </p>
             )}
 
@@ -325,7 +362,7 @@ export default function StaffCreateForm({
                 </button>
             </form>
 
-            {created && (
+            {displayedCode && (
                 <div
                     className="staff-code-panel"
                     role="region"
@@ -336,8 +373,8 @@ export default function StaffCreateForm({
                     <p>
                         This code is displayed only once. Transfer it securely to the staff member.
                     </p>
-                    <p><strong>Expires:</strong> {formatActivationExpiry(created.expiresAt)}</p>
-                    <code className="staff-code-value">{created.activationCode}</code>
+                    <p><strong>Expires:</strong> {formatActivationExpiry(displayedCode.expiresAt)}</p>
+                    <code className="staff-code-value">{displayedCode.activationCode}</code>
                     <div className="staff-code-actions">
                         <button type="button" className="secondary-button" onClick={() => void handleCopy()}>
                             Copy

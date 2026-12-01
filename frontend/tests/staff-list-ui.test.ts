@@ -12,6 +12,7 @@ import {
     StaffAccountListView,
     type StaffStatusFilter,
 } from "@/components/admin/StaffAccountList";
+import { isStaffAccountPageResponse } from "@/lib/staff-contract-validation";
 import type {
     StaffAccountPageResponse,
     StaffAccountSummary,
@@ -31,19 +32,29 @@ function renderList(
         onRetry: EMPTY_CALLBACK,
         onPrevious: EMPTY_CALLBACK,
         onNext: EMPTY_CALLBACK,
+        reissueConfirmationId: null,
+        reissuingId: null,
+        reissueError: "",
+        onRequestReissue: EMPTY_CALLBACK,
+        onCancelReissue: EMPTY_CALLBACK,
+        onConfirmReissue: EMPTY_CALLBACK,
     };
     return renderToStaticMarkup(
         createElement(StaffAccountListView, { ...defaults, ...overrides }),
     );
 }
 
-function account(id: number, role: "DOCTOR" | "MANAGER" = "DOCTOR"): StaffAccountSummary {
+function account(
+    id: number,
+    role: "DOCTOR" | "MANAGER" = "DOCTOR",
+    accountStatus: StaffAccountSummary["accountStatus"] = "ACTIVE",
+): StaffAccountSummary {
     return {
         id,
         displayName: `Synthetic Staff ${id}`,
         email: `staff${id}@example.invalid`,
         role,
-        accountStatus: "ACTIVE",
+        accountStatus,
         createdAt: "2030-01-01T00:00:00Z",
     };
 }
@@ -59,6 +70,16 @@ function pageResponse(
         size: STAFF_PAGE_SIZE,
         totalElements: content.length,
         totalPages,
+    };
+}
+
+function validPagePayload(): Record<string, unknown> {
+    return {
+        content: [account(1)],
+        page: 0,
+        size: STAFF_PAGE_SIZE,
+        totalElements: 1,
+        totalPages: 1,
     };
 }
 
@@ -120,11 +141,14 @@ describe("staff list query and pagination contract", () => {
     });
 
     it("loads the server page with its actual metadata and preserves all returned records", async () => {
-        const responseBody = pageResponse(
-            [account(1), account(2, "MANAGER")],
-            2,
-            4,
-        );
+        const responseBody = {
+            ...pageResponse(
+                [account(1), account(2, "MANAGER")],
+                2,
+                4,
+            ),
+            totalElements: 62,
+        };
         const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(
             new Response(JSON.stringify(responseBody), {
                 status: 200,
@@ -148,6 +172,121 @@ describe("staff list query and pagination contract", () => {
         expect(markup).toContain("Page 3 of 4");
         expect(markup).not.toContain("activationCode");
         expect(markup).not.toContain("passwordHash");
+    });
+
+    it("accepts valid empty and populated pages", () => {
+        expect(isStaffAccountPageResponse(pageResponse([], 0, 0), 0, STAFF_PAGE_SIZE)).toBe(true);
+        expect(isStaffAccountPageResponse(validPagePayload(), 0, STAFF_PAGE_SIZE)).toBe(true);
+    });
+
+    it("rejects missing and malformed page metadata", () => {
+        const valid = validPagePayload();
+        const missingFields = ["content", "page", "size", "totalElements", "totalPages"];
+        for (const field of missingFields) {
+            const response = { ...valid };
+            delete response[field];
+            expect(isStaffAccountPageResponse(response, 0, STAFF_PAGE_SIZE)).toBe(false);
+        }
+
+        expect(isStaffAccountPageResponse(null, 0, STAFF_PAGE_SIZE)).toBe(false);
+        expect(isStaffAccountPageResponse({ ...valid, content: {} }, 0, STAFF_PAGE_SIZE)).toBe(false);
+        expect(isStaffAccountPageResponse({ ...valid, page: -1 }, 0, STAFF_PAGE_SIZE)).toBe(false);
+        expect(isStaffAccountPageResponse({ ...valid, page: 0.5 }, 0, STAFF_PAGE_SIZE)).toBe(false);
+        expect(isStaffAccountPageResponse({ ...valid, size: 0 }, 0, STAFF_PAGE_SIZE)).toBe(false);
+        expect(isStaffAccountPageResponse({ ...valid, size: 21 }, 0, STAFF_PAGE_SIZE)).toBe(false);
+        expect(isStaffAccountPageResponse({ ...valid, totalElements: -1 }, 0, STAFF_PAGE_SIZE)).toBe(false);
+        expect(isStaffAccountPageResponse({ ...valid, totalElements: 1.5 }, 0, STAFF_PAGE_SIZE)).toBe(false);
+        expect(isStaffAccountPageResponse({ ...valid, totalPages: -1 }, 0, STAFF_PAGE_SIZE)).toBe(false);
+        expect(isStaffAccountPageResponse({ ...valid, totalPages: 2 }, 0, STAFF_PAGE_SIZE)).toBe(false);
+        expect(isStaffAccountPageResponse({ ...valid, page: 1 }, 0, STAFF_PAGE_SIZE)).toBe(false);
+        expect(isStaffAccountPageResponse({
+            ...valid,
+            page: 1,
+            totalElements: 1,
+            totalPages: 1,
+        }, 1, STAFF_PAGE_SIZE)).toBe(false);
+    });
+
+    it("rejects malformed, incomplete or duplicate staff records", () => {
+        const invalidRecords: unknown[] = [
+            { ...account(1), id: 0 },
+            { ...account(1), id: -1 },
+            { ...account(1), id: "1" },
+            { ...account(1), id: Number.MAX_SAFE_INTEGER + 1 },
+            { ...account(1), displayName: " " },
+            { ...account(1), displayName: 42 },
+            { ...account(1), email: "" },
+            { ...account(1), email: 42 },
+            { ...account(1), role: "CUSTOMER" },
+            { ...account(1), role: "ADMIN" },
+            { ...account(1), role: 42 },
+            { ...account(1), accountStatus: "UNKNOWN" },
+            { ...account(1), accountStatus: 42 },
+            { ...account(1), createdAt: "not-a-date" },
+            { ...account(1), createdAt: "2030-02-30T00:00:00Z" },
+            { ...account(1), createdAt: 2030 },
+        ];
+        for (const record of invalidRecords) {
+            expect(isStaffAccountPageResponse({
+                ...validPagePayload(),
+                content: [record],
+            }, 0, STAFF_PAGE_SIZE)).toBe(false);
+        }
+
+        for (const field of ["id", "displayName", "email", "role", "accountStatus", "createdAt"]) {
+            const incomplete: Record<string, unknown> = { ...account(1) };
+            delete incomplete[field];
+            expect(isStaffAccountPageResponse({
+                ...validPagePayload(),
+                content: [incomplete],
+            }, 0, STAFF_PAGE_SIZE)).toBe(false);
+        }
+
+        expect(isStaffAccountPageResponse({
+            ...validPagePayload(),
+            content: [account(1), account(1)],
+            totalElements: 2,
+            totalPages: 1,
+        }, 0, STAFF_PAGE_SIZE)).toBe(false);
+    });
+
+    it("rejects an empty or malformed success body and exposes a safe retry state", async () => {
+        const emptyResponseFetch = vi.fn<typeof fetch>()
+            .mockResolvedValue(new Response(null, { status: 200 }));
+        vi.stubGlobal("fetch", emptyResponseFetch);
+        await expect(fetchStaffAccountPage(0, "ALL")).rejects.toMatchObject({ status: 502 });
+
+        const malformedResponseFetch = vi.fn<typeof fetch>()
+            .mockResolvedValue(new Response("{", {
+                status: 200,
+                headers: { "content-type": "application/json" },
+            }));
+        vi.stubGlobal("fetch", malformedResponseFetch);
+        await expect(fetchStaffAccountPage(0, "ALL")).rejects.toMatchObject({ status: 502 });
+
+        const safeMessage = staffListErrorMessage(new ApiError(502, "private response")).message;
+        const markup = renderList({ errorMessage: safeMessage });
+        expect(markup).toContain('role="alert"');
+        expect(markup).toContain(">Retry</button>");
+        expect(markup).not.toContain("private response");
+    });
+
+    it("rejects pagination combinations that cannot represent the requested page", () => {
+        const pageWithTooManyRows = {
+            content: Array.from({ length: 2 }, (_, index) => account(index + 1)),
+            page: 0,
+            size: 1,
+            totalElements: 2,
+            totalPages: 2,
+        };
+        expect(isStaffAccountPageResponse(pageWithTooManyRows, 0, 1)).toBe(false);
+        expect(isStaffAccountPageResponse({
+            content: [],
+            page: 1,
+            size: STAFF_PAGE_SIZE,
+            totalElements: 0,
+            totalPages: 0,
+        }, 1, STAFF_PAGE_SIZE)).toBe(false);
     });
 
     it("shows loading, empty and error states with a retry action", () => {
@@ -175,6 +314,27 @@ describe("staff list query and pagination contract", () => {
         });
         expect(lastPageMarkup).not.toMatch(/<button[^>]*disabled=""[^>]*aria-label="Previous page of staff accounts"/);
         expect(lastPageMarkup).toMatch(/<button[^>]*disabled=""[^>]*aria-label="Next page of staff accounts"/);
+    });
+
+    it("renders a reissue action only for pending staff and requires confirmation", () => {
+        const records = [
+            account(1, "DOCTOR", "PENDING_ACTIVATION"),
+            account(2, "MANAGER", "ACTIVE"),
+            account(3, "MANAGER", "DEACTIVATED"),
+        ];
+        const listMarkup = renderList({ result: pageResponse(records) });
+        expect(listMarkup.match(/>Reissue code<\/button>/g)).toHaveLength(1);
+        expect(listMarkup).not.toContain("Reissue activation code?");
+
+        const confirmMarkup = renderList({
+            result: pageResponse(records),
+            reissueConfirmationId: 1,
+        });
+        expect(confirmMarkup).toContain("Reissue activation code?");
+        expect(confirmMarkup).toContain("previous code will become invalid");
+        expect(confirmMarkup).toContain("Transfer the replacement securely");
+        expect(confirmMarkup).toContain(">Cancel</button>");
+        expect(confirmMarkup).toContain(">Confirm</button>");
     });
 });
 

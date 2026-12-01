@@ -77,6 +77,28 @@ These are project progress statuses, not claims that assignment requirements are
 - `npx tsc --noEmit --incremental false`, `npm run lint`, and `git diff --check` passed.
 - Server-rendered tests cover presentation states and pagination controls; browser interaction, responsive viewport behavior, live API, and database behavior were not tested. No database, service, backend, migration, CI/CD, deployment, or infrastructure operation occurred; no commit or push was created.
 
+## Stage 3C.2D admin activation-code reissue UI — 1 December 2026
+
+- **Status:** COMPLETED FOR THE AUTHORIZED FRONTEND SOURCE AND MOCKED TEST SCOPE.
+- Added a Reissue action only for valid-ID DOCTOR/MANAGER accounts with `PENDING_ACTIVATION`, with a per-request in-flight guard and disabled actions while processing.
+- Added an inline Cancel/Confirm step explaining that reissue invalidates the prior code and that the replacement must be transferred securely and is displayed once.
+- Reissue uses the shared `apiPost` with no body and the verified response fields `staffAccountId`, `activationCode`, and `expiresAt`; no BFF, API helper, contract, backend, or public activation changes were made.
+- Added a transient replacement-code panel with expiry, Copy, Dismiss, and safe clipboard-failure guidance. The code survives list refresh; page unmount, dismissal, and 401 remove transient state.
+- Successful reissue refreshes the list without changing page or status. 404/409 refresh the list; required errors use safe messages, and 401 clears transient codes and redirects to login.
+- Focused reissue and staff UI tests passed 49 cases; the complete frontend Vitest suite passed 203 tests across 8 files.
+- TypeScript, ESLint, and `git diff --check` passed. Tests use the Node Vitest environment; browser interaction and live backend behavior were not exercised. No service/database/migration/deployment operation occurred; no commit or push was created.
+
+## Stage 3C.2E.1 targeted frontend corrections — 1 December 2026
+
+- **Status:** COMPLETED FOR THE AUTHORIZED FRONTEND SOURCE AND NODE-BASED TEST SCOPE.
+- Added an account-ID-only lifecycle reducer. A confirmed reissue immediately hides the matching creation-code display; another account's creation code is unaffected. Cancelling before Confirm does not invalidate or hide the code.
+- If a confirmed reissue fails, the old matching code remains hidden because the backend may have invalidated it despite the failed response. Success displays the validated replacement and refreshes the list without clearing the replacement.
+- A 401 from creation, listing, or reissue clears the creation and replacement code state before redirecting to `/login`.
+- Creation success responses are runtime-validated for all required fields and allowed role/status values. Empty, malformed, missing, mistyped, invalid-ID, invalid-role/status, and invalid-date responses fail with a safe message before the form receives a code.
+- Listing responses and each staff summary are runtime-validated, including safe IDs, allowed role/status, ISO offset date-times, page/size matching, totals, row bounds, and internally consistent page counts. Invalid payloads use the existing safe list error and Retry state.
+- Focused staff create/list/reissue suite passed 93 tests across 3 files; full frontend Vitest suite passed 247 tests across 8 files. `npx tsc --noEmit --incremental false`, `npm run lint`, and `git diff --check` passed.
+- Tests use the existing Node Vitest environment, with API mocks, reducer lifecycle coverage, and server-rendered checks; no browser interaction or live backend test was run. No dependency, shared API/contract, BFF, backend, database, migration, CI/CD, deployment, or infrastructure change occurred. No commit or push was created.
+
 ## Stage 2F JWT request-time account and role validation — 1 December 2026
 
 - **Status:** COMPLETED FOR THE AUTHORIZED SOURCE AND TEST SCOPE.
