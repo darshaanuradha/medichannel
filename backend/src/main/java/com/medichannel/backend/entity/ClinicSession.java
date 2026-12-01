@@ -21,6 +21,9 @@ public class ClinicSession {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @Column(name = "doctor_id", nullable = false)
+    private Long doctorId;
+
     @Column(name = "session_date", nullable = false)
     private LocalDate sessionDate;
 
@@ -50,6 +53,10 @@ public class ClinicSession {
 
     public Long getId() {
         return id;
+    }
+
+    public Long getDoctorId() {
+        return doctorId;
     }
 
     public LocalDate getSessionDate() {
