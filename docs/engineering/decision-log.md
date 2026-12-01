@@ -206,3 +206,14 @@ Record significant project decisions with their reason and effect. Each entry st
 - **Security review:** The bounded review found no actionable vulnerabilities in the Stage 2E changes.
 - **Operational limitations:** Proxy topology is unverified; behind a proxy, the socket peer may group clients. All instances must use the same active HMAC key version; coordinate rotations so no mixed key versions serve the same window and switch at a UTC hourly boundary. Cleanup is unscheduled. Existing, shared, and production databases and live multiple-instance behavior were not accessed or verified.
 - **Boundary:** No existing database, CI/CD, deployment, hosting, AWS/EC2, Nginx, systemd, or production configuration was accessed or changed. No commit or push was created.
+
+## DEC-021 — Enforce JWT account status and role on every request
+
+- **Date:** 1 December 2026
+- **Decision maker:** User, through Stage 2F implementation authorization.
+- **Status:** IMPLEMENTED AND VERIFIED IN SOURCE, FOCUSED TESTS, AND A FRESH DISPOSABLE POSTGRESQL CLUSTER.
+- **Sequence:** Preserve JWT signature/expiry/claims validation, then JTI revocation lookup, then a narrow read-only PostgreSQL lookup. Missing or malformed subject/role are rejected before database lookup. Missing user, PENDING_ACTIVATION, DEACTIVATED, invalid database role, and token/database role mismatch produce generic 401 responses. Revocation or account lookup database failures return 503. Invalid and unavailable security paths set `Cache-Control: no-store` and do not issue replacement JWTs.
+- **Authority:** Use the database role for Spring authorities only after exact equality with the token role. No cache, local status snapshot, or asynchronous lookup is used.
+- **Data/implementation:** Reuse V6 `users.account_status` and existing canonical role constraints. Add only a narrow repository projection; no entity change or migration is needed.
+- **Verification:** The targeted filter/MVC suite passed 77 tests. The disposable PostgreSQL runner passed 1 migration, 9 integration, and 193 focused regression tests with 0 failures/errors/skips, including immediate projection of status and role updates.
+- **Boundary:** No existing/local/shared/production database was accessed, no migration was modified or applied to an existing database, and no CI/CD, deployment, hosting, AWS/EC2, Nginx, systemd, commit, or push occurred.

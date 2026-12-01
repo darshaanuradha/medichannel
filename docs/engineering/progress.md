@@ -20,6 +20,15 @@
 
 These are project progress statuses, not claims that assignment requirements are complete. Detailed requirement-by-requirement statuses are in [requirements-traceability.md](./requirements-traceability.md).
 
+## Stage 2F JWT request-time account and role validation — 1 December 2026
+
+- **Status:** COMPLETED FOR THE AUTHORIZED SOURCE AND TEST SCOPE.
+- **Validation sequence:** JWT signature/claims/expiry first, canonical role and positive subject parsing second, JTI revocation lookup third, and a narrow PostgreSQL role/account-status projection fourth. Missing, malformed, invalid, revoked, missing-user, inactive, and role-mismatched authentication is rejected generically with HTTP 401 and `Cache-Control: no-store`. Revocation or user lookup `DataAccessException` returns HTTP 503 no-store and stops the filter chain; no replacement JWT is issued.
+- **Authority:** Spring Security uses the database role only after the token role exactly matches it and `accountStatus` is ACTIVE. Every bearer-authenticated request performs a fresh repository lookup; no status/role cache or snapshot is used.
+- **PostgreSQL evidence:** The final disposable PostgreSQL Stage 2D runner passed V1-V6 migration validation, 9 integration tests, and 193 focused auth/security/provisioning regression tests, all 0 failures/errors/skips. The 9 integration tests include a live projection test that changes PENDING_ACTIVATION to ACTIVE with a role change, then DEACTIVATED, and observes the current database values immediately.
+- **Focused evidence:** `JwtAuthenticationFilterTest,SecurityConfigAuthorizationTest,AdminStaffAccountControllerTest,StaffActivationControllerTest` passed 77 tests (0 failures/errors/skips). Revocation lookup and current-user lookup outage tests fail closed with 503.
+- **Limitations:** HTTP 503 behavior and live role/status changes are verified in unit/disposable-PostgreSQL coverage, not against a shared or production database or a live multi-instance deployment.
+
 ## Stage 2D staff account activation — 30 November 2026
 
 - **Status:** COMPLETED FOR THIS STAGE; DATABASE CONCURRENT-PERSISTENCE BEHAVIOR NOT VERIFIED.

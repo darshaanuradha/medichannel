@@ -2,6 +2,7 @@
 package com.medichannel.backend.config;
 
 import com.medichannel.backend.security.JwtAuthenticationFilter;
+import com.medichannel.backend.repository.UserRepository;
 import com.medichannel.backend.service.JwtService;
 import com.medichannel.backend.service.RevokedTokenService;
 import jakarta.servlet.http.HttpServletResponse;
@@ -22,7 +23,8 @@ public class SecurityConfig {
     public SecurityFilterChain securityFilterChain(
             HttpSecurity http,
             JwtService jwtService,
-            RevokedTokenService revokedTokenService) throws Exception {
+            RevokedTokenService revokedTokenService,
+            UserRepository userRepository) throws Exception {
 
         http
                 .csrf(csrf -> csrf.disable())
@@ -70,7 +72,7 @@ public class SecurityConfig {
                         }));
 
         http.addFilterBefore(
-                new JwtAuthenticationFilter(jwtService, revokedTokenService),
+                new JwtAuthenticationFilter(jwtService, revokedTokenService, userRepository),
                 UsernamePasswordAuthenticationFilter.class);
 
         return http.build();

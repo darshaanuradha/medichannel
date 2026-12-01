@@ -46,9 +46,9 @@ The login service implements the approved five-failure/15-minute lockout and the
 
 Issued access tokens include a random `jti`; the filter checks PostgreSQL revocation state on each accepted request, and logout revokes only the current token ID/expiry. V5's `public.revoked_tokens` and `expires_at` index were verified on local `medichannel_dev`. Synthetic local logout/revocation was exercised, and focused unit tests passed. No raw JWT is stored. Concurrent PostgreSQL behavior and other environments remain unverified. No cleanup scheduler was added; a separately reviewed maintenance task can remove records after expiry because JWT expiry is checked before revocation lookup.
 
-### Account status is integrated for login; JWT request-time enforcement remains
+### Stage 2F request-time account and role validation is implemented
 
-On 30 November 2026, `User` was changed to map V6 `account_status` as a string enum and no longer maps legacy `active`. The V6 trigger is the compatibility bridge for old active-only application versions. User creation explicitly assigns `ACTIVE`, and login rejects other statuses; 90 focused tests passed. Stage 2D.1 applied and verified V1–V6 only on a fresh disposable PostgreSQL test cluster. V6 remains unverified on local `medichannel_dev`, shared databases, and production. The JWT filter still does not reload current account status or role for each authenticated request; that behavior is explicitly outside Stage 2A and remains required before account deactivation/role changes can invalidate existing tokens immediately.
+On 1 December 2026, the JWT filter was updated to perform a narrow read-only PostgreSQL projection lookup after JWT and JTI checks on every authenticated request. It rejects missing users, non-ACTIVE statuses, database-role mismatches, and database lookup failures. Database failures and revocation lookup failures return 503; invalid JWT/account state returns generic 401 with `Cache-Control: no-store`. Disposable PostgreSQL coverage observed immediate status/role changes. Shared, local `medichannel_dev`, production, and live multi-instance behavior remain unverified. No migration or schema change was needed.
 
 ### Stage 2E rate limiting is verified only on disposable PostgreSQL
 

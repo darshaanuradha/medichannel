@@ -18,6 +18,7 @@ import com.medichannel.backend.entity.StaffActivationCode;
 import com.medichannel.backend.entity.User;
 import com.medichannel.backend.repository.AuditLogRepository;
 import com.medichannel.backend.repository.StaffActivationCodeRepository;
+import com.medichannel.backend.repository.AuthenticatedUserView;
 import com.medichannel.backend.repository.UserRepository;
 import com.medichannel.backend.service.ActivationCodeHmacService;
 import com.medichannel.backend.service.AuthenticationService;
@@ -488,6 +489,38 @@ class StaffActivationPostgresIntegrationTest {
                 () -> authenticationService.authenticate(
                         new com.medichannel.backend.dto.LoginRequest(
                                 fixture.email(), "Permanent-Password1")));
+    }
+
+    @Test
+    void requestTimeProjectionReadsCurrentStatusAndRoleFromPostgres() {
+        Fixture fixture = createFixture("stage2f-current-account", "DOCTOR");
+        User user = userRepository.findById(fixture.userId()).orElseThrow();
+
+        AuthenticatedUserView pending =
+                userRepository.findAuthenticationViewById(fixture.userId()).orElseThrow();
+        assertEquals(AccountStatus.PENDING_ACTIVATION, pending.accountStatus());
+        assertEquals("DOCTOR", pending.role());
+
+        user.setAccountStatus(AccountStatus.ACTIVE);
+        user.setRole("MANAGER");
+        userRepository.saveAndFlush(user);
+
+        AuthenticatedUserView changed =
+                userRepository.findAuthenticationViewById(fixture.userId()).orElseThrow();
+        assertEquals(AccountStatus.ACTIVE, changed.accountStatus());
+        assertEquals("MANAGER", changed.role());
+
+        user.setAccountStatus(AccountStatus.DEACTIVATED);
+        userRepository.saveAndFlush(user);
+
+        AuthenticatedUserView deactivated =
+                userRepository.findAuthenticationViewById(fixture.userId()).orElseThrow();
+        assertEquals(AccountStatus.DEACTIVATED, deactivated.accountStatus());
+        assertEquals("MANAGER", deactivated.role());
+        assertFalse(jdbcTemplate.queryForObject(
+                "SELECT active FROM public.users WHERE id = ?",
+                Boolean.class,
+                fixture.userId()));
     }
 
     private void mockMvcNoStoreBadRequest(String email, String activationCode)

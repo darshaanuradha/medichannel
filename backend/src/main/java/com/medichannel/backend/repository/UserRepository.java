@@ -11,6 +11,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Transactional;
 
 public interface UserRepository extends JpaRepository<User, Long> {
 
@@ -20,6 +21,18 @@ public interface UserRepository extends JpaRepository<User, Long> {
     @Query("select user.accountStatus from User user where user.emailHmac = :emailHmac")
     Optional<AccountStatus> findAccountStatusByEmailHmac(
             @Param("emailHmac") String emailHmac);
+
+    @Transactional(readOnly = true)
+    @Query("""
+            select new com.medichannel.backend.repository.AuthenticatedUserView(
+                user.role,
+                user.accountStatus
+            )
+            from User user
+            where user.id = :userId
+            """)
+    Optional<AuthenticatedUserView> findAuthenticationViewById(
+            @Param("userId") Long userId);
 
     Optional<User> findByEmailHmac(String emailHmac);
 

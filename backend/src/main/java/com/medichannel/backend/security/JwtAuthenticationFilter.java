@@ -2,6 +2,9 @@ package com.medichannel.backend.security;
 
 import com.medichannel.backend.service.JwtService;
 import com.medichannel.backend.service.RevokedTokenService;
+import com.medichannel.backend.repository.AuthenticatedUserView;
+import com.medichannel.backend.repository.UserRepository;
+import com.medichannel.backend.entity.AccountStatus;
 import com.nimbusds.jwt.JWTClaimsSet;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -9,6 +12,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import org.springframework.dao.DataAccessException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -26,10 +30,15 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private final JwtService jwtService;
     private final RevokedTokenService revokedTokenService;
+    private final UserRepository userRepository;
 
-    public JwtAuthenticationFilter(JwtService jwtService, RevokedTokenService revokedTokenService) {
+    public JwtAuthenticationFilter(
+            JwtService jwtService,
+            RevokedTokenService revokedTokenService,
+            UserRepository userRepository) {
         this.jwtService = jwtService;
         this.revokedTokenService = revokedTokenService;
+        this.userRepository = userRepository;
     }
 
     @Override
@@ -95,11 +104,34 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             return;
         }
 
+        Optional<AuthenticatedUserView> currentUser;
+        try {
+            currentUser = userRepository.findAuthenticationViewById(userId);
+        } catch (DataAccessException exception) {
+            rejectUnavailable(request, response);
+            return;
+        }
+
+        if (currentUser.isEmpty()) {
+            reject(request, response);
+            return;
+        }
+
+        AuthenticatedUserView view = currentUser.orElseThrow();
+        if (view.accountStatus() != AccountStatus.ACTIVE
+                || !CANONICAL_ROLES.contains(view.role())
+                || !view.role().equals(role)) {
+            reject(request, response);
+            return;
+        }
+
+        String databaseRole = view.role();
+
         UsernamePasswordAuthenticationToken authentication =
                 new UsernamePasswordAuthenticationToken(
                         userId,
                         null,
-                        List.of(new SimpleGrantedAuthority("ROLE_" + role)));
+                        List.of(new SimpleGrantedAuthority("ROLE_" + databaseRole)));
         authentication.setDetails(new JwtAuthenticationDetails(
                 jti, claims.getExpirationTime().toInstant()));
         SecurityContext context = SecurityContextHolder.createEmptyContext();
@@ -141,9 +173,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private static void reject(HttpServletRequest request, HttpServletResponse response) {
         SecurityContextHolder.clearContext();
-        if (isStaffAccountRequest(request)) {
-            response.setHeader("Cache-Control", "no-store");
-        }
+        response.setHeader("Cache-Control", "no-store");
         response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
     }
 
@@ -151,15 +181,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             HttpServletRequest request,
             HttpServletResponse response) {
         SecurityContextHolder.clearContext();
-        if (isStaffAccountRequest(request)) {
-            response.setHeader("Cache-Control", "no-store");
-        }
+        response.setHeader("Cache-Control", "no-store");
         response.setStatus(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
-    }
-
-    private static boolean isStaffAccountRequest(HttpServletRequest request) {
-        String path = request.getRequestURI();
-        return path != null
-                && path.startsWith("/api/v1/admin/staff-accounts");
     }
 }

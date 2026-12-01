@@ -14,6 +14,7 @@ import com.medichannel.backend.controller.StaffActivationController;
 import com.medichannel.backend.config.RateLimitWebMvcConfiguration;
 import com.medichannel.backend.dto.ActivateStaffRequest;
 import com.medichannel.backend.exception.PasswordComplexityException;
+import com.medichannel.backend.repository.UserRepository;
 import com.medichannel.backend.service.RateLimitEnforcementService;
 import com.medichannel.backend.service.RateLimitExceededException;
 import com.medichannel.backend.service.RateLimitPurpose;
@@ -45,6 +46,9 @@ class StaffActivationControllerTest {
 
     @MockitoBean
     private com.medichannel.backend.service.RevokedTokenService revokedTokenService;
+
+    @MockitoBean
+    private UserRepository userRepository;
 
     @MockitoBean
     private UserDetailsService userDetailsService;

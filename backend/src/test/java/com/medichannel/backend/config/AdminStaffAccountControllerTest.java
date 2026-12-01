@@ -21,6 +21,8 @@ import com.medichannel.backend.dto.StaffAccountPageResponse;
 import com.medichannel.backend.dto.StaffAccountRole;
 import com.medichannel.backend.dto.StaffAccountSummary;
 import com.medichannel.backend.entity.AccountStatus;
+import com.medichannel.backend.repository.AuthenticatedUserView;
+import com.medichannel.backend.repository.UserRepository;
 import com.medichannel.backend.service.AdminStaffAccountService;
 import com.medichannel.backend.service.JwtService;
 import com.medichannel.backend.service.RateLimitExceededException;
@@ -33,6 +35,7 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.Date;
 import java.util.List;
+import java.util.Optional;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -54,6 +57,9 @@ class AdminStaffAccountControllerTest {
 
     @MockitoBean
     private RevokedTokenService revokedTokenService;
+
+    @MockitoBean
+    private UserRepository userRepository;
 
     @MockitoBean
     private AdminStaffAccountService staffAccountService;
@@ -396,6 +402,8 @@ class AdminStaffAccountControllerTest {
                 .build());
         when(revokedTokenService.isRevoked("synthetic-" + role + "-jti"))
                 .thenReturn(false);
+        when(userRepository.findAuthenticationViewById(42L))
+                .thenReturn(Optional.of(new AuthenticatedUserView(role, AccountStatus.ACTIVE)));
         return token;
     }
 
