@@ -99,6 +99,16 @@ These are project progress statuses, not claims that assignment requirements are
 - Focused staff create/list/reissue suite passed 93 tests across 3 files; full frontend Vitest suite passed 247 tests across 8 files. `npx tsc --noEmit --incremental false`, `npm run lint`, and `git diff --check` passed.
 - Tests use the existing Node Vitest environment, with API mocks, reducer lifecycle coverage, and server-rendered checks; no browser interaction or live backend test was run. No dependency, shared API/contract, BFF, backend, database, migration, CI/CD, deployment, or infrastructure change occurred. No commit or push was created.
 
+## Stage 3C.2G activation-code secret cleanup — 1 December 2026
+
+- **Status:** COMPLETED FOR THE AUTHORIZED FRONTEND SOURCE AND NODE-BASED TEST SCOPE.
+- `StaffCreateForm` removes the original creation response from its React state when the parent lifecycle reports the confirmed, matching account ID. The associated copy-status message is cleared before the invalidation render commits; unrelated account responses remain untouched.
+- Cleanup begins only after Confirm invokes the existing reissue-start callback. Opening or cancelling confirmation does not change lifecycle state. Once confirmed, the old code remains removed after request failure; no replacement is set unless a valid reissue response succeeds.
+- Success continues to show the replacement code and refresh the staff list without clearing it. Existing 401 key-remount and lifecycle reset behavior, dismissal, and unmount cleanup remain unchanged.
+- Focused command: `npx vitest run tests/staff-create-ui.test.ts tests/staff-list-ui.test.ts tests/staff-reissue-ui.test.ts` — 93 tests passed across 3 files.
+- Complete frontend command: `npm test` — 247 tests passed across 8 files. `npx tsc --noEmit --incremental false` passed. `npm run lint` passed. `git diff --check` passed.
+- Tests use the configured Node Vitest environment; no browser interaction or live backend behavior was tested. No dependency, shared API/contract, BFF, backend, database, migration, CI/CD, deployment, or infrastructure change occurred. No commit or push was created.
+
 ## Stage 2F JWT request-time account and role validation — 1 December 2026
 
 - **Status:** COMPLETED FOR THE AUTHORIZED SOURCE AND TEST SCOPE.

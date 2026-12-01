@@ -9,7 +9,10 @@ import type {
     CreatedStaffAccountResponse,
     StaffRole,
 } from "@/lib/staff-contract";
-import { visibleCreatedActivationCode } from "@/components/admin/staff-code-lifecycle";
+import {
+    removeInvalidatedCreatedResponse,
+    visibleCreatedActivationCode,
+} from "@/components/admin/staff-code-lifecycle";
 
 export interface StaffCreateValues {
     displayName: string;
@@ -172,6 +175,21 @@ export default function StaffCreateForm({
     const [submitting, setSubmitting] = useState(false);
     const [created, setCreated] = useState<CreatedStaffAccountResponse | null>(null);
     const [copyMessage, setCopyMessage] = useState("");
+    const [observedInvalidatedCodeAccountId, setObservedInvalidatedCodeAccountId] = useState(
+        invalidatedCodeAccountId,
+    );
+
+    // Apply the parent invalidation before this render can expose the matching response.
+    if (observedInvalidatedCodeAccountId !== invalidatedCodeAccountId) {
+        setObservedInvalidatedCodeAccountId(invalidatedCodeAccountId);
+        if (created?.id === invalidatedCodeAccountId) {
+            setCreated(removeInvalidatedCreatedResponse(
+                created,
+                invalidatedCodeAccountId,
+            ));
+            setCopyMessage("");
+        }
+    }
 
     function updateValue(field: keyof StaffCreateValues, value: string) {
         setValues((current) => ({

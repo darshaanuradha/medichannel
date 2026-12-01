@@ -15,6 +15,13 @@ export const initialStaffCodeLifecycleState: StaffCodeLifecycleState = {
     reissuedCode: null,
 };
 
+export function removeInvalidatedCreatedResponse(
+    created: CreatedStaffAccountResponse | null,
+    invalidatedAccountId: number | null,
+): CreatedStaffAccountResponse | null {
+    return created?.id === invalidatedAccountId ? null : created;
+}
+
 export type StaffCodeLifecycleAction =
     | { type: "creation-succeeded"; accountId: number }
     | { type: "creation-dismissed"; accountId: number }

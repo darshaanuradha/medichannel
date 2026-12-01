@@ -12,6 +12,7 @@ import {
 import { createStaffAccount } from "@/components/admin/StaffCreateForm";
 import {
     initialStaffCodeLifecycleState,
+    removeInvalidatedCreatedResponse,
     staffCodeLifecycleReducer,
     visibleCreatedActivationCode,
 } from "@/components/admin/staff-code-lifecycle";
@@ -151,8 +152,13 @@ describe("creation-to-reissue code lifecycle", () => {
             type: "reissue-confirmed",
             accountId: createdResponse.id,
         });
-        expect(visibleCreatedActivationCode(
+        const clearedCreatedResponse = removeInvalidatedCreatedResponse(
             createdResponse,
+            state.invalidatedCreatedAccountId,
+        );
+        expect(clearedCreatedResponse).toBeNull();
+        expect(visibleCreatedActivationCode(
+            clearedCreatedResponse,
             state.invalidatedCreatedAccountId,
         )).toBeNull();
         expect(state.reissuedCode).toBeNull();
@@ -170,7 +176,7 @@ describe("creation-to-reissue code lifecycle", () => {
         expect(markup).toContain("synthetic-code-A2");
         expect(markup).not.toContain("synthetic-code-A1");
         expect(visibleCreatedActivationCode(
-            createdResponse,
+            clearedCreatedResponse,
             state.invalidatedCreatedAccountId,
         )).toBeNull();
         await expect(fetchStaffAccountPage(0, "ALL")).resolves.toMatchObject({
@@ -185,6 +191,18 @@ describe("creation-to-reissue code lifecycle", () => {
             }),
         );
         expect(afterListRefreshMarkup).toContain("synthetic-code-A2");
+        const unrelatedCreation: CreatedStaffAccountResponse = {
+            ...ORIGINAL_CREATION_RESPONSE,
+            id: 13,
+            activationCode: "synthetic-code-B1",
+        };
+        expect(visibleCreatedActivationCode(
+            removeInvalidatedCreatedResponse(
+                unrelatedCreation,
+                state.invalidatedCreatedAccountId,
+            ),
+            state.invalidatedCreatedAccountId,
+        )?.activationCode).toBe("synthetic-code-B1");
         expect(fetchMock).toHaveBeenCalledTimes(5);
 
         state = staffCodeLifecycleReducer(state, { type: "replacement-dismissed" });
@@ -219,6 +237,10 @@ describe("creation-to-reissue code lifecycle", () => {
             id: 13,
             activationCode: "synthetic-code-B1",
         };
+        expect(removeInvalidatedCreatedResponse(
+            unrelatedCreation,
+            state.invalidatedCreatedAccountId,
+        )).toBe(unrelatedCreation);
         expect(visibleCreatedActivationCode(
             unrelatedCreation,
             state.invalidatedCreatedAccountId,
@@ -227,6 +249,21 @@ describe("creation-to-reissue code lifecycle", () => {
     });
 
     it("does not create replacement state when the reissue request fails", async () => {
+        const confirmed = staffCodeLifecycleReducer(
+            staffCodeLifecycleReducer(initialStaffCodeLifecycleState, {
+                type: "creation-succeeded",
+                accountId: ORIGINAL_CREATION_RESPONSE.id,
+            }),
+            {
+                type: "reissue-confirmed",
+                accountId: ORIGINAL_CREATION_RESPONSE.id,
+            },
+        );
+        const createdResponseAfterConfirmation = removeInvalidatedCreatedResponse(
+            ORIGINAL_CREATION_RESPONSE,
+            confirmed.invalidatedCreatedAccountId,
+        );
+
         const fetchMock = vi.fn<typeof fetch>()
             .mockResolvedValueOnce(new Response(JSON.stringify({
                 csrfToken: "E".repeat(43),
@@ -239,12 +276,9 @@ describe("creation-to-reissue code lifecycle", () => {
             }));
         vi.stubGlobal("fetch", fetchMock);
 
-        const confirmed = staffCodeLifecycleReducer(initialStaffCodeLifecycleState, {
-            type: "reissue-confirmed",
-            accountId: 12,
-        });
         await expect(reissueStaffActivationCode(12)).rejects.toMatchObject({ status: 503 });
         expect(confirmed.reissuedCode).toBeNull();
+        expect(createdResponseAfterConfirmation).toBeNull();
     });
 
     it("clears every transient code reference on unauthorized state", () => {

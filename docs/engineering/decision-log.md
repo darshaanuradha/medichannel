@@ -238,9 +238,9 @@ Record significant project decisions with their reason and effect. Each entry st
 - **Date:** 1 December 2026
 - **Decision maker:** User, through Stage 3C.2E.1 requirements.
 - **Status:** IMPLEMENTED AND VERIFIED IN SOURCE AND NODE-BASED TESTS.
-- **Coordination:** Keep creation-code values local to the creation form. The parent coordinates only account IDs and reissue response state. A confirmed reissue hides the creation code only when its account ID matches; unrelated creation codes remain visible.
+- **Coordination:** Keep creation-code values local to the creation form. The parent coordinates only account IDs and reissue response state. A confirmed reissue removes the matching creation response from form state before the invalidation render commits; unrelated creation codes remain untouched.
 - **Cancellation/failure:** Opening or cancelling the confirmation does not clear a code. Once Confirm starts the request, the matching old code stays cleared even on failure because the server may have invalidated it. A successful response displays the replacement, which is not removed by list refresh.
 - **Session expiry:** A 401 on create, list, or reissue clears both transient code states before redirecting to login.
 - **Validation:** Validate creation and list response shapes at the frontend staff feature boundary; preserve the shared API helper, contracts, BFF, and backend behavior.
-- **Verification:** Focused staff tests passed 93 cases and full frontend Vitest passed 247 tests. TypeScript, ESLint, and `git diff --check` passed. Browser interaction and live-backend behavior remain unverified.
+- **Verification:** Focused staff tests passed 93 cases and full frontend Vitest passed 247 tests. `npx tsc --noEmit --incremental false`, `npm run lint`, and `git diff --check` passed. Tests use Node Vitest; browser interaction and live-backend behavior remain unverified.
 - **Boundary:** No dependencies, shared API/contracts, BFF, backend, database, migrations, CI/CD, deployment, hosting, or infrastructure were changed; no commit or push was created.
