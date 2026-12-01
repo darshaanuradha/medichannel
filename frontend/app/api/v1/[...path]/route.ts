@@ -121,6 +121,16 @@ function isAllowedCrudRequest(
     && path[0] === "crud-tests"
     && /^[1-9]\d{0,18}$/.test(path[1]);
 
+  const doctorSessions = path.length === 2
+    && path[0] === "doctor"
+    && path[1] === "sessions";
+  const doctorSessionAppointments = path.length === 4
+    && path[0] === "doctor"
+    && path[1] === "sessions"
+    && /^[1-9]\d{0,18}$/.test(path[2])
+    && path[3] === "appointments";
+
   return (collectionPath && (method === "GET" || method === "POST"))
-    || (resourcePath && (method === "GET" || method === "PUT" || method === "DELETE"));
+    || (resourcePath && (method === "GET" || method === "PUT" || method === "DELETE"))
+    || ((doctorSessions || doctorSessionAppointments) && method === "GET");
 }

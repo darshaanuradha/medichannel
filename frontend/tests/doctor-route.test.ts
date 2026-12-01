@@ -1,0 +1,112 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { NextRequest } from "next/server";
+
+const LOCAL_BACKEND_URL = "http://localhost:8080/api/v1";
+const SESSION_TOKEN = "synthetic.session.token";
+
+beforeEach(() => {
+  vi.stubEnv("NODE_ENV", "test");
+  vi.stubEnv("MEDICHANNEL_BACKEND_URL", LOCAL_BACKEND_URL);
+  vi.stubEnv("MEDICHANNEL_DEMO_HTTP", "false");
+  vi.stubEnv("AUTH_COOKIE_SECURE", "false");
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+  vi.resetModules();
+});
+
+async function loadRoute() {
+  vi.resetModules();
+  return import("@/app/api/v1/[...path]/route");
+}
+
+function createRequest(path: string, method: string, session?: string): NextRequest {
+  const headers = new Headers();
+  if (session) {
+    headers.set("cookie", `medichannel_session=${session}`);
+  }
+  return new NextRequest(`http://localhost${path}`, { method, headers });
+}
+
+function context(path: string[]) {
+  return { params: Promise.resolve({ path }) };
+}
+
+describe("doctor BFF routes", () => {
+  it("forwards the session list with a server-side Bearer header", async () => {
+    const route = await loadRoute();
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(JSON.stringify({ content: [] }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const response = await route.GET(
+      createRequest("/api/v1/doctor/sessions", "GET", SESSION_TOKEN),
+      context(["doctor", "sessions"]),
+    );
+
+    expect(response.status).toBe(200);
+    expect(String(fetchMock.mock.calls[0][0])).toBe(`${LOCAL_BACKEND_URL}/doctor/sessions`);
+    expect(new Headers(fetchMock.mock.calls[0][1]?.headers).get("authorization"))
+      .toBe(`Bearer ${SESSION_TOKEN}`);
+  });
+
+  it("forwards appointments for one numeric session id", async () => {
+    const route = await loadRoute();
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(JSON.stringify({ content: [] }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await route.GET(
+      createRequest("/api/v1/doctor/sessions/7/appointments", "GET", SESSION_TOKEN),
+      context(["doctor", "sessions", "7", "appointments"]),
+    );
+
+    expect(String(fetchMock.mock.calls[0][0]))
+      .toBe(`${LOCAL_BACKEND_URL}/doctor/sessions/7/appointments`);
+  });
+
+  it("rejects non-numeric session ids without calling the backend", async () => {
+    const route = await loadRoute();
+    const fetchMock = vi.fn<typeof fetch>();
+    vi.stubGlobal("fetch", fetchMock);
+
+    const response = await route.GET(
+      createRequest("/api/v1/doctor/sessions/abc/appointments", "GET", SESSION_TOKEN),
+      context(["doctor", "sessions", "abc", "appointments"]),
+    );
+
+    expect(response.status).toBe(404);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("rejects writes and query strings on doctor paths", async () => {
+    const route = await loadRoute();
+    const fetchMock = vi.fn<typeof fetch>();
+    vi.stubGlobal("fetch", fetchMock);
+
+    const deleteResponse = await route.DELETE(
+      createRequest("/api/v1/doctor/sessions/7/appointments", "DELETE", SESSION_TOKEN),
+      context(["doctor", "sessions", "7", "appointments"]),
+    );
+    const queryResponse = await route.GET(
+      new NextRequest("http://localhost/api/v1/doctor/sessions?page=0", {
+        headers: { cookie: `medichannel_session=${SESSION_TOKEN}` },
+      }),
+      context(["doctor", "sessions"]),
+    );
+
+    expect(deleteResponse.status).toBe(404);
+    expect(queryResponse.status).toBe(404);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
