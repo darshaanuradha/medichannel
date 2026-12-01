@@ -26,7 +26,7 @@ public class DoctorScheduleController {
     public ResponseEntity<PageResponse<DoctorSessionResponse>> sessions(
             Authentication authentication,
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "20") int size) {
+            @RequestParam(defaultValue = "50") int size) {
         return ResponseEntity.ok(service.listSessions(userId(authentication), page, size));
     }
 
@@ -35,7 +35,7 @@ public class DoctorScheduleController {
             Authentication authentication,
             @PathVariable long sessionId,
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "20") int size) {
+            @RequestParam(defaultValue = "50") int size) {
         return ResponseEntity.ok(service.listAppointments(
                 userId(authentication), sessionId, page, size));
     }
