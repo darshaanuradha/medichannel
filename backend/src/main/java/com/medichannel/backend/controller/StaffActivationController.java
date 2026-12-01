@@ -27,8 +27,7 @@ public class StaffActivationController {
     }
 
     @PostMapping("/activate-staff")
-    public ResponseEntity<Void> activate(
-            @Valid @RequestBody ActivateStaffRequest request) {
+    public ResponseEntity<Void> activate(@Valid @RequestBody ActivateStaffRequest request) {
         staffActivationService.activate(request);
         return ResponseEntity.noContent()
                 .cacheControl(CacheControl.noStore())
@@ -74,4 +73,5 @@ public class StaffActivationController {
                 .cacheControl(CacheControl.noStore())
                 .body(Map.of("error", message));
     }
+
 }

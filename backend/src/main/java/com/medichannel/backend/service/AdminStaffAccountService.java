@@ -2,6 +2,7 @@ package com.medichannel.backend.service;
 
 import com.medichannel.backend.dto.CreateStaffAccountRequest;
 import com.medichannel.backend.dto.CreatedStaffAccountResponse;
+import com.medichannel.backend.dto.ReissuedStaffActivationCodeResponse;
 import com.medichannel.backend.dto.StaffAccountPageResponse;
 import com.medichannel.backend.dto.StaffAccountRole;
 import com.medichannel.backend.dto.StaffAccountSummary;
@@ -43,6 +44,7 @@ public class AdminStaffAccountService {
     private final EmailHmacService emailHmacService;
     private final StaffDisplayNameEncryptionService displayNameEncryptionService;
     private final ActivationCodeHmacService activationCodeHmacService;
+    private final RateLimitEnforcementService rateLimitEnforcementService;
     private final Clock clock;
     private final SecureRandom secureRandom;
 
@@ -55,7 +57,8 @@ public class AdminStaffAccountService {
             EmailEncryptionService emailEncryptionService,
             EmailHmacService emailHmacService,
             StaffDisplayNameEncryptionService displayNameEncryptionService,
-            ActivationCodeHmacService activationCodeHmacService) {
+            ActivationCodeHmacService activationCodeHmacService,
+            RateLimitEnforcementService rateLimitEnforcementService) {
         this(
                 userRepository,
                 activationCodeRepository,
@@ -65,6 +68,7 @@ public class AdminStaffAccountService {
                 emailHmacService,
                 displayNameEncryptionService,
                 activationCodeHmacService,
+                rateLimitEnforcementService,
                 Clock.systemUTC(),
                 new SecureRandom());
     }
@@ -78,6 +82,7 @@ public class AdminStaffAccountService {
             EmailHmacService emailHmacService,
             StaffDisplayNameEncryptionService displayNameEncryptionService,
             ActivationCodeHmacService activationCodeHmacService,
+            RateLimitEnforcementService rateLimitEnforcementService,
             Clock clock,
             SecureRandom secureRandom) {
         this.userRepository = Objects.requireNonNull(userRepository);
@@ -89,6 +94,8 @@ public class AdminStaffAccountService {
         this.displayNameEncryptionService =
                 Objects.requireNonNull(displayNameEncryptionService);
         this.activationCodeHmacService = Objects.requireNonNull(activationCodeHmacService);
+        this.rateLimitEnforcementService =
+                Objects.requireNonNull(rateLimitEnforcementService);
         this.clock = Objects.requireNonNull(clock);
         this.secureRandom = Objects.requireNonNull(secureRandom);
     }
@@ -104,6 +111,9 @@ public class AdminStaffAccountService {
         String displayName = normalizeDisplayName(request.displayName());
         String email = UserCreationService.normalizeEmail(request.email());
         String emailHmac = emailHmacService.computeEmailHmac(email);
+        rateLimitEnforcementService.check(
+                RateLimitPurpose.ADMIN_STAFF_CREATE,
+                adminId + ":" + emailHmac);
         Optional<User> existingUser = userRepository.findByEmailHmac(emailHmac);
         if (existingUser.isPresent()) {
             throw new UserCreationService.DuplicateEmailException();
@@ -137,6 +147,7 @@ public class AdminStaffAccountService {
 
         user.setDisplayNameCiphertext(
                 displayNameEncryptionService.encrypt(userId, displayName));
+        user.setUpdatedAt(OffsetDateTime.now(clock));
         userRepository.saveAndFlush(user);
 
         OffsetDateTime createdAt = OffsetDateTime.now(clock);
@@ -158,6 +169,54 @@ public class AdminStaffAccountService {
                 email,
                 request.role(),
                 AccountStatus.PENDING_ACTIVATION,
+                activationCode,
+                expiresAt);
+    }
+
+    @Transactional
+    public ReissuedStaffActivationCodeResponse reissueActivationCode(
+            long staffAccountId,
+            long adminId) {
+        if (adminId <= 0) {
+            throw new IllegalArgumentException("Administrator ID must be positive");
+        }
+        rateLimitEnforcementService.check(
+                RateLimitPurpose.ADMIN_ACTIVATION_REISSUE,
+                adminId + ":" + staffAccountId);
+
+        User user = userRepository.findByIdForUpdate(staffAccountId)
+                .filter(account -> isEligiblePendingStaff(account))
+                .orElseThrow(StaffActivationCodeReissueException::new);
+
+        Long userId = user.getId();
+        if (userId == null || userId <= 0) {
+            throw new StaffActivationCodeReissueException();
+        }
+
+        OffsetDateTime now = OffsetDateTime.now(clock);
+        Optional<StaffActivationCode> outstanding =
+                activationCodeRepository.findOutstandingForUpdateByUserId(userId);
+        outstanding.ifPresent(code -> {
+            code.setRevokedAt(now);
+            activationCodeRepository.saveAndFlush(code);
+        });
+
+        String activationCode = generateSecret();
+        VersionedDigest activationDigest =
+                activationCodeHmacService.computeForActiveKey(activationCode);
+        OffsetDateTime expiresAt = now.plus(ACTIVATION_CODE_LIFETIME);
+        StaffActivationCode replacement = new StaffActivationCode();
+        replacement.setUserId(userId);
+        replacement.setIssuedByUserId(adminId);
+        replacement.setCodeHmac(activationDigest.digest());
+        replacement.setKeyVersion(activationDigest.keyVersion());
+        replacement.setCreatedAt(now);
+        replacement.setExpiresAt(expiresAt);
+        activationCodeRepository.saveAndFlush(replacement);
+        auditWriter.recordActivationCodeReissued(adminId, userId);
+
+        return new ReissuedStaffActivationCodeResponse(
+                userId,
                 activationCode,
                 expiresAt);
     }
@@ -224,7 +283,16 @@ public class AdminStaffAccountService {
         return normalized;
     }
 
+    private static boolean isEligiblePendingStaff(User user) {
+        return user.getAccountStatus() == AccountStatus.PENDING_ACTIVATION
+                && STAFF_ROLES.contains(user.getRole());
+    }
+
     public static final class InvalidStaffAccountPageRequestException
+            extends RuntimeException {
+    }
+
+    public static final class StaffActivationCodeReissueException
             extends RuntimeException {
     }
 }

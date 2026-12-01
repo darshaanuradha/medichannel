@@ -2,9 +2,12 @@ package com.medichannel.backend.controller;
 
 import com.medichannel.backend.dto.CreateStaffAccountRequest;
 import com.medichannel.backend.dto.CreatedStaffAccountResponse;
+import com.medichannel.backend.dto.ReissuedStaffActivationCodeResponse;
 import com.medichannel.backend.dto.StaffAccountPageResponse;
 import com.medichannel.backend.entity.AccountStatus;
 import com.medichannel.backend.service.AdminStaffAccountService;
+import com.medichannel.backend.service.RateLimitExceededException;
+import com.medichannel.backend.service.RateLimitStoreUnavailableException;
 import com.medichannel.backend.service.UserCreationService;
 import jakarta.validation.Valid;
 import java.util.Map;
@@ -17,6 +20,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -46,6 +50,19 @@ public class AdminStaffAccountController {
                 .body(staffAccountService.create(request, adminId));
     }
 
+    @PostMapping("/{id}/activation-code")
+    public ResponseEntity<ReissuedStaffActivationCodeResponse> reissueActivationCode(
+            @PathVariable long id,
+            Authentication authentication) {
+        Long adminId = authenticatedAdminId(authentication);
+        if (adminId == null) {
+            return noStore(HttpStatus.UNAUTHORIZED, null);
+        }
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .body(staffAccountService.reissueActivationCode(id, adminId));
+    }
+
     @GetMapping
     public ResponseEntity<?> list(
             @RequestParam(defaultValue = "0") int page,
@@ -66,6 +83,25 @@ public class AdminStaffAccountController {
     @ExceptionHandler(UserCreationService.DuplicateEmailException.class)
     ResponseEntity<Map<String, String>> handleDuplicateEmail() {
         return error(HttpStatus.CONFLICT, "Staff account could not be created");
+    }
+
+    @ExceptionHandler(AdminStaffAccountService.StaffActivationCodeReissueException.class)
+    ResponseEntity<Map<String, String>> handleIneligibleReissue() {
+        return error(HttpStatus.BAD_REQUEST, "Activation code could not be reissued");
+    }
+
+    @ExceptionHandler(RateLimitExceededException.class)
+    ResponseEntity<Map<String, String>> handleRateLimitExceeded(
+            RateLimitExceededException exception) {
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                .cacheControl(CacheControl.noStore())
+                .header("Retry-After", Long.toString(exception.retryAfterSeconds()))
+                .body(Map.of("error", "Too many staff account requests"));
+    }
+
+    @ExceptionHandler(RateLimitStoreUnavailableException.class)
+    ResponseEntity<Map<String, String>> handleRateLimitUnavailable() {
+        return error(HttpStatus.SERVICE_UNAVAILABLE, "Staff account operation is temporarily unavailable");
     }
 
     @ExceptionHandler({

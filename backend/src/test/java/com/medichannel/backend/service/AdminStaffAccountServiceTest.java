@@ -14,6 +14,7 @@ import static org.mockito.Mockito.when;
 
 import com.medichannel.backend.dto.CreateStaffAccountRequest;
 import com.medichannel.backend.dto.CreatedStaffAccountResponse;
+import com.medichannel.backend.dto.ReissuedStaffActivationCodeResponse;
 import com.medichannel.backend.dto.StaffAccountRole;
 import com.medichannel.backend.entity.AccountStatus;
 import com.medichannel.backend.entity.AuditLog;
@@ -61,6 +62,7 @@ class AdminStaffAccountServiceTest {
     private EmailHmacService emailHmacService;
     private StaffDisplayNameEncryptionService displayNameEncryptionService;
     private ActivationCodeHmacService activationCodeHmacService;
+    private RateLimitEnforcementService rateLimitEnforcementService;
     private AdminStaffAccountService service;
 
     @BeforeEach
@@ -80,6 +82,8 @@ class AdminStaffAccountServiceTest {
                 org.mockito.Mockito.mock(StaffDisplayNameEncryptionService.class);
         activationCodeHmacService =
                 org.mockito.Mockito.mock(ActivationCodeHmacService.class);
+        rateLimitEnforcementService =
+                org.mockito.Mockito.mock(RateLimitEnforcementService.class);
 
         when(emailHmacService.computeEmailHmac(EMAIL)).thenReturn(EMAIL_HMAC);
         when(userRepository.findByEmailHmac(EMAIL_HMAC)).thenReturn(Optional.empty());
@@ -102,6 +106,7 @@ class AdminStaffAccountServiceTest {
                 emailHmacService,
                 displayNameEncryptionService,
                 activationCodeHmacService,
+                rateLimitEnforcementService,
                 Clock.fixed(NOW, ZoneOffset.UTC),
                 new java.security.SecureRandom());
     }
@@ -182,6 +187,90 @@ class AdminStaffAccountServiceTest {
         assertEquals("STAFF_ACCOUNT_CREATED", audit.getAction());
         assertEquals("USER", audit.getEntityType());
         assertEquals(STAFF_ID, audit.getEntityId());
+    }
+
+    @Test
+    void staffCreationRateLimitScopeUsesAdminAndNormalizedEmailHmac() {
+        service.create(request(StaffAccountRole.DOCTOR), ADMIN_ID);
+
+        verify(rateLimitEnforcementService).check(
+                RateLimitPurpose.ADMIN_STAFF_CREATE,
+                ADMIN_ID + ":" + EMAIL_HMAC);
+    }
+
+    @Test
+    void reissuesCodeByRevokingTheOutstandingCodeAndAuditingOnlyActorAndTarget()
+            throws Exception {
+        User staff = pendingStaffUser("DOCTOR");
+        StaffActivationCode previousCode = new StaffActivationCode();
+        previousCode.setUserId(STAFF_ID);
+        previousCode.setIssuedByUserId(ADMIN_ID);
+        previousCode.setCodeHmac(new byte[32]);
+        previousCode.setKeyVersion((short) 3);
+        previousCode.setCreatedAt(OffsetDateTime.ofInstant(NOW.minusSeconds(60), ZoneOffset.UTC));
+        previousCode.setExpiresAt(OffsetDateTime.ofInstant(NOW.plusSeconds(60), ZoneOffset.UTC));
+        when(userRepository.findByIdForUpdate(STAFF_ID)).thenReturn(Optional.of(staff));
+        when(activationCodeRepository.findOutstandingForUpdateByUserId(STAFF_ID))
+                .thenReturn(Optional.of(previousCode));
+
+        ReissuedStaffActivationCodeResponse response =
+                service.reissueActivationCode(STAFF_ID, ADMIN_ID);
+
+        assertEquals(STAFF_ID, response.staffAccountId());
+        assertTrue(response.activationCode().matches("[A-Za-z0-9_-]{43}"));
+        assertEquals(
+                OffsetDateTime.ofInstant(NOW.plusSeconds(86400), ZoneOffset.UTC),
+                response.expiresAt());
+        assertEquals(OffsetDateTime.ofInstant(NOW, ZoneOffset.UTC), previousCode.getRevokedAt());
+        ArgumentCaptor<StaffActivationCode> codes =
+                ArgumentCaptor.forClass(StaffActivationCode.class);
+        verify(activationCodeRepository, org.mockito.Mockito.times(2))
+                .saveAndFlush(codes.capture());
+        StaffActivationCode replacement = codes.getAllValues().get(1);
+        assertEquals(STAFF_ID, replacement.getUserId());
+        assertEquals(ADMIN_ID, replacement.getIssuedByUserId());
+        assertArrayEquals(ACTIVATION_DIGEST, replacement.getCodeHmac());
+        assertEquals(3, replacement.getKeyVersion());
+        verify(rateLimitEnforcementService).check(
+                RateLimitPurpose.ADMIN_ACTIVATION_REISSUE,
+                ADMIN_ID + ":" + STAFF_ID);
+
+        ArgumentCaptor<AuditLog> auditCaptor = ArgumentCaptor.forClass(AuditLog.class);
+        verify(auditLogRepository).saveAndFlush(auditCaptor.capture());
+        assertEquals(ADMIN_ID, auditCaptor.getValue().getUserId());
+        assertEquals("STAFF_ACTIVATION_CODE_REISSUED", auditCaptor.getValue().getAction());
+        assertEquals(STAFF_ID, auditCaptor.getValue().getEntityId());
+        assertFalse(hasField(AuditLog.class, "activationCode"));
+        assertTrue(AdminStaffAccountService.class
+                .getMethod("reissueActivationCode", long.class, long.class)
+                .isAnnotationPresent(Transactional.class));
+    }
+
+    @Test
+    void reissueRejectsNonPendingOrNonStaffAccountsWithoutIssuingCode() {
+        User customer = pendingStaffUser("CUSTOMER");
+        when(userRepository.findByIdForUpdate(STAFF_ID)).thenReturn(Optional.of(customer));
+
+        assertThrows(
+                AdminStaffAccountService.StaffActivationCodeReissueException.class,
+                () -> service.reissueActivationCode(STAFF_ID, ADMIN_ID));
+
+        verify(activationCodeRepository, never()).saveAndFlush(any());
+        verify(auditLogRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void activationCodeReissueRateLimitScopeUsesAdminAndTargetId() {
+        when(userRepository.findByIdForUpdate(STAFF_ID))
+                .thenReturn(Optional.of(pendingStaffUser("DOCTOR")));
+        when(activationCodeRepository.findOutstandingForUpdateByUserId(STAFF_ID))
+                .thenReturn(Optional.empty());
+
+        service.reissueActivationCode(STAFF_ID, ADMIN_ID);
+
+        verify(rateLimitEnforcementService).check(
+                RateLimitPurpose.ADMIN_ACTIVATION_REISSUE,
+                ADMIN_ID + ":" + STAFF_ID);
     }
 
     @Test
@@ -339,6 +428,14 @@ class AdminStaffAccountServiceTest {
 
     private static CreateStaffAccountRequest request(StaffAccountRole role) {
         return new CreateStaffAccountRequest("  Doctor Example  ", " DOCTOR@example.invalid ", role);
+    }
+
+    private static User pendingStaffUser(String role) {
+        User user = new User();
+        ReflectionTestUtils.setField(user, "id", STAFF_ID);
+        user.setRole(role);
+        user.setAccountStatus(AccountStatus.PENDING_ACTIVATION);
+        return user;
     }
 
     private static boolean hasField(Class<?> type, String fieldName) {

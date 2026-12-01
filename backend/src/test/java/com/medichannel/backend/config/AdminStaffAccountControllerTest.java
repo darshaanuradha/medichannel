@@ -16,12 +16,15 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.medichannel.backend.controller.AdminStaffAccountController;
 import com.medichannel.backend.dto.CreateStaffAccountRequest;
 import com.medichannel.backend.dto.CreatedStaffAccountResponse;
+import com.medichannel.backend.dto.ReissuedStaffActivationCodeResponse;
 import com.medichannel.backend.dto.StaffAccountPageResponse;
 import com.medichannel.backend.dto.StaffAccountRole;
 import com.medichannel.backend.dto.StaffAccountSummary;
 import com.medichannel.backend.entity.AccountStatus;
 import com.medichannel.backend.service.AdminStaffAccountService;
 import com.medichannel.backend.service.JwtService;
+import com.medichannel.backend.service.RateLimitExceededException;
+import com.medichannel.backend.service.RateLimitStoreUnavailableException;
 import com.medichannel.backend.service.RevokedTokenService;
 import com.medichannel.backend.service.UserCreationService;
 import com.nimbusds.jwt.JWTClaimsSet;
@@ -70,9 +73,15 @@ class AdminStaffAccountControllerTest {
                 .andExpect(status().isUnauthorized())
                 .andExpect(header().string(
                         "Cache-Control", org.hamcrest.Matchers.containsString("no-store")));
+        mockMvc.perform(post("/api/v1/admin/staff-accounts/87/activation-code"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(header().string(
+                        "Cache-Control", org.hamcrest.Matchers.containsString("no-store")));
 
         verify(staffAccountService, never()).create(any(), any(Long.class));
         verify(staffAccountService, never()).list(any(Integer.class), any(Integer.class), any());
+        verify(staffAccountService, never())
+                .reissueActivationCode(any(Long.class), any(Long.class));
     }
 
     @Test
@@ -85,6 +94,11 @@ class AdminStaffAccountControllerTest {
                 .andExpect(header().string(
                         "Cache-Control", org.hamcrest.Matchers.containsString("no-store")));
         mockMvc.perform(get("/api/v1/admin/staff-accounts")
+                        .header("Authorization", "Bearer"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(header().string(
+                        "Cache-Control", org.hamcrest.Matchers.containsString("no-store")));
+        mockMvc.perform(post("/api/v1/admin/staff-accounts/87/activation-code")
                         .header("Authorization", "Bearer"))
                 .andExpect(status().isUnauthorized())
                 .andExpect(header().string(
@@ -109,9 +123,71 @@ class AdminStaffAccountControllerTest {
                 .andExpect(status().isForbidden())
                 .andExpect(header().string(
                         "Cache-Control", org.hamcrest.Matchers.containsString("no-store")));
+        mockMvc.perform(post("/api/v1/admin/staff-accounts/87/activation-code")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isForbidden())
+                .andExpect(header().string(
+                        "Cache-Control", org.hamcrest.Matchers.containsString("no-store")));
 
         verify(staffAccountService, never()).create(any(), any(Long.class));
         verify(staffAccountService, never()).list(any(Integer.class), any(Integer.class), any());
+        verify(staffAccountService, never())
+                .reissueActivationCode(any(Long.class), any(Long.class));
+    }
+
+    @Test
+    void adminCanReissueCodeAndReceivesNoStoreResponse() throws Exception {
+        String token = authenticateAs("ADMIN");
+        when(staffAccountService.reissueActivationCode(87L, 42L))
+                .thenReturn(new ReissuedStaffActivationCodeResponse(
+                        87L,
+                        "synthetic-one-time-code",
+                        OffsetDateTime.ofInstant(
+                                Instant.parse("2026-12-02T12:00:00Z"), ZoneOffset.UTC)));
+
+        String response = mockMvc.perform(post(
+                        "/api/v1/admin/staff-accounts/87/activation-code")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(header().string(
+                        "Cache-Control",
+                        org.hamcrest.Matchers.containsString("no-store")))
+                .andExpect(jsonPath("$.staffAccountId").value(87))
+                .andExpect(jsonPath("$.activationCode").value("synthetic-one-time-code"))
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+
+        assertFalse(response.contains("email"));
+        assertFalse(response.contains("emailHmac"));
+        verify(staffAccountService).reissueActivationCode(87L, 42L);
+    }
+
+    @Test
+    void reissueRateLimitReturnsRetryAfterAndNoStore() throws Exception {
+        String token = authenticateAs("ADMIN");
+        when(staffAccountService.reissueActivationCode(87L, 42L))
+                .thenThrow(new RateLimitExceededException(3600));
+
+        mockMvc.perform(post("/api/v1/admin/staff-accounts/87/activation-code")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(header().string("Retry-After", "3600"))
+                .andExpect(header().string(
+                        "Cache-Control", org.hamcrest.Matchers.containsString("no-store")));
+    }
+
+    @Test
+    void unavailableRateLimitStorageReturnsNoStoreServiceUnavailable() throws Exception {
+        String token = authenticateAs("ADMIN");
+        when(staffAccountService.reissueActivationCode(87L, 42L))
+                .thenThrow(new RateLimitStoreUnavailableException());
+
+        mockMvc.perform(post("/api/v1/admin/staff-accounts/87/activation-code")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(header().string(
+                        "Cache-Control", org.hamcrest.Matchers.containsString("no-store")));
     }
 
     @ParameterizedTest

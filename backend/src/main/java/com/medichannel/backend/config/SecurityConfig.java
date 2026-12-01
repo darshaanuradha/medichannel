@@ -39,6 +39,10 @@ public class SecurityConfig {
                         .authenticated()
                         .requestMatchers(HttpMethod.POST, "/api/v1/admin/staff-accounts")
                         .hasRole("ADMIN")
+                        .requestMatchers(
+                                HttpMethod.POST,
+                                "/api/v1/admin/staff-accounts/*/activation-code")
+                        .hasRole("ADMIN")
                         .requestMatchers(HttpMethod.GET, "/api/v1/admin/staff-accounts")
                         .hasRole("ADMIN")
                         .requestMatchers(HttpMethod.GET, "/api/v1/health", "/api/v1/db-health")

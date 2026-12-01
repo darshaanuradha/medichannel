@@ -31,4 +31,13 @@ public class StaffAccountCreationAuditWriter {
         auditLog.setEntityId(staffAccountId);
         auditLogRepository.saveAndFlush(auditLog);
     }
+
+    public void recordActivationCodeReissued(long adminId, long staffAccountId) {
+        AuditLog auditLog = new AuditLog();
+        auditLog.setUserId(adminId);
+        auditLog.setAction("STAFF_ACTIVATION_CODE_REISSUED");
+        auditLog.setEntityType("USER");
+        auditLog.setEntityId(staffAccountId);
+        auditLogRepository.saveAndFlush(auditLog);
+    }
 }

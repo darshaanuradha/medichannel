@@ -217,6 +217,7 @@ class StaffActivationPostgresIntegrationTest {
     @BeforeEach
     void setUpMockMvcAndCleanSyntheticRows() {
         mockMvc = MockMvcBuilders.webAppContextSetup(webApplicationContext).build();
+        jdbcTemplate.update("DELETE FROM public.staff_activation_rate_limits");
         jdbcTemplate.update("DELETE FROM public.audit_logs");
         jdbcTemplate.update(
                 "DELETE FROM public.staff_activation_codes");
