@@ -7,7 +7,10 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -217,7 +220,9 @@ class StaffActivationPostgresIntegrationTest {
 
     @BeforeEach
     void setUpMockMvcAndCleanSyntheticRows() {
-        mockMvc = MockMvcBuilders.webAppContextSetup(webApplicationContext).build();
+        mockMvc = MockMvcBuilders.webAppContextSetup(webApplicationContext)
+                .apply(springSecurity())
+                .build();
         jdbcTemplate.update("DELETE FROM public.staff_activation_rate_limits");
         jdbcTemplate.update("DELETE FROM public.audit_logs");
         jdbcTemplate.update(
@@ -521,6 +526,66 @@ class StaffActivationPostgresIntegrationTest {
                 "SELECT active FROM public.users WHERE id = ?",
                 Boolean.class,
                 fixture.userId()));
+    }
+
+    @Test
+    void sameJwtIsRejectedAfterAccountIsDeactivatedInPostgres() throws Exception {
+        Fixture fixture = createFixture("stage2f-http-status", "DOCTOR");
+        assertEquals(1, jdbcTemplate.update(
+                "UPDATE public.users SET account_status = 'ACTIVE' WHERE id = ?",
+                fixture.userId()));
+        String token = jwtService.generateToken(
+                Long.toString(fixture.userId()), "DOCTOR");
+
+        mockMvc.perform(get("/api/v1/auth/me")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.userId").value(Long.toString(fixture.userId())))
+                .andExpect(jsonPath("$.role").value("DOCTOR"));
+
+        assertEquals(1, jdbcTemplate.update(
+                "UPDATE public.users SET account_status = 'DEACTIVATED' WHERE id = ?",
+                fixture.userId()));
+
+        MvcResult rejected = mockMvc.perform(get("/api/v1/auth/me")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isUnauthorized())
+                .andExpect(header().string(
+                        "Cache-Control",
+                        org.hamcrest.Matchers.containsString("no-store")))
+                .andExpect(content().string(""))
+                .andReturn();
+        assertNull(rejected.getHandler());
+    }
+
+    @Test
+    void sameJwtIsRejectedAfterDatabaseRoleChanges() throws Exception {
+        Fixture fixture = createFixture("stage2f-http-role", "DOCTOR");
+        assertEquals(1, jdbcTemplate.update(
+                "UPDATE public.users SET account_status = 'ACTIVE' WHERE id = ?",
+                fixture.userId()));
+        String token = jwtService.generateToken(
+                Long.toString(fixture.userId()), "DOCTOR");
+
+        mockMvc.perform(get("/api/v1/auth/me")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.userId").value(Long.toString(fixture.userId())))
+                .andExpect(jsonPath("$.role").value("DOCTOR"));
+
+        assertEquals(1, jdbcTemplate.update(
+                "UPDATE public.users SET role = 'MANAGER' WHERE id = ?",
+                fixture.userId()));
+
+        MvcResult rejected = mockMvc.perform(get("/api/v1/auth/me")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isUnauthorized())
+                .andExpect(header().string(
+                        "Cache-Control",
+                        org.hamcrest.Matchers.containsString("no-store")))
+                .andExpect(content().string(""))
+                .andReturn();
+        assertNull(rejected.getHandler());
     }
 
     private void mockMvcNoStoreBadRequest(String email, String activationCode)

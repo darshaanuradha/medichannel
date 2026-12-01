@@ -217,3 +217,18 @@ Record significant project decisions with their reason and effect. Each entry st
 - **Data/implementation:** Reuse V6 `users.account_status` and existing canonical role constraints. Add only a narrow repository projection; no entity change or migration is needed.
 - **Verification:** The targeted filter/MVC suite passed 77 tests. The disposable PostgreSQL runner passed 1 migration, 9 integration, and 193 focused regression tests with 0 failures/errors/skips, including immediate projection of status and role updates.
 - **Boundary:** No existing/local/shared/production database was accessed, no migration was modified or applied to an existing database, and no CI/CD, deployment, hosting, AWS/EC2, Nginx, systemd, commit, or push occurred.
+
+## DEC-022 — Integrate staff operations into dedicated Next.js BFF routes
+
+- **Date:** 1 December 2026
+- **Decision maker:** User, through Stage 3B implementation authorization.
+- **Status:** IMPLEMENTED AND VERIFIED WITH MOCKED FRONTEND TESTS; NO LIVE BACKEND/DATABASE/UI WORK.
+- **Routes:** Use dedicated same-origin handlers for staff create/list, staff activation-code reissue, and public staff activation. Do not route these operations through or broaden the existing CRUD catch-all.
+- **Security:** ADMIN routes verify an existing session through `/auth/me`, require the returned `ADMIN` role, and forward the session JWT only as a server-side Bearer header. Backend Spring authorization remains the final authority. Public activation preserves exact Origin and double-submit CSRF validation.
+- **Validation and responses:** Restrict payload fields, page/size/status values, staff-ID format, and backend paths. Preserve backend 400/401/403/404/409/429/503 statuses, forward only integer `Retry-After` values from 429 responses, map network/configuration failures safely to 503, and set `Cache-Control: no-store` on every route response.
+- **Sensitive data:** Return create/reissue activation codes only in the immediate authorized JSON response and do not persist, log, URL-encode, cookie, or otherwise retain them in BFF code. Activation password and code fields are forwarded only in the activation POST body.
+- **Verification:** The focused staff BFF suite passed 33 tests; the full frontend Vitest suite passed 101 tests across 4 files; TypeScript and ESLint passed; `git diff --check` passed.
+- **Stage 3B.1 hardening update:** Positive integer `Retry-After` values are limited to 3600 seconds and invalid values are omitted. Staff create and activation use streamed bounded byte reads, while reissue rejects unexpected nonempty bodies. Staff routes and missing CRUD catch-all response paths use `no-store`; unsupported staff methods return no-store 405 responses.
+- **Stage 3B.1 verification update:** The focused staff/BFF/CRUD suites passed 112 tests; the complete frontend Vitest suite passed 120 tests across 4 files; TypeScript, ESLint, and `git diff --check` passed.
+- **Stage 3B.2 verification update:** Stream overflow cancellation is independent of stream read errors, explicit HEAD handlers return no-store 405 without a body, route-level 429 headers are validated, and catch-all boundary cases are separately tested. Focused suites passed 125 tests and the complete frontend suite passed 133 tests.
+- **Boundary:** No UI page/component, backend code, database, migration, CI/CD, deployment, hosting, AWS/EC2, Nginx, systemd, commit, or push change was made.

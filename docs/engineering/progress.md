@@ -20,6 +20,63 @@
 
 These are project progress statuses, not claims that assignment requirements are complete. Detailed requirement-by-requirement statuses are in [requirements-traceability.md](./requirements-traceability.md).
 
+## Stage 3B Next.js staff-provisioning BFF — 1 December 2026
+
+- **Status:** COMPLETED FOR THE AUTHORIZED BFF SOURCE AND MOCKED TEST SCOPE.
+- Added dedicated same-origin routes for `POST/GET /api/v1/admin/staff-accounts`, `POST /api/v1/admin/staff-accounts/{id}/activation-code`, and `POST /api/v1/auth/activate-staff`.
+- ADMIN routes verify the session through `auth/me`, require the returned `ADMIN` role, forward the JWT only as a server-side Bearer header, and preserve Spring as the final authorization authority.
+- Added exact staff-path allowlisting, validated create/list/reissue/activation payload fields, strict pagination/status/ID rules, 400/401/403/404/409/429/503 mapping, valid `Retry-After` forwarding, safe network/configuration failures, and `Cache-Control: no-store` on route responses.
+- The 33-test focused staff BFF suite passed, and the full frontend Vitest suite passed 101 tests across 4 files.
+- TypeScript and ESLint passed. `git diff --check` passed.
+- No frontend UI page/component, backend source, database, migration, CI/CD, deployment, or infrastructure was changed. No live service or database was contacted and no commit or push occurred.
+
+## Stage 3B.1 BFF security hardening — 1 December 2026
+
+- **Status:** COMPLETED FOR THE AUTHORIZED SOURCE AND MOCKED TEST SCOPE.
+- Added strict integer `Retry-After` validation with a maximum of 3600 seconds and omission of invalid values.
+- Added bounded streamed byte reads for staff creation and activation, with `Content-Length` prechecks and 413/no-store responses.
+- Reissue now rejects unexpected nonempty bodies and does not forward any body.
+- Added no-store handling to staff routes and missing no-store cases in the existing CRUD catch-all.
+- Added explicit unsupported-method 405 handlers for the new staff routes.
+- Focused staff/BFF/CRUD coverage passed 112 tests; the complete frontend Vitest suite passed 120 tests across 4 files.
+- TypeScript and `git diff --check` passed. ESLint passed after the final test cleanup.
+- No UI, backend, database, migration, deployment, CI/CD, or infrastructure work occurred; no commit or push was created.
+
+## Stage 3B.2 final BFF edge-case corrections — 1 December 2026
+
+- **Status:** COMPLETED FOR THE AUTHORIZED SOURCE AND MOCKED TEST SCOPE.
+- Stream overflow cancellation failures are isolated; actual accumulated overflow always returns 413/no-store, while genuine stream read failures return 400/no-store.
+- Added mocked ReadableStream tests for missing/misleading Content-Length, read failure, cancellation failure, and invalid UTF-8 create/activation bodies.
+- Added route-level 429 `Retry-After` tests for valid, zero, negative, decimal, HTTP-date, excessive, and malformed values.
+- Added explicit HEAD handlers for staff list/create, reissue, and activation routes.
+- Corrected catch-all coverage into separate unsupported-content-type, oversized-body, 503, network-failure, and 204 tests.
+- Focused staff/BFF/CRUD suite passed 125 tests. Complete frontend Vitest suite passed 133 tests across 4 files.
+- TypeScript, ESLint, and `git diff --check` passed.
+- No UI, backend, database, migration, deployment, CI/CD, or infrastructure work occurred; no commit or push was created.
+
+## Stage 3C.2B admin staff creation UI — 1 December 2026
+
+- **Status:** COMPLETED FOR THE AUTHORIZED SOURCE AND MOCKED TEST SCOPE.
+- Replaced the `/admin/users` placeholder with a DOCTOR/MANAGER staff creation form.
+- Added backend-compatible display-name and email validation, role restriction, field-level errors, duplicate-submit prevention, success/error states, and responsive CSS.
+- Integrated `apiPost("/admin/staff-accounts", request)` and transient `CreatedStaffAccountResponse.activationCode` display state.
+- Added clipboard success/failure feedback, expiry display, dismiss behavior, form reset after success, and 401 redirect handling.
+- Added focused staff creation UI tests and retained the existing API foundation tests.
+- Focused staff UI/API suites passed 38 tests. Complete frontend Vitest suite passed 171 tests across 6 files.
+- TypeScript, ESLint, and `git diff --check` passed.
+- No listing, pagination, status filtering, reissue UI, backend, database, migration, deployment, CI/CD, or infrastructure work occurred; no commit or push was created.
+
+## Stage 3C.2C admin staff listing and pagination — 1 December 2026
+
+- **Status:** COMPLETED FOR THE AUTHORIZED SOURCE AND MOCKED TEST SCOPE.
+- Added server-side staff listing to `/admin/users` using the verified summary fields and `content`, `page`, `size`, `totalElements`, and `totalPages` metadata.
+- Added All statuses, PENDING_ACTIVATION, ACTIVE, and DEACTIVATED filters; status changes reset the page to zero. Page size is fixed at 20, and Previous/Next use server metadata without client-side pagination.
+- Added loading, empty, safe error, retry, and request-staleness handling. A list 401 clears the creation form's transient state and redirects to `/login`.
+- Successful creation refreshes the list without remounting the creation form, preserving its transient activation-code display.
+- Focused staff UI suites passed 32 tests; complete frontend Vitest passed 186 tests across 7 files.
+- `npx tsc --noEmit --incremental false`, `npm run lint`, and `git diff --check` passed.
+- Server-rendered tests cover presentation states and pagination controls; browser interaction, responsive viewport behavior, live API, and database behavior were not tested. No database, service, backend, migration, CI/CD, deployment, or infrastructure operation occurred; no commit or push was created.
+
 ## Stage 2F JWT request-time account and role validation — 1 December 2026
 
 - **Status:** COMPLETED FOR THE AUTHORIZED SOURCE AND TEST SCOPE.
