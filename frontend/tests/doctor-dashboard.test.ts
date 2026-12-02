@@ -9,6 +9,7 @@ function session(id: number, sessionDate: string, status: string): DoctorSession
     startTime: "09:00:00",
     sessionType: "physical",
     maxPatients: 10,
+    currentAppointmentNumber: 0,
     status,
   };
 }

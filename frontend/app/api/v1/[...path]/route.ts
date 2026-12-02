@@ -132,5 +132,25 @@ function isAllowedCrudRequest(
 
   return (collectionPath && (method === "GET" || method === "POST"))
     || (resourcePath && (method === "GET" || method === "PUT" || method === "DELETE"))
-    || ((doctorSessions || doctorSessionAppointments) && method === "GET");
+    || ((doctorSessions || doctorSessionAppointments) && method === "GET")
+    || (method === "POST" && isDoctorQueueAction(path));
+}
+
+// POST /doctor/sessions/{id}/(start|call-next|end) and
+// POST /doctor/sessions/{id}/appointments/{id}/(arrive|complete|no-show).
+function isDoctorQueueAction(path: string[]): boolean {
+  if (path[0] !== "doctor" || path[1] !== "sessions" || !isNumericId(path[2])) {
+    return false;
+  }
+  if (path.length === 4) {
+    return ["start", "call-next", "end"].includes(path[3]);
+  }
+  return path.length === 6
+    && path[3] === "appointments"
+    && isNumericId(path[4])
+    && ["arrive", "complete", "no-show"].includes(path[5]);
+}
+
+function isNumericId(value: string): boolean {
+  return /^[1-9]\d{0,18}$/.test(value);
 }

@@ -15,6 +15,7 @@ export interface DoctorSession {
     startTime: string;
     sessionType: string;
     maxPatients: number;
+    currentAppointmentNumber: number;
     status: string;
 }
 

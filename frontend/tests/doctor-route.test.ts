@@ -109,4 +109,37 @@ describe("doctor BFF routes", () => {
     expect(queryResponse.status).toBe(404);
     expect(fetchMock).not.toHaveBeenCalled();
   });
+
+  it("accepts only the named queue actions as POST", async () => {
+    const route = await loadRoute();
+    const fetchMock = vi.fn<typeof fetch>();
+    vi.stubGlobal("fetch", fetchMock);
+
+    const allowed = [
+      ["/api/v1/doctor/sessions/7/start", ["doctor", "sessions", "7", "start"]],
+      ["/api/v1/doctor/sessions/7/call-next", ["doctor", "sessions", "7", "call-next"]],
+      ["/api/v1/doctor/sessions/7/end", ["doctor", "sessions", "7", "end"]],
+      [
+        "/api/v1/doctor/sessions/7/appointments/9/complete",
+        ["doctor", "sessions", "7", "appointments", "9", "complete"],
+      ],
+    ] as const;
+    for (const [url, path] of allowed) {
+      const response = await route.POST(createRequest(url, "POST", SESSION_TOKEN), context([...path]));
+      // Without a CSRF header the request is refused by the state-change check, not by the route.
+      expect(response.status).not.toBe(404);
+    }
+
+    const unknownAction = await route.POST(
+      createRequest("/api/v1/doctor/sessions/7/delete", "POST", SESSION_TOKEN),
+      context(["doctor", "sessions", "7", "delete"]),
+    );
+    const unknownAppointmentAction = await route.POST(
+      createRequest("/api/v1/doctor/sessions/7/appointments/9/refund", "POST", SESSION_TOKEN),
+      context(["doctor", "sessions", "7", "appointments", "9", "refund"]),
+    );
+    expect(unknownAction.status).toBe(404);
+    expect(unknownAppointmentAction.status).toBe(404);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
 });

@@ -1,7 +1,7 @@
 "use client";
 
 import PageHeader from "@/components/common/PageHeader";
-import { apiGet } from "@/lib/api";
+import { apiGet, apiPost } from "@/lib/api";
 import {
     type DoctorAppointment,
     type DoctorSession,
@@ -9,13 +9,21 @@ import {
 } from "@/lib/doctor-schedule";
 import { useEffect, useState } from "react";
 
+function errorMessage(err: unknown, fallback: string): string {
+    return err instanceof Error ? err.message : fallback;
+}
+
 export default function DoctorAppointmentsPage() {
     const [sessions, setSessions] = useState<PageResponse<DoctorSession> | null>(null);
     const [sessionsError, setSessionsError] = useState("");
-    const [selected, setSelected] = useState<DoctorSession | null>(null);
+    const [selectedId, setSelectedId] = useState<number | null>(null);
     const [appointments, setAppointments] = useState<PageResponse<DoctorAppointment> | null>(null);
     const [appointmentsError, setAppointmentsError] = useState("");
     const [loadingAppointments, setLoadingAppointments] = useState(false);
+    const [actionError, setActionError] = useState("");
+    const [busy, setBusy] = useState(false);
+
+    const selected = sessions?.content.find((session) => session.id === selectedId) ?? null;
 
     useEffect(() => {
         let cancelled = false;
@@ -25,7 +33,7 @@ export default function DoctorAppointmentsPage() {
             })
             .catch((err: unknown) => {
                 if (!cancelled) {
-                    setSessionsError(err instanceof Error ? err.message : "Could not load sessions");
+                    setSessionsError(errorMessage(err, "Could not load sessions"));
                 }
             });
         return () => {
@@ -33,25 +41,16 @@ export default function DoctorAppointmentsPage() {
         };
     }, []);
 
-    function selectSession(session: DoctorSession) {
-        setSelected(session);
-        setAppointments(null);
-        setAppointmentsError("");
-        setLoadingAppointments(true);
-    }
-
     useEffect(() => {
-        if (!selected) return;
+        if (selectedId === null) return;
         let cancelled = false;
-        apiGet<PageResponse<DoctorAppointment>>(`/doctor/sessions/${selected.id}/appointments`)
+        apiGet<PageResponse<DoctorAppointment>>(`/doctor/sessions/${selectedId}/appointments`)
             .then((data) => {
                 if (!cancelled) setAppointments(data);
             })
             .catch((err: unknown) => {
                 if (!cancelled) {
-                    setAppointmentsError(
-                        err instanceof Error ? err.message : "Could not load appointments",
-                    );
+                    setAppointmentsError(errorMessage(err, "Could not load appointments"));
                 }
             })
             .finally(() => {
@@ -60,13 +59,52 @@ export default function DoctorAppointmentsPage() {
         return () => {
             cancelled = true;
         };
-    }, [selected]);
+    }, [selectedId]);
+
+    function selectSession(session: DoctorSession) {
+        setSelectedId(session.id);
+        setAppointments(null);
+        setAppointmentsError("");
+        setActionError("");
+        setLoadingAppointments(true);
+    }
+
+    // Reloads the session list and the selected session's appointments after a queue action.
+    async function refreshAfterAction(sessionId: number) {
+        const [sessionData, appointmentData] = await Promise.all([
+            apiGet<PageResponse<DoctorSession>>("/doctor/sessions"),
+            apiGet<PageResponse<DoctorAppointment>>(`/doctor/sessions/${sessionId}/appointments`),
+        ]);
+        setSessions(sessionData);
+        setAppointments(appointmentData);
+    }
+
+    async function runQueueAction(sessionId: number, path: string) {
+        setBusy(true);
+        setActionError("");
+        try {
+            await apiPost(`/doctor/sessions/${sessionId}${path}`, {});
+            await refreshAfterAction(sessionId);
+        } catch (err: unknown) {
+            setActionError(errorMessage(err, "The action could not be completed"));
+            // Reload the lists so the screen shows the server's current state.
+            await refreshAfterAction(sessionId).catch(() => undefined);
+        } finally {
+            setBusy(false);
+        }
+    }
+
+    // A patient can be completed or marked no-show only when they are the one being called now.
+    function isCurrentPatient(appointment: DoctorAppointment, session: DoctorSession): boolean {
+        return appointment.status === "in_consultation"
+            && appointment.appointmentNumber === session.currentAppointmentNumber;
+    }
 
     return (
         <>
             <PageHeader
                 title="Appointments"
-                description="Your sessions and the appointments booked into them."
+                description="Your sessions, the queue and the appointments booked into them."
             />
 
             <div className="content-panel">
@@ -90,7 +128,7 @@ export default function DoctorAppointmentsPage() {
                                     <th scope="col">Type</th>
                                     <th scope="col">Capacity</th>
                                     <th scope="col">Status</th>
-                                    <th scope="col">Action</th>
+                                    <th scope="col">Actions</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -104,11 +142,29 @@ export default function DoctorAppointmentsPage() {
                                         <td>
                                             <button
                                                 type="button"
-                                                aria-pressed={selected?.id === session.id}
+                                                aria-pressed={selectedId === session.id}
                                                 onClick={() => selectSession(session)}
                                             >
                                                 View appointments
                                             </button>
+                                            {session.status === "scheduled" && (
+                                                <button
+                                                    type="button"
+                                                    disabled={busy}
+                                                    onClick={() => runQueueAction(session.id, "/start")}
+                                                >
+                                                    Start session
+                                                </button>
+                                            )}
+                                            {session.status === "in_progress" && (
+                                                <button
+                                                    type="button"
+                                                    disabled={busy}
+                                                    onClick={() => runQueueAction(session.id, "/end")}
+                                                >
+                                                    End session
+                                                </button>
+                                            )}
                                         </td>
                                     </tr>
                                 ))}
@@ -128,7 +184,24 @@ export default function DoctorAppointmentsPage() {
                     <h3>
                         Appointments on {selected.sessionDate} at {selected.startTime}
                     </h3>
+                    <p style={{ color: "#64748b" }}>
+                        Session status: {selected.status}
+                        {selected.status !== "scheduled" && (
+                            <> · Current number: {selected.currentAppointmentNumber || "none yet"}</>
+                        )}
+                    </p>
 
+                    {selected.status === "in_progress" && (
+                        <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => runQueueAction(selected.id, "/call-next")}
+                        >
+                            Call next patient
+                        </button>
+                    )}
+
+                    {actionError && <p role="alert" style={{ color: "#b91c1c" }}>{actionError}</p>}
                     {loadingAppointments && <p role="status">Loading appointments...</p>}
                     {appointmentsError && (
                         <p role="alert" style={{ color: "#b91c1c" }}>{appointmentsError}</p>
@@ -148,6 +221,7 @@ export default function DoctorAppointmentsPage() {
                                         <th scope="col">Booking reference</th>
                                         <th scope="col">Status</th>
                                         <th scope="col">Payment</th>
+                                        <th scope="col">Actions</th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -157,6 +231,44 @@ export default function DoctorAppointmentsPage() {
                                             <td>{appointment.bookingReference}</td>
                                             <td>{appointment.status}</td>
                                             <td>{appointment.paymentStatus}</td>
+                                            <td>
+                                                {appointment.status === "booked" && selected.status !== "completed" && selected.status !== "cancelled" && (
+                                                    <button
+                                                        type="button"
+                                                        disabled={busy}
+                                                        onClick={() => runQueueAction(
+                                                            selected.id,
+                                                            `/appointments/${appointment.id}/arrive`,
+                                                        )}
+                                                    >
+                                                        Mark arrived
+                                                    </button>
+                                                )}
+                                                {isCurrentPatient(appointment, selected) && (
+                                                    <>
+                                                        <button
+                                                            type="button"
+                                                            disabled={busy}
+                                                            onClick={() => runQueueAction(
+                                                                selected.id,
+                                                                `/appointments/${appointment.id}/complete`,
+                                                            )}
+                                                        >
+                                                            Complete
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            disabled={busy}
+                                                            onClick={() => runQueueAction(
+                                                                selected.id,
+                                                                `/appointments/${appointment.id}/no-show`,
+                                                            )}
+                                                        >
+                                                            No-show
+                                                        </button>
+                                                    </>
+                                                )}
+                                            </td>
                                         </tr>
                                     ))}
                                 </tbody>
