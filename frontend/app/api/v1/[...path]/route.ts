@@ -133,7 +133,24 @@ function isAllowedCrudRequest(
   return (collectionPath && (method === "GET" || method === "POST"))
     || (resourcePath && (method === "GET" || method === "PUT" || method === "DELETE"))
     || ((doctorSessions || doctorSessionAppointments) && method === "GET")
-    || (method === "POST" && isDoctorQueueAction(path));
+    || (method === "POST" && isDoctorQueueAction(path))
+    || (method === "GET" && isDoctorAppointmentResource(path))
+    || (method === "PUT" && isDoctorAppointmentResource(path, "consultation"))
+    || (method === "POST" && isDoctorAppointmentResource(path, "messages"));
+}
+
+// /doctor/sessions/{id}/appointments/{id}/(consultation|messages)
+function isDoctorAppointmentResource(path: string[], resource?: string): boolean {
+  if (path.length !== 6 || path[0] !== "doctor" || path[1] !== "sessions") {
+    return false;
+  }
+  const resourceOk = resource
+    ? path[5] === resource
+    : path[5] === "consultation" || path[5] === "messages";
+  return resourceOk
+    && isNumericId(path[2])
+    && path[3] === "appointments"
+    && isNumericId(path[4]);
 }
 
 // POST /doctor/sessions/{id}/(start|call-next|end) and

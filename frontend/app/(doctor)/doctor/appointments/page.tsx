@@ -1,6 +1,7 @@
 "use client";
 
 import PageHeader from "@/components/common/PageHeader";
+import ConsultationPanel from "@/components/doctor/ConsultationPanel";
 import { apiGet, apiPost } from "@/lib/api";
 import {
     type DoctorAppointment,
@@ -8,6 +9,9 @@ import {
     type PageResponse,
 } from "@/lib/doctor-schedule";
 import { useEffect, useState } from "react";
+
+// Appointments that have been called, so a consultation exists for them.
+const CONSULTED_STATUSES = ["in_consultation", "completed", "no_show"];
 
 function errorMessage(err: unknown, fallback: string): string {
     return err instanceof Error ? err.message : fallback;
@@ -22,6 +26,7 @@ export default function DoctorAppointmentsPage() {
     const [loadingAppointments, setLoadingAppointments] = useState(false);
     const [actionError, setActionError] = useState("");
     const [busy, setBusy] = useState(false);
+    const [openConsultationId, setOpenConsultationId] = useState<number | null>(null);
 
     const selected = sessions?.content.find((session) => session.id === selectedId) ?? null;
 
@@ -63,6 +68,7 @@ export default function DoctorAppointmentsPage() {
 
     function selectSession(session: DoctorSession) {
         setSelectedId(session.id);
+        setOpenConsultationId(null);
         setAppointments(null);
         setAppointmentsError("");
         setActionError("");
@@ -244,6 +250,19 @@ export default function DoctorAppointmentsPage() {
                                                         Mark arrived
                                                     </button>
                                                 )}
+                                                {CONSULTED_STATUSES.includes(appointment.status) && (
+                                                    <button
+                                                        type="button"
+                                                        aria-pressed={openConsultationId === appointment.id}
+                                                        onClick={() => setOpenConsultationId(
+                                                            openConsultationId === appointment.id
+                                                                ? null
+                                                                : appointment.id,
+                                                        )}
+                                                    >
+                                                        Consultation
+                                                    </button>
+                                                )}
                                                 {isCurrentPatient(appointment, selected) && (
                                                     <>
                                                         <button
@@ -280,6 +299,20 @@ export default function DoctorAppointmentsPage() {
                             )}
                         </>
                     )}
+
+                    {openConsultationId !== null && (() => {
+                        const appointment = appointments?.content.find((a) => a.id === openConsultationId);
+                        if (!appointment) return null;
+                        return (
+                            <ConsultationPanel
+                                key={appointment.id}
+                                sessionId={selected.id}
+                                appointmentId={appointment.id}
+                                isOnline={selected.sessionType === "online"}
+                                canSendMessages={appointment.status === "in_consultation"}
+                            />
+                        );
+                    })()}
                 </div>
             )}
         </>

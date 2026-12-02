@@ -142,4 +142,47 @@ describe("doctor BFF routes", () => {
     expect(unknownAppointmentAction.status).toBe(404);
     expect(fetchMock).not.toHaveBeenCalled();
   });
+
+  it("allows only the consultation and message resources of one appointment", async () => {
+    const route = await loadRoute();
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(JSON.stringify({}), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const base = ["doctor", "sessions", "7", "appointments", "9"];
+
+    const getNotes = await route.GET(
+      createRequest("/api/v1/doctor/sessions/7/appointments/9/consultation", "GET", SESSION_TOKEN),
+      context([...base, "consultation"]),
+    );
+    const putNotes = await route.PUT(
+      createRequest("/api/v1/doctor/sessions/7/appointments/9/consultation", "PUT", SESSION_TOKEN),
+      context([...base, "consultation"]),
+    );
+    const postMessage = await route.POST(
+      createRequest("/api/v1/doctor/sessions/7/appointments/9/messages", "POST", SESSION_TOKEN),
+      context([...base, "messages"]),
+    );
+    const putMessage = await route.PUT(
+      createRequest("/api/v1/doctor/sessions/7/appointments/9/messages", "PUT", SESSION_TOKEN),
+      context([...base, "messages"]),
+    );
+    const deleteNotes = await route.DELETE(
+      createRequest("/api/v1/doctor/sessions/7/appointments/9/consultation", "DELETE", SESSION_TOKEN),
+      context([...base, "consultation"]),
+    );
+
+    // The GET is forwarded to the backend; the writes stop at the CSRF check (no token sent here).
+    expect(getNotes.status).toBe(200);
+    expect(putNotes.status).not.toBe(404);
+    expect(postMessage.status).not.toBe(404);
+    expect(putMessage.status).toBe(404);
+    expect(deleteNotes.status).toBe(404);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(String(fetchMock.mock.calls[0][0]))
+      .toBe(`${LOCAL_BACKEND_URL}/doctor/sessions/7/appointments/9/consultation`);
+  });
 });

@@ -29,3 +29,19 @@ export interface DoctorAppointment {
 
 // The page size the UI requests implicitly (backend default and maximum).
 export const DOCTOR_PAGE_SIZE = 50;
+
+// Consultation notes for one appointment (DR-04). Text is decrypted by the backend for the treating doctor only.
+export interface ConsultationNotes {
+    startedAt: string | null;
+    endedAt: string | null;
+    diagnosis: string | null;
+    advice: string | null;
+    prescription: string | null;
+}
+
+export interface ChatMessage {
+    id: number;
+    sentAt: string;
+    mine: boolean;
+    message: string;
+}
