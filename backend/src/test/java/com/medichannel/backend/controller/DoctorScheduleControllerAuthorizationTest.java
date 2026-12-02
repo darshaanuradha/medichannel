@@ -4,11 +4,14 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.medichannel.backend.config.SecurityConfig;
 import com.medichannel.backend.dto.PageResponse;
+import com.medichannel.backend.service.DoctorConsultationService;
+import com.medichannel.backend.service.DoctorQueueService;
 import com.medichannel.backend.service.DoctorScheduleService;
 import com.medichannel.backend.service.JwtService;
 import com.medichannel.backend.service.RevokedTokenService;
@@ -25,7 +28,10 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-@WebMvcTest(controllers = DoctorScheduleController.class)
+@WebMvcTest(controllers = {
+        DoctorScheduleController.class,
+        DoctorQueueController.class,
+        DoctorConsultationController.class})
 @Import(SecurityConfig.class)
 class DoctorScheduleControllerAuthorizationTest {
 
@@ -42,6 +48,12 @@ class DoctorScheduleControllerAuthorizationTest {
 
     @MockitoBean
     private DoctorScheduleService doctorScheduleService;
+
+    @MockitoBean
+    private DoctorQueueService doctorQueueService;
+
+    @MockitoBean
+    private DoctorConsultationService doctorConsultationService;
 
     @MockitoBean
     private JdbcTemplate jdbcTemplate;
@@ -89,6 +101,49 @@ class DoctorScheduleControllerAuthorizationTest {
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value("Invalid request parameter"));
+    }
+
+    @Test
+    void queueActionsAreForDoctorsOnly() throws Exception {
+        for (String role : List.of("CUSTOMER", "MANAGER", "ADMIN")) {
+            String token = "synthetic-" + role;
+            when(jwtService.validateToken(token)).thenReturn(claims(role));
+            when(revokedTokenService.isRevoked("synthetic-jti")).thenReturn(false);
+
+            mockMvc.perform(post("/api/v1/doctor/sessions/7/call-next")
+                            .header("Authorization", "Bearer " + token))
+                    .andExpect(status().isForbidden());
+            mockMvc.perform(post("/api/v1/doctor/sessions/7/appointments/9/complete")
+                            .header("Authorization", "Bearer " + token))
+                    .andExpect(status().isForbidden());
+        }
+    }
+
+    @Test
+    void consultationNotesAndChatAreNotReadableByManagerOrAdmin() throws Exception {
+        for (String role : List.of("MANAGER", "ADMIN")) {
+            String token = "synthetic-" + role;
+            when(jwtService.validateToken(token)).thenReturn(claims(role));
+            when(revokedTokenService.isRevoked("synthetic-jti")).thenReturn(false);
+
+            mockMvc.perform(get("/api/v1/doctor/sessions/7/appointments/9/consultation")
+                            .header("Authorization", "Bearer " + token))
+                    .andExpect(status().isForbidden());
+            mockMvc.perform(get("/api/v1/doctor/sessions/7/appointments/9/messages")
+                            .header("Authorization", "Bearer " + token))
+                    .andExpect(status().isForbidden());
+        }
+    }
+
+    @Test
+    void queueActionAllowsDoctorRole() throws Exception {
+        String token = "synthetic-DOCTOR";
+        when(jwtService.validateToken(token)).thenReturn(claims("DOCTOR"));
+        when(revokedTokenService.isRevoked("synthetic-jti")).thenReturn(false);
+
+        mockMvc.perform(post("/api/v1/doctor/sessions/7/call-next")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk());
     }
 
     private static JWTClaimsSet claims(String role) {
