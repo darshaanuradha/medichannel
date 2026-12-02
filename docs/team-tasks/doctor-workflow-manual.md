@@ -35,9 +35,12 @@ side (BR-07 is not built yet).
 
 - **Start session:** only from `scheduled`.
 - **Call next:** only while `in_progress`, and only when the previous patient is
-  no longer `in_consultation`. Picks the lowest `booked` or `arrived` number above
-  the current number, so numbers are never called twice and never go backwards.
-  If nobody is waiting, it returns `409 No patient is waiting to be called`.
+  no longer `in_consultation`. Picks the lowest-numbered waiting patient: every
+  `arrived` patient (including one who arrived late, below the current number),
+  plus `booked` patients above the current number. A patient is never called
+  twice. If nobody is waiting, it returns `409 No patient is waiting to be called`.
+  A booked patient below the current number who never arrives is not called; the
+  doctor can review them when the session ends.
 - **Complete / no-show:** only for the patient who is `in_consultation` and whose
   number is the session's current number. Any other patient gets `409`.
 - **Mark arrived:** only for a `booked` appointment, while the session is
@@ -109,7 +112,7 @@ the last full run, which the commit history reflects.
 
 | Check | Command | Result |
 |---|---|---|
-| Backend, all tests | `./mvnw test` in `backend/` | 194 tests, 0 failures, 0 errors |
+| Backend, all tests | `./mvnw test` in `backend/` | 195 tests, 0 failures, 0 errors |
 | Frontend types | `npx tsc --noEmit` in `frontend/` | Passes |
 | Frontend lint | `npm run lint` | Passes |
 | Frontend tests | `npx vitest run` | 77 tests pass |
@@ -117,7 +120,7 @@ the last full run, which the commit history reflects.
 
 Doctor-specific tests:
 
-- `DoctorQueueServiceTest` (9): transition table, ownership, consultation rows.
+- `DoctorQueueServiceTest` (10): transition table, ownership, consultation rows, late arrival.
 - `DoctorQueueConcurrencyTest` (1): five simultaneous call-next calls on PostgreSQL;
   exactly one succeeds.
 - `DoctorConsultationServiceTest` (6): notes round trip, ciphertext at rest,

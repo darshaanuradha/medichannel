@@ -103,6 +103,21 @@ class DoctorQueueServiceTest {
     }
 
     @Test
+    void lateArrivalBelowTheCurrentNumberCanStillBeCalled() {
+        long[] doctor = createDoctor();
+        long session = createSession(doctor[1], "in_progress");
+        long second = addAppointment(session, 2, "booked");
+        addAppointment(session, 3, "booked");
+        jdbc.update("update sessions set current_appointment_number = 3 where id = ?", session);
+
+        queue.markArrived(doctor[0], session, second);
+        DoctorAppointmentResponse called = queue.callNext(doctor[0], session);
+
+        assertThat(called.id()).isEqualTo(second);
+        assertThat(called.appointmentNumber()).isEqualTo(2);
+    }
+
+    @Test
     void cannotEndSessionWhilePatientIsInConsultation() {
         long[] doctor = createDoctor();
         long session = createSession(doctor[1], "in_progress");

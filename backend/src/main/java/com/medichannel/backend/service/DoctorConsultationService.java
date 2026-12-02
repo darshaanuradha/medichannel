@@ -105,7 +105,7 @@ public class DoctorConsultationService {
                         message.getId(),
                         message.getSentAt(),
                         message.getSenderUserId() == userId,
-                        encryption.decrypt(message.getMessageCiphertext())))
+                        decryptMessage(message)))
                 .toList();
     }
 
@@ -113,6 +113,11 @@ public class DoctorConsultationService {
     @Transactional
     public ChatMessageResponse sendChatMessage(
             long userId, long sessionId, long appointmentId, String text) {
+        // Lock the session like the queue actions do, so a message cannot commit
+        // after the consultation has been completed.
+        long doctorId = schedule.doctorIdFor(userId);
+        sessions.findByIdAndDoctorIdForUpdate(sessionId, doctorId)
+                .orElseThrow(() -> notFound("Session not found"));
         Appointment appointment = ownedAppointment(userId, sessionId, appointmentId);
         requireOnlineChat(sessionId);
         if (!IN_CONSULTATION.equals(appointment.getStatus())) {
@@ -147,6 +152,16 @@ public class DoctorConsultationService {
         return consultations.findByAppointmentId(appointment.getId())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT,
                         "Consultation has not started for this appointment"));
+    }
+
+    // A message that cannot be decrypted (for example after a key change) is shown as a
+    // placeholder, so one bad row does not hide the rest of the chat.
+    private String decryptMessage(ChatMessage message) {
+        try {
+            return encryption.decrypt(message.getMessageCiphertext());
+        } catch (IllegalArgumentException | IllegalStateException failure) {
+            return "[message unavailable]";
+        }
     }
 
     private String encryptOrNull(String plaintext) {

@@ -10,8 +10,8 @@ import com.medichannel.backend.repository.ClinicSessionRepository;
 import com.medichannel.backend.repository.ConsultationRepository;
 import java.time.Clock;
 import java.time.OffsetDateTime;
-import java.util.List;
 import java.util.Optional;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -30,7 +30,6 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 public class DoctorQueueService {
 
-    private static final List<String> WAITING_STATUSES = List.of("booked", "arrived");
     private static final String IN_CONSULTATION = "in_consultation";
 
     private final DoctorScheduleService schedule;
@@ -62,9 +61,10 @@ public class DoctorQueueService {
     }
 
     /**
-     * Calls the next waiting patient: the lowest booked or arrived number above
-     * the current one. The previous patient must be finished first, so no
-     * number is skipped or called twice.
+     * Calls the next waiting patient in number order. Waiting means booked and
+     * above the current number, or arrived at any number (so a patient who
+     * arrives late is not stranded below the cursor). The previous patient must
+     * be finished first, so no one is called twice.
      */
     @Transactional
     public DoctorAppointmentResponse callNext(long userId, long sessionId) {
@@ -74,8 +74,9 @@ public class DoctorQueueService {
             throw conflict("Finish the current consultation first");
         }
         Appointment next = appointments
-                .findFirstBySessionIdAndStatusInAndAppointmentNumberGreaterThanOrderByAppointmentNumberAsc(
-                        sessionId, WAITING_STATUSES, session.getCurrentAppointmentNumber())
+                .findNextWaiting(sessionId, session.getCurrentAppointmentNumber(), PageRequest.of(0, 1))
+                .stream()
+                .findFirst()
                 .orElseThrow(() -> conflict("No patient is waiting to be called"));
         next.setStatus(IN_CONSULTATION);
         consultations.save(new Consultation(next.getId(), OffsetDateTime.now(clock)));
