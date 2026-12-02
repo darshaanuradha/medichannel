@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.medichannel.backend.dto.DoctorAppointmentResponse;
 import com.medichannel.backend.dto.DoctorSessionResponse;
+import com.medichannel.backend.entity.Consultation;
+import com.medichannel.backend.repository.ConsultationRepository;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.UUID;
@@ -25,6 +27,9 @@ class DoctorQueueServiceTest {
 
     @Autowired
     private DoctorQueueService queue;
+
+    @Autowired
+    private ConsultationRepository consultations;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -129,6 +134,21 @@ class DoctorQueueServiceTest {
         assertNotFound(() -> queue.startSession(intruder[0], session));
         assertNotFound(() -> queue.callNext(intruder[0], otherSession));
         assertNotFound(() -> queue.markArrived(owner[0], session, foreignAppointment));
+    }
+
+    @Test
+    void callingPatientOpensConsultationAndCompletingItClosesIt() {
+        long[] doctor = createDoctor();
+        long session = createSession(doctor[1], "in_progress");
+        long appointment = addAppointment(session, 1, "booked");
+
+        queue.callNext(doctor[0], session);
+        Consultation opened = consultations.findByAppointmentId(appointment).orElseThrow();
+        assertThat(opened.getStartedAt()).isNotNull();
+        assertThat(opened.getEndedAt()).isNull();
+
+        queue.completeCurrent(doctor[0], session, appointment);
+        assertThat(opened.getEndedAt()).isNotNull();
     }
 
     private static void assertConflict(Runnable action) {

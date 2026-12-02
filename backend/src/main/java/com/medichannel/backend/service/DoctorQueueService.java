@@ -5,7 +5,11 @@ import com.medichannel.backend.dto.DoctorSessionResponse;
 import com.medichannel.backend.entity.Appointment;
 import com.medichannel.backend.entity.ClinicSession;
 import com.medichannel.backend.repository.AppointmentRepository;
+import com.medichannel.backend.entity.Consultation;
 import com.medichannel.backend.repository.ClinicSessionRepository;
+import com.medichannel.backend.repository.ConsultationRepository;
+import java.time.Clock;
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.http.HttpStatus;
@@ -32,14 +36,20 @@ public class DoctorQueueService {
     private final DoctorScheduleService schedule;
     private final ClinicSessionRepository sessions;
     private final AppointmentRepository appointments;
+    private final ConsultationRepository consultations;
+    private final Clock clock;
 
     public DoctorQueueService(
             DoctorScheduleService schedule,
             ClinicSessionRepository sessions,
-            AppointmentRepository appointments) {
+            AppointmentRepository appointments,
+            ConsultationRepository consultations,
+            Clock clinicClock) {
         this.schedule = schedule;
         this.sessions = sessions;
         this.appointments = appointments;
+        this.consultations = consultations;
+        this.clock = clinicClock;
     }
 
     /** scheduled -> in_progress. */
@@ -68,6 +78,7 @@ public class DoctorQueueService {
                         sessionId, WAITING_STATUSES, session.getCurrentAppointmentNumber())
                 .orElseThrow(() -> conflict("No patient is waiting to be called"));
         next.setStatus(IN_CONSULTATION);
+        consultations.save(new Consultation(next.getId(), OffsetDateTime.now(clock)));
         session.setCurrentAppointmentNumber(next.getAppointmentNumber());
         return DoctorAppointmentResponse.from(next);
     }
@@ -124,6 +135,8 @@ public class DoctorQueueService {
             throw conflict("Only the patient currently in consultation can be " + outcome);
         }
         appointment.setStatus(outcome);
+        consultations.findByAppointmentId(appointment.getId())
+                .ifPresent(consultation -> consultation.end(OffsetDateTime.now(clock)));
         return DoctorAppointmentResponse.from(appointment);
     }
 

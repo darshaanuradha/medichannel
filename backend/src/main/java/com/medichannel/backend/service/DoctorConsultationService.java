@@ -1,0 +1,163 @@
+package com.medichannel.backend.service;
+
+import com.medichannel.backend.dto.ChatMessageResponse;
+import com.medichannel.backend.dto.ConsultationNotesRequest;
+import com.medichannel.backend.dto.ConsultationNotesResponse;
+import com.medichannel.backend.entity.Appointment;
+import com.medichannel.backend.entity.ChatMessage;
+import com.medichannel.backend.entity.ClinicSession;
+import com.medichannel.backend.entity.Consultation;
+import com.medichannel.backend.repository.AppointmentRepository;
+import com.medichannel.backend.repository.ChatMessageRepository;
+import com.medichannel.backend.repository.ClinicSessionRepository;
+import com.medichannel.backend.repository.ConsultationRepository;
+import java.time.Clock;
+import java.time.OffsetDateTime;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+/**
+ * Consultation notes and the private online chat, for the treating doctor only.
+ *
+ * <p>Every method first checks that the session belongs to the signed-in
+ * doctor and that the appointment is in that session. Other doctors get 404.
+ * Clinical text is encrypted before it is stored and decrypted only here.
+ */
+@Service
+public class DoctorConsultationService {
+
+    static final int CHAT_HISTORY_LIMIT = 100;
+    private static final String IN_CONSULTATION = "in_consultation";
+
+    private final DoctorScheduleService schedule;
+    private final ClinicSessionRepository sessions;
+    private final AppointmentRepository appointments;
+    private final ConsultationRepository consultations;
+    private final ChatMessageRepository messages;
+    private final ClinicalEncryptionService encryption;
+    private final Clock clock;
+
+    public DoctorConsultationService(
+            DoctorScheduleService schedule,
+            ClinicSessionRepository sessions,
+            AppointmentRepository appointments,
+            ConsultationRepository consultations,
+            ChatMessageRepository messages,
+            ClinicalEncryptionService encryption,
+            Clock clinicClock) {
+        this.schedule = schedule;
+        this.sessions = sessions;
+        this.appointments = appointments;
+        this.consultations = consultations;
+        this.messages = messages;
+        this.encryption = encryption;
+        this.clock = clinicClock;
+    }
+
+    @Transactional(readOnly = true)
+    public ConsultationNotesResponse notes(long userId, long sessionId, long appointmentId) {
+        Appointment appointment = ownedAppointment(userId, sessionId, appointmentId);
+        Consultation consultation = startedConsultation(appointment);
+        return new ConsultationNotesResponse(
+                consultation.getStartedAt(),
+                consultation.getEndedAt(),
+                decryptOrNull(consultation.getDiagnosisCiphertext()),
+                decryptOrNull(consultation.getAdviceCiphertext()),
+                decryptOrNull(consultation.getPrescriptionCiphertext()));
+    }
+
+    /** Replaces the three notes. A null value clears that note. */
+    @Transactional
+    public ConsultationNotesResponse saveNotes(
+            long userId, long sessionId, long appointmentId, ConsultationNotesRequest request) {
+        Appointment appointment = ownedAppointment(userId, sessionId, appointmentId);
+        Consultation consultation = startedConsultation(appointment);
+        consultation.replaceNotes(
+                encryptOrNull(request.diagnosis()),
+                encryptOrNull(request.advice()),
+                encryptOrNull(request.prescription()));
+        return new ConsultationNotesResponse(
+                consultation.getStartedAt(),
+                consultation.getEndedAt(),
+                request.diagnosis(),
+                request.advice(),
+                request.prescription());
+    }
+
+    /** The newest {@value #CHAT_HISTORY_LIMIT} messages, oldest first. Online sessions only. */
+    @Transactional(readOnly = true)
+    public List<ChatMessageResponse> chatHistory(long userId, long sessionId, long appointmentId) {
+        Appointment appointment = ownedAppointment(userId, sessionId, appointmentId);
+        requireOnlineChat(sessionId);
+        startedConsultation(appointment);
+        List<ChatMessage> newestFirst = messages.findByAppointmentIdOrderBySentAtDescIdDesc(
+                appointment.getId(), PageRequest.of(0, CHAT_HISTORY_LIMIT));
+        List<ChatMessage> oldestFirst = new ArrayList<>(newestFirst);
+        Collections.reverse(oldestFirst);
+        return oldestFirst.stream()
+                .map(message -> new ChatMessageResponse(
+                        message.getId(),
+                        message.getSentAt(),
+                        message.getSenderUserId() == userId,
+                        encryption.decrypt(message.getMessageCiphertext())))
+                .toList();
+    }
+
+    /** Sends a message. Allowed only while the patient is in consultation, in an online session. */
+    @Transactional
+    public ChatMessageResponse sendChatMessage(
+            long userId, long sessionId, long appointmentId, String text) {
+        Appointment appointment = ownedAppointment(userId, sessionId, appointmentId);
+        requireOnlineChat(sessionId);
+        if (!IN_CONSULTATION.equals(appointment.getStatus())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Chat is open only while the patient is in consultation");
+        }
+        startedConsultation(appointment);
+        OffsetDateTime sentAt = OffsetDateTime.now(clock);
+        ChatMessage saved = messages.save(new ChatMessage(
+                appointment.getId(), userId, encryption.encrypt(text), sentAt));
+        return new ChatMessageResponse(saved.getId(), sentAt, true, text);
+    }
+
+    private Appointment ownedAppointment(long userId, long sessionId, long appointmentId) {
+        long doctorId = schedule.doctorIdFor(userId);
+        sessions.findByIdAndDoctorId(sessionId, doctorId)
+                .orElseThrow(() -> notFound("Session not found"));
+        return appointments.findByIdAndSessionId(appointmentId, sessionId)
+                .orElseThrow(() -> notFound("Appointment not found"));
+    }
+
+    private void requireOnlineChat(long sessionId) {
+        ClinicSession session = sessions.findById(sessionId)
+                .orElseThrow(() -> notFound("Session not found"));
+        if (!"online".equals(session.getSessionType())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Chat is available only for online sessions");
+        }
+    }
+
+    private Consultation startedConsultation(Appointment appointment) {
+        return consultations.findByAppointmentId(appointment.getId())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT,
+                        "Consultation has not started for this appointment"));
+    }
+
+    private String encryptOrNull(String plaintext) {
+        return plaintext == null ? null : encryption.encrypt(plaintext);
+    }
+
+    private String decryptOrNull(String ciphertext) {
+        return ciphertext == null ? null : encryption.decrypt(ciphertext);
+    }
+
+    private static ResponseStatusException notFound(String message) {
+        return new ResponseStatusException(HttpStatus.NOT_FOUND, message);
+    }
+}
