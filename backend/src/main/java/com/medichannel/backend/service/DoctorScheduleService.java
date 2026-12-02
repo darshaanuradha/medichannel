@@ -58,7 +58,7 @@ public class DoctorScheduleService {
                 .map(DoctorAppointmentResponse::from));
     }
 
-    private long doctorIdFor(long userId) {
+    long doctorIdFor(long userId) {
         Doctor doctor = doctors.findByUserIdAndActiveTrue(userId)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND, "Doctor profile not found"));

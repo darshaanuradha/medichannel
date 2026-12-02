@@ -45,6 +45,9 @@ public class ClinicSession {
     @Column(name = "next_appointment_number", nullable = false)
     private Integer nextAppointmentNumber;
 
+    @Column(name = "current_appointment_number", nullable = false)
+    private Integer currentAppointmentNumber;
+
     @Column(nullable = false, length = 30)
     private String status;
 
@@ -91,7 +94,19 @@ public class ClinicSession {
         this.nextAppointmentNumber = nextAppointmentNumber;
     }
 
+    public int getCurrentAppointmentNumber() {
+        return currentAppointmentNumber;
+    }
+
+    public void setCurrentAppointmentNumber(int currentAppointmentNumber) {
+        this.currentAppointmentNumber = currentAppointmentNumber;
+    }
+
     public String getStatus() {
         return status;
+    }
+
+    public void setStatus(String status) {
+        this.status = status;
     }
 }

@@ -10,6 +10,7 @@ public record DoctorSessionResponse(
         LocalTime startTime,
         String sessionType,
         int maxPatients,
+        int currentAppointmentNumber,
         String status) {
 
     public static DoctorSessionResponse from(ClinicSession session) {
@@ -19,6 +20,7 @@ public record DoctorSessionResponse(
                 session.getStartTime(),
                 session.getSessionType(),
                 session.getMaxPatients(),
+                session.getCurrentAppointmentNumber(),
                 session.getStatus());
     }
 }

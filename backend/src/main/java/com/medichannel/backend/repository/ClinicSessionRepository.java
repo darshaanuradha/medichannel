@@ -24,4 +24,10 @@ public interface ClinicSessionRepository extends JpaRepository<ClinicSession, Lo
             Long doctorId, Pageable pageable);
 
     Optional<ClinicSession> findByIdAndDoctorId(Long id, Long doctorId);
+
+    /** Loads one of the doctor's sessions and locks it for a queue transition. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select s from ClinicSession s where s.id = :id and s.doctorId = :doctorId")
+    Optional<ClinicSession> findByIdAndDoctorIdForUpdate(
+            @Param("id") Long id, @Param("doctorId") Long doctorId);
 }

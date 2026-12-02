@@ -85,4 +85,8 @@ public class Appointment {
     public OffsetDateTime getBookedAt() {
         return bookedAt;
     }
+
+    public void setStatus(String status) {
+        this.status = status;
+    }
 }
