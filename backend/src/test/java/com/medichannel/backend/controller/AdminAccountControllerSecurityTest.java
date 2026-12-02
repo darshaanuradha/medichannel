@@ -2,6 +2,10 @@ package com.medichannel.backend.controller;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -12,6 +16,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.medichannel.backend.config.SecurityConfig;
+import com.medichannel.backend.dto.AdminAccountPageResponse;
 import com.medichannel.backend.dto.AdminAccountResponse;
 import com.medichannel.backend.exception.PasswordComplexityException;
 import com.medichannel.backend.service.AdminAccountService;
@@ -21,6 +26,7 @@ import com.medichannel.backend.service.UserCreationService;
 import com.nimbusds.jwt.JWTClaimsSet;
 import java.time.Instant;
 import java.util.Date;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -82,8 +88,128 @@ class AdminAccountControllerSecurityTest {
 
     @Test
     void otherAdminPathsAndMethodsRemainDenied() throws Exception {
-        mockMvc.perform(get(URL).header("Authorization", "Bearer " + token("ADMIN")))
+        String admin = token("ADMIN");
+        mockMvc.perform(put(URL + "/10").header("Authorization", "Bearer " + admin))
                 .andExpect(status().isForbidden());
+        mockMvc.perform(delete(URL + "/10").header("Authorization", "Bearer " + admin))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get(URL + "/10").header("Authorization", "Bearer " + admin))
+                .andExpect(status().isForbidden());
+    }
+
+    // ---- AD-02 ----
+
+    @Test
+    void anonymousCannotListOrChangeStatus() throws Exception {
+        mockMvc.perform(get(URL)).andExpect(status().isUnauthorized());
+        mockMvc.perform(post(URL + "/10/deactivate")).andExpect(status().isUnauthorized());
+        mockMvc.perform(post(URL + "/10/activate")).andExpect(status().isUnauthorized());
+
+        verify(adminAccountService, never()).listAccounts(anyInt(), anyInt(), any(), any());
+        verify(adminAccountService, never()).setAccountActive(any(), any(), anyBoolean());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"CUSTOMER", "DOCTOR", "MANAGER"})
+    void nonAdminRolesCannotListOrChangeStatus(String role) throws Exception {
+        String bearer = "Bearer " + token(role);
+        mockMvc.perform(get(URL).header("Authorization", bearer)).andExpect(status().isForbidden());
+        mockMvc.perform(post(URL + "/10/deactivate").header("Authorization", bearer))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(post(URL + "/10/activate").header("Authorization", bearer))
+                .andExpect(status().isForbidden());
+
+        verify(adminAccountService, never()).listAccounts(anyInt(), anyInt(), any(), any());
+        verify(adminAccountService, never()).setAccountActive(any(), any(), anyBoolean());
+    }
+
+    @Test
+    void adminListsAccountsWithFiltersAndNoSensitiveFields() throws Exception {
+        when(adminAccountService.listAccounts(1, 10, "DOCTOR", true))
+                .thenReturn(new AdminAccountPageResponse(
+                        List.of(new AdminAccountResponse("10", "DOCTOR", true)), 1, 10, 11, 2));
+
+        String response = mockMvc.perform(get(URL)
+                        .param("page", "1").param("size", "10")
+                        .param("role", "DOCTOR").param("active", "true")
+                        .header("Authorization", "Bearer " + token("ADMIN")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].userId").value("10"))
+                .andExpect(jsonPath("$.items[0].role").value("DOCTOR"))
+                .andExpect(jsonPath("$.items[0].active").value(true))
+                .andExpect(jsonPath("$.page").value(1))
+                .andExpect(jsonPath("$.totalElements").value(11))
+                .andReturn().getResponse().getContentAsString();
+
+        assertNoSensitiveData(response);
+        assertFalse(response.contains("email"));
+    }
+
+    @Test
+    void listUsesDefaultPaging() throws Exception {
+        when(adminAccountService.listAccounts(0, 20, null, null))
+                .thenReturn(new AdminAccountPageResponse(List.of(), 0, 20, 0, 0));
+
+        mockMvc.perform(get(URL).header("Authorization", "Bearer " + token("ADMIN")))
+                .andExpect(status().isOk());
+
+        verify(adminAccountService).listAccounts(0, 20, null, null);
+    }
+
+    @Test
+    void invalidListQueryReturnsBadRequest() throws Exception {
+        when(adminAccountService.listAccounts(0, 500, null, null))
+                .thenThrow(new AdminAccountService.InvalidAccountQueryException());
+
+        mockMvc.perform(get(URL).param("size", "500")
+                        .header("Authorization", "Bearer " + token("ADMIN")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("Invalid account request"));
+        mockMvc.perform(get(URL).param("page", "abc")
+                        .header("Authorization", "Bearer " + token("ADMIN")))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void adminDeactivatesAndActivatesUsingAuthenticatedAdminId() throws Exception {
+        when(adminAccountService.setAccountActive(1L, 10L, false))
+                .thenReturn(new AdminAccountResponse("10", "DOCTOR", false));
+        when(adminAccountService.setAccountActive(1L, 10L, true))
+                .thenReturn(new AdminAccountResponse("10", "DOCTOR", true));
+        String bearer = "Bearer " + token("ADMIN");
+
+        mockMvc.perform(post(URL + "/10/deactivate").header("Authorization", bearer))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.active").value(false));
+        mockMvc.perform(post(URL + "/10/activate").header("Authorization", bearer))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.active").value(true));
+
+        verify(adminAccountService).setAccountActive(1L, 10L, false);
+        verify(adminAccountService).setAccountActive(1L, 10L, true);
+    }
+
+    @Test
+    void blockedDeactivationReturnsGenericConflict() throws Exception {
+        when(adminAccountService.setAccountActive(1L, 1L, false))
+                .thenThrow(new AdminAccountService.AccountStatusChangeNotAllowedException());
+
+        mockMvc.perform(post(URL + "/1/deactivate").header("Authorization", "Bearer " + token("ADMIN")))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error").value("Account status could not be changed"));
+    }
+
+    @Test
+    void unknownAccountReturnsNotFoundAndBadIdReturnsBadRequest() throws Exception {
+        when(adminAccountService.setAccountActive(1L, 99L, false))
+                .thenThrow(new AdminAccountService.AccountNotFoundException());
+        String bearer = "Bearer " + token("ADMIN");
+
+        mockMvc.perform(post(URL + "/99/deactivate").header("Authorization", bearer))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error").value("Account not found"));
+        mockMvc.perform(post(URL + "/abc/deactivate").header("Authorization", bearer))
+                .andExpect(status().isBadRequest());
     }
 
     @ParameterizedTest

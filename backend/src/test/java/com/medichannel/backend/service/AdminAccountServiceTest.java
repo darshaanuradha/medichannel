@@ -24,6 +24,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
@@ -49,7 +50,8 @@ class AdminAccountServiceTest {
                 new EmailHmacProperties("synthetic-admin-account-hmac-key-material"));
         UserCreationService userCreationService = new UserCreationService(
                 userRepository, passwordEncoder, emailEncryptionService, emailHmacService);
-        adminAccountService = new AdminAccountService(userCreationService);
+        adminAccountService = new AdminAccountService(
+                userCreationService, userRepository, mock(JdbcTemplate.class));
 
         when(userRepository.findByEmailHmac(any())).thenReturn(Optional.empty());
         when(userRepository.saveAndFlush(any(User.class)))
