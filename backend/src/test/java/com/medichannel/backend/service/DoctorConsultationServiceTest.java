@@ -34,6 +34,9 @@ class DoctorConsultationServiceTest {
     @Autowired
     private JdbcTemplate jdbc;
 
+    @Autowired
+    private jakarta.persistence.EntityManager entityManager;
+
     @Test
     void notesRoundTripAndAreStoredOnlyAsCiphertext() {
         long[] doctor = createDoctor();
@@ -53,7 +56,29 @@ class DoctorConsultationServiceTest {
         String stored = jdbc.queryForObject(
                 "select diagnosis_ciphertext from consultations where appointment_id = ?",
                 String.class, appointment);
-        assertThat(stored).startsWith("v1:").doesNotContain("Viral fever");
+        assertThat(stored).startsWith("v2:").doesNotContain("Viral fever");
+    }
+
+    @Test
+    void noteCopiedToAnotherFieldFailsInsteadOfPassingAsGenuine() {
+        long[] doctor = createDoctor();
+        long session = createSession(doctor[1], "physical", "in_progress");
+        long appointment = addAppointment(session, 1, "booked");
+        queue.callNext(doctor[0], session);
+        consultations.saveNotes(doctor[0], session, appointment, new ConsultationNotesRequest(
+                "Viral fever", "Drink fluids", "Paracetamol 500mg"));
+
+        // Write the saved entity out and drop it, so the swap below is not overwritten
+        // by a later flush and the read loads the changed row.
+        entityManager.flush();
+        entityManager.clear();
+        jdbc.update("update consultations set prescription_ciphertext = diagnosis_ciphertext"
+                + " where appointment_id = ?", appointment);
+
+        assertThatThrownBy(() -> consultations.notes(doctor[0], session, appointment))
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        e -> assertThat(e.getStatusCode())
+                                .isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR));
     }
 
     @Test

@@ -16,17 +16,18 @@ import javax.crypto.spec.SecretKeySpec;
 import org.springframework.stereotype.Service;
 
 /**
- * AES-256-GCM for clinical text. Same envelope style as the email service
- * ("v1:nonce:ciphertext") but with its own key and its own authenticated
- * header, so a clinical value cannot be swapped with an email value.
+ * AES-256-GCM for clinical text. The envelope is "v2:nonce:ciphertext". The
+ * caller passes a context (for example the table, column and appointment), which
+ * is bound into the authenticated data. A value moved to another row or column
+ * therefore fails to decrypt instead of passing as genuine.
  */
 @Service
 public class ClinicalEncryptionService {
 
     private static final String ALGORITHM = "AES/GCM/NoPadding";
     private static final String PROPERTY_NAME = "medichannel.security.clinical-encryption.key";
-    private static final String VERSION = "v1";
-    private static final byte[] AUTHENTICATED_HEADER = "v1-clinical:".getBytes(StandardCharsets.UTF_8);
+    private static final String VERSION = "v2";
+    private static final String AAD_PREFIX = "medichannel-clinical-v2|";
     private static final int KEY_LENGTH_BYTES = 32;
     private static final int NONCE_LENGTH_BYTES = 12;
     private static final int TAG_LENGTH_BITS = 128;
@@ -58,14 +59,15 @@ public class ClinicalEncryptionService {
         this.key = new SecretKeySpec(keyBytes, "AES");
     }
 
-    public String encrypt(String plaintext) {
+    public String encrypt(String plaintext, String context) {
         Objects.requireNonNull(plaintext, "Clinical plaintext must not be null");
+        byte[] aad = authenticatedData(context);
         byte[] nonce = new byte[NONCE_LENGTH_BYTES];
         secureRandom.nextBytes(nonce);
         try {
             Cipher cipher = Cipher.getInstance(ALGORITHM);
             cipher.init(Cipher.ENCRYPT_MODE, key, new GCMParameterSpec(TAG_LENGTH_BITS, nonce));
-            cipher.updateAAD(AUTHENTICATED_HEADER);
+            cipher.updateAAD(aad);
             byte[] sealed = cipher.doFinal(plaintext.getBytes(StandardCharsets.UTF_8));
             return VERSION + ":"
                     + Base64.getEncoder().encodeToString(nonce) + ":"
@@ -75,8 +77,9 @@ public class ClinicalEncryptionService {
         }
     }
 
-    public String decrypt(String envelope) {
+    public String decrypt(String envelope, String context) {
         Objects.requireNonNull(envelope, "Clinical ciphertext envelope must not be null");
+        byte[] aad = authenticatedData(context);
         String[] parts = envelope.split(":", -1);
         if (parts.length != 3 || !VERSION.equals(parts[0])) {
             throw new IllegalArgumentException("Malformed clinical ciphertext envelope");
@@ -95,7 +98,7 @@ public class ClinicalEncryptionService {
         try {
             Cipher cipher = Cipher.getInstance(ALGORITHM);
             cipher.init(Cipher.DECRYPT_MODE, key, new GCMParameterSpec(TAG_LENGTH_BITS, nonce));
-            cipher.updateAAD(AUTHENTICATED_HEADER);
+            cipher.updateAAD(aad);
             byte[] plaintext = cipher.doFinal(sealed);
             return StandardCharsets.UTF_8.newDecoder()
                     .onMalformedInput(CodingErrorAction.REPORT)
@@ -109,5 +112,13 @@ public class ClinicalEncryptionService {
         } catch (GeneralSecurityException exception) {
             throw new IllegalStateException("Unable to decrypt clinical value", exception);
         }
+    }
+
+    private static byte[] authenticatedData(String context) {
+        Objects.requireNonNull(context, "Clinical context must not be null");
+        if (context.isBlank()) {
+            throw new IllegalArgumentException("Clinical context must not be blank");
+        }
+        return (AAD_PREFIX + context).getBytes(StandardCharsets.UTF_8);
     }
 }

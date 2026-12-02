@@ -57,7 +57,7 @@ session run one after another.
 - A consultation record starts when the doctor calls a patient and ends when the
   doctor completes or marks no-show.
 - Notes: diagnosis, advice and prescription, up to 4000 characters each. Saving
-  replaces all three; a blank field clears it. Stored as AES-256-GCM ciphertext
+  replaces all three; a blank field clears it. Stored as AES-256-GCM ciphertext (envelope `v2`) bound to its row and field, so a value moved to another field fails to decrypt;
   with the key in `MEDICHANNEL_SECURITY_CLINICAL_ENCRYPTION_KEY`.
 - Chat: online sessions only. Sending is allowed only while the patient is
   `in_consultation`. Messages are up to 1000 characters and encrypted at rest.
@@ -112,7 +112,7 @@ the last full run, which the commit history reflects.
 
 | Check | Command | Result |
 |---|---|---|
-| Backend, all tests | `./mvnw test` in `backend/` | 195 tests, 0 failures, 0 errors |
+| Backend, all tests | `./mvnw test` in `backend/` | 198 tests, 0 failures, 0 errors |
 | Frontend types | `npx tsc --noEmit` in `frontend/` | Passes |
 | Frontend lint | `npm run lint` | Passes |
 | Frontend tests | `npx vitest run` | 77 tests pass |
@@ -123,7 +123,7 @@ Doctor-specific tests:
 - `DoctorQueueServiceTest` (10): transition table, ownership, consultation rows, late arrival.
 - `DoctorQueueConcurrencyTest` (1): five simultaneous call-next calls on PostgreSQL;
   exactly one succeeds.
-- `DoctorConsultationServiceTest` (6): notes round trip, ciphertext at rest,
+- `DoctorConsultationServiceTest` (7): notes round trip, ciphertext at rest, a note moved to another field fails,
   other doctors denied, chat only for online sessions and during consultation.
 - `ClinicalEncryptionServiceTest` (5): round trip, wrong key, tampering, key size.
 - `AppointmentBookingServiceTest` (12): includes arrived and in-consultation

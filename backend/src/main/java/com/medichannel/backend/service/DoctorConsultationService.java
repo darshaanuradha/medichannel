@@ -67,9 +67,9 @@ public class DoctorConsultationService {
         return new ConsultationNotesResponse(
                 consultation.getStartedAt(),
                 consultation.getEndedAt(),
-                decryptOrNull(consultation.getDiagnosisCiphertext()),
-                decryptOrNull(consultation.getAdviceCiphertext()),
-                decryptOrNull(consultation.getPrescriptionCiphertext()));
+                readNote(consultation.getDiagnosisCiphertext(), noteContext(appointment.getId(), "diagnosis")),
+                readNote(consultation.getAdviceCiphertext(), noteContext(appointment.getId(), "advice")),
+                readNote(consultation.getPrescriptionCiphertext(), noteContext(appointment.getId(), "prescription")));
     }
 
     /** Replaces the three notes. A null value clears that note. */
@@ -79,9 +79,9 @@ public class DoctorConsultationService {
         Appointment appointment = ownedAppointment(userId, sessionId, appointmentId);
         Consultation consultation = startedConsultation(appointment);
         consultation.replaceNotes(
-                encryptOrNull(request.diagnosis()),
-                encryptOrNull(request.advice()),
-                encryptOrNull(request.prescription()));
+                writeNote(request.diagnosis(), noteContext(appointment.getId(), "diagnosis")),
+                writeNote(request.advice(), noteContext(appointment.getId(), "advice")),
+                writeNote(request.prescription(), noteContext(appointment.getId(), "prescription")));
         return new ConsultationNotesResponse(
                 consultation.getStartedAt(),
                 consultation.getEndedAt(),
@@ -105,7 +105,7 @@ public class DoctorConsultationService {
                         message.getId(),
                         message.getSentAt(),
                         message.getSenderUserId() == userId,
-                        decryptMessage(message)))
+                        decryptMessage(message, appointment.getId())))
                 .toList();
     }
 
@@ -127,7 +127,8 @@ public class DoctorConsultationService {
         startedConsultation(appointment);
         OffsetDateTime sentAt = OffsetDateTime.now(clock);
         ChatMessage saved = messages.save(new ChatMessage(
-                appointment.getId(), userId, encryption.encrypt(text), sentAt));
+                appointment.getId(), userId,
+                encryption.encrypt(text, chatContext(appointment.getId(), userId)), sentAt));
         return new ChatMessageResponse(saved.getId(), sentAt, true, text);
     }
 
@@ -156,20 +157,40 @@ public class DoctorConsultationService {
 
     // A message that cannot be decrypted (for example after a key change) is shown as a
     // placeholder, so one bad row does not hide the rest of the chat.
-    private String decryptMessage(ChatMessage message) {
+    private String decryptMessage(ChatMessage message, long appointmentId) {
         try {
-            return encryption.decrypt(message.getMessageCiphertext());
+            return encryption.decrypt(message.getMessageCiphertext(),
+                    chatContext(appointmentId, message.getSenderUserId()));
         } catch (IllegalArgumentException | IllegalStateException failure) {
             return "[message unavailable]";
         }
     }
 
-    private String encryptOrNull(String plaintext) {
-        return plaintext == null ? null : encryption.encrypt(plaintext);
+    // The context ties each ciphertext to its row and field, so a value copied or
+    // swapped in the database fails to decrypt.
+    private static String noteContext(long appointmentId, String field) {
+        return "consultation:" + appointmentId + ":" + field;
     }
 
-    private String decryptOrNull(String ciphertext) {
-        return ciphertext == null ? null : encryption.decrypt(ciphertext);
+    private static String chatContext(long appointmentId, long senderUserId) {
+        return "chat:" + appointmentId + ":" + senderUserId;
+    }
+
+    private String writeNote(String plaintext, String context) {
+        return plaintext == null ? null : encryption.encrypt(plaintext, context);
+    }
+
+    private String readNote(String ciphertext, String context) {
+        if (ciphertext == null) {
+            return null;
+        }
+        try {
+            return encryption.decrypt(ciphertext, context);
+        } catch (IllegalArgumentException | IllegalStateException failure) {
+            // Do not include the ciphertext or the content in the response.
+            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR,
+                    "Clinical record could not be read");
+        }
     }
 
     private static ResponseStatusException notFound(String message) {
