@@ -185,4 +185,31 @@ describe("doctor BFF routes", () => {
     expect(String(fetchMock.mock.calls[0][0]))
       .toBe(`${LOCAL_BACKEND_URL}/doctor/sessions/7/appointments/9/consultation`);
   });
+
+  it("allows GET on the consultation history only", async () => {
+    const route = await loadRoute();
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(JSON.stringify([]), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const base = ["doctor", "sessions", "7", "appointments", "9", "consultation"];
+
+    const history = await route.GET(
+      createRequest("/api/v1/doctor/sessions/7/appointments/9/consultation/history", "GET", SESSION_TOKEN),
+      context([...base, "history"]),
+    );
+    const deleteHistory = await route.DELETE(
+      createRequest("/api/v1/doctor/sessions/7/appointments/9/consultation/history", "DELETE", SESSION_TOKEN),
+      context([...base, "history"]),
+    );
+
+    expect(history.status).toBe(200);
+    expect(deleteHistory.status).toBe(404);
+    expect(String(fetchMock.mock.calls[0][0]))
+      .toBe(`${LOCAL_BACKEND_URL}/doctor/sessions/7/appointments/9/consultation/history`);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
 });

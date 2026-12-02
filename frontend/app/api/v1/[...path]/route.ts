@@ -136,8 +136,21 @@ function isAllowedCrudRequest(
     || ((doctorSessions || doctorSessionAppointments) && method === "GET")
     || (method === "POST" && isDoctorQueueAction(path))
     || (method === "GET" && isDoctorAppointmentResource(path))
+    || (method === "GET" && isDoctorConsultationHistory(path))
     || (method === "PUT" && isDoctorAppointmentResource(path, "consultation"))
     || (method === "POST" && isDoctorAppointmentResource(path, "messages"));
+}
+
+// GET /doctor/sessions/{id}/appointments/{id}/consultation/history
+function isDoctorConsultationHistory(path: string[]): boolean {
+  return path.length === 7
+    && path[0] === "doctor"
+    && path[1] === "sessions"
+    && isNumericId(path[2])
+    && path[3] === "appointments"
+    && isNumericId(path[4])
+    && path[5] === "consultation"
+    && path[6] === "history";
 }
 
 // /doctor/sessions/{id}/appointments/{id}/(consultation|messages)

@@ -1,7 +1,7 @@
 "use client";
 
 import { apiGet, apiPost, apiPut } from "@/lib/api";
-import type { ChatMessage, ConsultationNotes } from "@/lib/doctor-schedule";
+import type { ChatMessage, ConsultationNoteRevision, ConsultationNotes } from "@/lib/doctor-schedule";
 import { useEffect, useState, type FormEvent } from "react";
 
 const CHAT_REFRESH_MS = 5000;
@@ -34,6 +34,9 @@ export default function ConsultationPanel({
     const [notesStatus, setNotesStatus] = useState("");
     const [notesError, setNotesError] = useState("");
     const [savingNotes, setSavingNotes] = useState(false);
+    const [history, setHistory] = useState<ConsultationNoteRevision[] | null>(null);
+    const [historyOpen, setHistoryOpen] = useState(false);
+    const [historyError, setHistoryError] = useState("");
 
     const [messages, setMessages] = useState<ChatMessage[]>([]);
     const [chatError, setChatError] = useState("");
@@ -83,6 +86,21 @@ export default function ConsultationPanel({
         };
     }, [base, isOnline]);
 
+    async function loadHistory() {
+        setHistoryError("");
+        try {
+            setHistory(await apiGet<ConsultationNoteRevision[]>(`${base}/consultation/history`));
+        } catch (err: unknown) {
+            setHistoryError(errorText(err, "Earlier versions could not be loaded"));
+        }
+    }
+
+    async function toggleHistory() {
+        const open = !historyOpen;
+        setHistoryOpen(open);
+        if (open) await loadHistory();
+    }
+
     async function saveNotes(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
         setSavingNotes(true);
@@ -96,6 +114,7 @@ export default function ConsultationPanel({
             });
             setNotes(saved);
             setNotesStatus("Notes saved.");
+            if (historyOpen) await loadHistory();
         } catch (err: unknown) {
             setNotesError(errorText(err, "Notes could not be saved"));
         } finally {
@@ -166,6 +185,33 @@ export default function ConsultationPanel({
                     <button type="submit" disabled={savingNotes}>Save notes</button>
                     {notesStatus && <span role="status" style={{ marginLeft: "8px" }}>{notesStatus}</span>}
                 </form>
+            )}
+            {notes && (
+                <div style={{ marginTop: "12px" }}>
+                    <button type="button" aria-expanded={historyOpen} onClick={toggleHistory}>
+                        {historyOpen ? "Hide earlier versions" : "Show earlier versions"}
+                    </button>
+                    {historyOpen && historyError && (
+                        <p role="alert" style={{ color: "#b91c1c" }}>{historyError}</p>
+                    )}
+                    {historyOpen && history && history.length === 0 && (
+                        <p style={{ color: "#64748b" }}>No saved versions yet.</p>
+                    )}
+                    {historyOpen && history && history.length > 0 && (
+                        <ol aria-label="Earlier versions of the notes" style={{ paddingLeft: "18px" }}>
+                            {history.map((rev) => (
+                                <li key={rev.id} style={{ marginBottom: "10px" }}>
+                                    <small style={{ color: "#64748b" }}>
+                                        {new Date(rev.editedAt).toLocaleString()} · {rev.editedByMe ? "You" : "Another doctor"}
+                                    </small>
+                                    <div>Diagnosis: {rev.diagnosis ?? "—"}</div>
+                                    <div>Advice: {rev.advice ?? "—"}</div>
+                                    <div>Prescription: {rev.prescription ?? "—"}</div>
+                                </li>
+                            ))}
+                        </ol>
+                    )}
+                </div>
             )}
 
             {isOnline && (

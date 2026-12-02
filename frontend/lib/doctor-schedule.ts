@@ -45,3 +45,13 @@ export interface ChatMessage {
     mine: boolean;
     message: string;
 }
+
+// One saved version of the notes. Append-only on the backend, newest first.
+export interface ConsultationNoteRevision {
+    id: number;
+    editedAt: string;
+    editedByMe: boolean;
+    diagnosis: string | null;
+    advice: string | null;
+    prescription: string | null;
+}
