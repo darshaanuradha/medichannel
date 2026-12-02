@@ -8,7 +8,7 @@ import {
     type DoctorSession,
     type PageResponse,
 } from "@/lib/doctor-schedule";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 // Appointments that have been called, so a consultation exists for them.
 const CONSULTED_STATUSES = ["in_consultation", "completed", "no_show"];
@@ -27,6 +27,8 @@ export default function DoctorAppointmentsPage() {
     const [actionError, setActionError] = useState("");
     const [busy, setBusy] = useState(false);
     const [openConsultationId, setOpenConsultationId] = useState<number | null>(null);
+    // The session the doctor has selected now. A slow refresh for another session must not overwrite the list.
+    const selectedIdRef = useRef<number | null>(null);
 
     const selected = sessions?.content.find((session) => session.id === selectedId) ?? null;
 
@@ -67,6 +69,7 @@ export default function DoctorAppointmentsPage() {
     }, [selectedId]);
 
     function selectSession(session: DoctorSession) {
+        selectedIdRef.current = session.id;
         setSelectedId(session.id);
         setOpenConsultationId(null);
         setAppointments(null);
@@ -82,7 +85,9 @@ export default function DoctorAppointmentsPage() {
             apiGet<PageResponse<DoctorAppointment>>(`/doctor/sessions/${sessionId}/appointments`),
         ]);
         setSessions(sessionData);
-        setAppointments(appointmentData);
+        if (selectedIdRef.current === sessionId) {
+            setAppointments(appointmentData);
+        }
     }
 
     async function runQueueAction(sessionId: number, path: string) {

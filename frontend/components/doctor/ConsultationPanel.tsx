@@ -111,12 +111,18 @@ export default function ConsultationPanel({
         setChatError("");
         try {
             await apiPost(`${base}/messages`, { message: text });
-            setDraft("");
-            setMessages(await apiGet<ChatMessage[]>(`${base}/messages`));
         } catch (err: unknown) {
             setChatError(errorText(err, "Message could not be sent"));
-        } finally {
             setSending(false);
+            return;
+        }
+        // The message is saved, so clear the draft before refreshing. A failed refresh must not look like a failed send.
+        setDraft("");
+        setSending(false);
+        try {
+            setMessages(await apiGet<ChatMessage[]>(`${base}/messages`));
+        } catch (err: unknown) {
+            setChatError(errorText(err, "Message sent, but the chat could not be refreshed"));
         }
     }
 
