@@ -225,6 +225,27 @@ class AppointmentBookingServiceTest {
     }
 
     @Test
+    void arrivedAndInConsultationStillCountAsActiveForDuplicateRule() {
+        long sessionId = createSession("physical", LocalTime.of(9, 0), 5, 10, 0);
+        clock.setTo(ZonedDateTime.of(SESSION_DATE.minusDays(1), LocalTime.of(9, 0), COLOMBO));
+        long patientId = createPatient();
+        Appointment first = bookings.book(patientId, sessionId);
+
+        jdbc.update("update appointments set status = 'arrived' where id = ?", first.getId());
+        assertThatThrownBy(() -> bookings.book(patientId, sessionId))
+                .isInstanceOfSatisfying(BookingException.class,
+                        e -> assertThat(e.getReason()).isEqualTo(Reason.ALREADY_BOOKED));
+
+        jdbc.update("update appointments set status = 'in_consultation' where id = ?", first.getId());
+        assertThatThrownBy(() -> bookings.book(patientId, sessionId))
+                .isInstanceOfSatisfying(BookingException.class,
+                        e -> assertThat(e.getReason()).isEqualTo(Reason.ALREADY_BOOKED));
+
+        jdbc.update("update appointments set status = 'completed' where id = ?", first.getId());
+        assertThat(bookings.book(patientId, sessionId).getAppointmentNumber()).isEqualTo(2);
+    }
+
+    @Test
     void databaseIndexRejectsSecondActiveBookingForSamePatient() {
         long sessionId = createSession("physical", LocalTime.of(9, 0), 5, 10, 0);
         clock.setTo(ZonedDateTime.of(SESSION_DATE.minusDays(1), LocalTime.of(9, 0), COLOMBO));

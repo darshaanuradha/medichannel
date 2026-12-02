@@ -29,8 +29,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class AppointmentBookingService {
 
-    // DEC-005: only BOOKED is supported by the current schema; see V7.
-    private static final List<String> ACTIVE_STATUSES = List.of("booked");
+    // DEC-005: active statuses for BR-04. Must match the V8 partial index.
+    static final List<String> ACTIVE_STATUSES = List.of("booked", "arrived", "in_consultation");
     private static final Duration PHYSICAL_CUTOFF = Duration.ofHours(1);
     private static final Duration ONLINE_CUTOFF = Duration.ofMinutes(30);
     private static final SecureRandom RANDOM = new SecureRandom();
