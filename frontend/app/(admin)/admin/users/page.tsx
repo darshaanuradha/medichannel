@@ -1,10 +1,14 @@
-import BasicPage from "@/components/common/BasicPage";
+import PageHeader from "@/components/common/PageHeader";
+import AccountManager from "./AccountManager";
 
 export default function AdminUsersPage() {
     return (
-        <BasicPage
-            title="User Management"
-            description="Manage system users and their access."
-        />
+        <>
+            <PageHeader
+                title="User Management"
+                description="Create staff accounts and manage account access."
+            />
+            <AccountManager />
+        </>
     );
 }

@@ -142,16 +142,28 @@ function isAllowedBackendUrl(configuredUrl: string): boolean {
 }
 
 function isAllowedBackendPath(path: string): boolean {
-  return /^(?:auth\/(?:login|register|me|logout)|crud-tests(?:\/[1-9]\d{0,18})?)$/.test(path);
+  return /^(?:auth\/(?:login|register|me|logout)|crud-tests(?:\/[1-9]\d{0,18})?)$/.test(path)
+    // AD-05 (proposed — pending TL-04 review): ADMIN account administration paths.
+    || /^admin\/accounts(?:\/[1-9]\d{0,18}\/(?:activate|deactivate))?$/.test(path);
 }
+
+// AD-05 (proposed — pending TL-04 review): the only backend path that may carry a query string.
+const QUERY_ALLOWED_BACKEND_PATH = "admin/accounts";
 
 export async function requestBackend(
   path: string,
   init: RequestInit = {},
+  query?: URLSearchParams,
 ): Promise<Response> {
   let url: URL;
   try {
     url = backendUrl(path);
+    if (query && query.size > 0) {
+      if (path !== QUERY_ALLOWED_BACKEND_PATH) {
+        throw new BackendConfigurationError();
+      }
+      url.search = query.toString();
+    }
   } catch {
     throw new BackendConfigurationError();
   }
