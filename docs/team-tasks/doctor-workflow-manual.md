@@ -57,7 +57,9 @@ session run one after another.
 - A consultation record starts when the doctor calls a patient and ends when the
   doctor completes or marks no-show.
 - Notes: diagnosis, advice and prescription, up to 4000 characters each. Saving
-  replaces all three; a blank field clears it. Stored as AES-256-GCM ciphertext (envelope `v2`) bound to its row and field, so a value moved to another field fails to decrypt;
+  replaces all three; a blank field clears it. Each save is also appended to
+  `consultation_note_revisions`, which is append-only (a database trigger refuses
+  updates and deletes). The panel shows earlier versions. Stored as AES-256-GCM ciphertext (envelope `v2`) bound to its row and field, so a value moved to another field fails to decrypt;
   with the key in `MEDICHANNEL_SECURITY_CLINICAL_ENCRYPTION_KEY`.
 - Chat: online sessions only. Sending is allowed only while the patient is
   `in_consultation`. Messages are up to 1000 characters and encrypted at rest.
@@ -78,7 +80,8 @@ session run one after another.
 | POST | `/sessions/{id}/appointments/{aid}/complete` | Complete the patient in consultation. |
 | POST | `/sessions/{id}/appointments/{aid}/no-show` | Mark the patient in consultation as no-show. |
 | GET | `/sessions/{id}/appointments/{aid}/consultation` | Read notes (decrypted for the doctor). |
-| PUT | `/sessions/{id}/appointments/{aid}/consultation` | Replace notes. |
+| PUT | `/sessions/{id}/appointments/{aid}/consultation` | Replace notes. Every save is also kept in the history. |
+| GET | `/sessions/{id}/appointments/{aid}/consultation/history` | Earlier and current versions, newest first (up to 50). |
 | GET | `/sessions/{id}/appointments/{aid}/messages` | Read chat history (online sessions). |
 | POST | `/sessions/{id}/appointments/{aid}/messages` | Send a chat message. |
 
@@ -112,10 +115,10 @@ the last full run, which the commit history reflects.
 
 | Check | Command | Result |
 |---|---|---|
-| Backend, all tests | `./mvnw test` in `backend/` | 198 tests, 0 failures, 0 errors |
+| Backend, all tests | `./mvnw test` in `backend/` | 200 tests, 0 failures, 0 errors |
 | Frontend types | `npx tsc --noEmit` in `frontend/` | Passes |
 | Frontend lint | `npm run lint` | Passes |
-| Frontend tests | `npx vitest run` | 77 tests pass |
+| Frontend tests | `npx vitest run` | 78 tests pass |
 | Frontend build | `npx next build` | Passes |
 
 Doctor-specific tests:

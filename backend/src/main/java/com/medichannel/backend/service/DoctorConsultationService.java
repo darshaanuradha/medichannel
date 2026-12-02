@@ -2,14 +2,17 @@ package com.medichannel.backend.service;
 
 import com.medichannel.backend.dto.ChatMessageResponse;
 import com.medichannel.backend.dto.ConsultationNotesRequest;
+import com.medichannel.backend.dto.ConsultationNoteRevisionResponse;
 import com.medichannel.backend.dto.ConsultationNotesResponse;
 import com.medichannel.backend.entity.Appointment;
 import com.medichannel.backend.entity.ChatMessage;
 import com.medichannel.backend.entity.ClinicSession;
 import com.medichannel.backend.entity.Consultation;
+import com.medichannel.backend.entity.ConsultationNoteRevision;
 import com.medichannel.backend.repository.AppointmentRepository;
 import com.medichannel.backend.repository.ChatMessageRepository;
 import com.medichannel.backend.repository.ClinicSessionRepository;
+import com.medichannel.backend.repository.ConsultationNoteRevisionRepository;
 import com.medichannel.backend.repository.ConsultationRepository;
 import java.time.Clock;
 import java.time.OffsetDateTime;
@@ -33,6 +36,7 @@ import org.springframework.web.server.ResponseStatusException;
 public class DoctorConsultationService {
 
     static final int CHAT_HISTORY_LIMIT = 100;
+    static final int NOTE_HISTORY_LIMIT = 50;
     private static final String IN_CONSULTATION = "in_consultation";
 
     private final DoctorScheduleService schedule;
@@ -40,6 +44,7 @@ public class DoctorConsultationService {
     private final AppointmentRepository appointments;
     private final ConsultationRepository consultations;
     private final ChatMessageRepository messages;
+    private final ConsultationNoteRevisionRepository revisions;
     private final ClinicalEncryptionService encryption;
     private final Clock clock;
 
@@ -49,6 +54,7 @@ public class DoctorConsultationService {
             AppointmentRepository appointments,
             ConsultationRepository consultations,
             ChatMessageRepository messages,
+            ConsultationNoteRevisionRepository revisions,
             ClinicalEncryptionService encryption,
             Clock clinicClock) {
         this.schedule = schedule;
@@ -56,6 +62,7 @@ public class DoctorConsultationService {
         this.appointments = appointments;
         this.consultations = consultations;
         this.messages = messages;
+        this.revisions = revisions;
         this.encryption = encryption;
         this.clock = clinicClock;
     }
@@ -72,22 +79,50 @@ public class DoctorConsultationService {
                 readNote(consultation.getPrescriptionCiphertext(), noteContext(appointment.getId(), "prescription")));
     }
 
-    /** Replaces the three notes. A null value clears that note. */
+    /**
+     * Replaces the three notes and appends the new version to the history.
+     * A null value clears that note. The session is locked so saves for one
+     * session are recorded in order.
+     */
     @Transactional
     public ConsultationNotesResponse saveNotes(
             long userId, long sessionId, long appointmentId, ConsultationNotesRequest request) {
+        long doctorId = schedule.doctorIdFor(userId);
+        sessions.findByIdAndDoctorIdForUpdate(sessionId, doctorId)
+                .orElseThrow(() -> notFound("Session not found"));
         Appointment appointment = ownedAppointment(userId, sessionId, appointmentId);
         Consultation consultation = startedConsultation(appointment);
-        consultation.replaceNotes(
-                writeNote(request.diagnosis(), noteContext(appointment.getId(), "diagnosis")),
-                writeNote(request.advice(), noteContext(appointment.getId(), "advice")),
-                writeNote(request.prescription(), noteContext(appointment.getId(), "prescription")));
+        String diagnosis = writeNote(request.diagnosis(), noteContext(appointment.getId(), "diagnosis"));
+        String advice = writeNote(request.advice(), noteContext(appointment.getId(), "advice"));
+        String prescription = writeNote(request.prescription(), noteContext(appointment.getId(), "prescription"));
+        consultation.replaceNotes(diagnosis, advice, prescription);
+        revisions.save(new ConsultationNoteRevision(
+                appointment.getId(), diagnosis, advice, prescription, userId, OffsetDateTime.now(clock)));
         return new ConsultationNotesResponse(
                 consultation.getStartedAt(),
                 consultation.getEndedAt(),
                 request.diagnosis(),
                 request.advice(),
                 request.prescription());
+    }
+
+    /** Earlier and current versions of the notes, newest first. */
+    @Transactional(readOnly = true)
+    public List<ConsultationNoteRevisionResponse> noteHistory(
+            long userId, long sessionId, long appointmentId) {
+        Appointment appointment = ownedAppointment(userId, sessionId, appointmentId);
+        startedConsultation(appointment);
+        return revisions.findByAppointmentIdOrderByEditedAtDescIdDesc(
+                        appointment.getId(), PageRequest.of(0, NOTE_HISTORY_LIMIT))
+                .stream()
+                .map(revision -> new ConsultationNoteRevisionResponse(
+                        revision.getId(),
+                        revision.getEditedAt(),
+                        revision.getEditedByUserId() == userId,
+                        readNote(revision.getDiagnosisCiphertext(), noteContext(appointment.getId(), "diagnosis")),
+                        readNote(revision.getAdviceCiphertext(), noteContext(appointment.getId(), "advice")),
+                        readNote(revision.getPrescriptionCiphertext(), noteContext(appointment.getId(), "prescription"))))
+                .toList();
     }
 
     /** The newest {@value #CHAT_HISTORY_LIMIT} messages, oldest first. Online sessions only. */

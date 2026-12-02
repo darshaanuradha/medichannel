@@ -2,6 +2,7 @@ package com.medichannel.backend.controller;
 
 import com.medichannel.backend.dto.ChatMessageRequest;
 import com.medichannel.backend.dto.ChatMessageResponse;
+import com.medichannel.backend.dto.ConsultationNoteRevisionResponse;
 import com.medichannel.backend.dto.ConsultationNotesRequest;
 import com.medichannel.backend.dto.ConsultationNotesResponse;
 import com.medichannel.backend.service.DoctorConsultationService;
@@ -44,6 +45,14 @@ public class DoctorConsultationController {
             @PathVariable long appointmentId,
             @Valid @RequestBody ConsultationNotesRequest request) {
         return ResponseEntity.ok(service.saveNotes(userId(authentication), sessionId, appointmentId, request));
+    }
+
+    @GetMapping("/consultation/history")
+    public ResponseEntity<List<ConsultationNoteRevisionResponse>> noteHistory(
+            Authentication authentication,
+            @PathVariable long sessionId,
+            @PathVariable long appointmentId) {
+        return ResponseEntity.ok(service.noteHistory(userId(authentication), sessionId, appointmentId));
     }
 
     @GetMapping("/messages")

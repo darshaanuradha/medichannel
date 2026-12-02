@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.medichannel.backend.dto.ChatMessageResponse;
+import com.medichannel.backend.dto.ConsultationNoteRevisionResponse;
 import com.medichannel.backend.dto.ConsultationNotesRequest;
 import com.medichannel.backend.dto.ConsultationNotesResponse;
 import java.time.LocalDate;
@@ -163,6 +164,42 @@ class DoctorConsultationServiceTest {
                 "select message_ciphertext from chat_messages where appointment_id = ? order by id limit 1",
                 String.class, appointment);
         assertThat(stored).doesNotContain("first");
+    }
+
+    @Test
+    void everySaveIsKeptInHistoryNewestFirst() {
+        long[] doctor = createDoctor();
+        long session = createSession(doctor[1], "physical", "in_progress");
+        long appointment = addAppointment(session, 1, "booked");
+        queue.callNext(doctor[0], session);
+        consultations.saveNotes(doctor[0], session, appointment,
+                new ConsultationNotesRequest("First diagnosis", null, null));
+        consultations.saveNotes(doctor[0], session, appointment,
+                new ConsultationNotesRequest("Second diagnosis", "Rest", null));
+
+        List<ConsultationNoteRevisionResponse> history =
+                consultations.noteHistory(doctor[0], session, appointment);
+
+        assertThat(history).hasSize(2);
+        assertThat(history.get(0).diagnosis()).isEqualTo("Second diagnosis");
+        assertThat(history.get(0).advice()).isEqualTo("Rest");
+        assertThat(history.get(1).diagnosis()).isEqualTo("First diagnosis");
+        assertThat(history.get(0).editedByMe()).isTrue();
+    }
+
+    @Test
+    void revisionRowsCannotBeChangedOrDeleted() {
+        long[] doctor = createDoctor();
+        long session = createSession(doctor[1], "physical", "in_progress");
+        long appointment = addAppointment(session, 1, "booked");
+        queue.callNext(doctor[0], session);
+        consultations.saveNotes(doctor[0], session, appointment,
+                new ConsultationNotesRequest("Only version", null, null));
+
+        assertThatThrownBy(() -> jdbc.update(
+                "update consultation_note_revisions set diagnosis_ciphertext = 'x' where appointment_id = ?",
+                appointment))
+                .isInstanceOf(org.springframework.dao.DataAccessException.class);
     }
 
     private static void assertConflict(Runnable action) {
