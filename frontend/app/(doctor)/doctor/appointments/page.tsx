@@ -130,14 +130,15 @@ export default function DoctorAppointmentsPage() {
 
                 {sessions && sessions.content.length > 0 && (
                     <>
+                        <div className="table-scroll">
                         <table>
                             <caption>Sessions assigned to you</caption>
                             <thead>
                                 <tr>
                                     <th scope="col">Date</th>
                                     <th scope="col">Start</th>
-                                    <th scope="col">Type</th>
-                                    <th scope="col">Capacity</th>
+                                    <th scope="col" className="optional-column">Type</th>
+                                    <th scope="col" className="optional-column">Capacity</th>
                                     <th scope="col">Status</th>
                                     <th scope="col">Actions</th>
                                 </tr>
@@ -147,10 +148,11 @@ export default function DoctorAppointmentsPage() {
                                     <tr key={session.id}>
                                         <td>{session.sessionDate}</td>
                                         <td>{session.startTime}</td>
-                                        <td>{session.sessionType}</td>
-                                        <td>{session.maxPatients}</td>
+                                        <td className="optional-column">{session.sessionType}</td>
+                                        <td className="optional-column">{session.maxPatients}</td>
                                         <td>{session.status}</td>
                                         <td>
+                                            <div className="row-actions">
                                             <button
                                                 type="button"
                                                 aria-pressed={selectedId === session.id}
@@ -176,11 +178,13 @@ export default function DoctorAppointmentsPage() {
                                                     End session
                                                 </button>
                                             )}
+                                            </div>
                                         </td>
                                     </tr>
                                 ))}
                             </tbody>
                         </table>
+                        </div>
                         {sessions.totalElements > sessions.content.length && (
                             <p style={{ color: "#64748b", fontSize: "14px" }}>
                                 Showing {sessions.content.length} of {sessions.totalElements} sessions.
@@ -224,6 +228,7 @@ export default function DoctorAppointmentsPage() {
 
                     {appointments && appointments.content.length > 0 && (
                         <>
+                            <div className="table-scroll">
                             <table>
                                 <caption>Appointments in the selected session</caption>
                                 <thead>
@@ -231,7 +236,7 @@ export default function DoctorAppointmentsPage() {
                                         <th scope="col">Number</th>
                                         <th scope="col">Booking reference</th>
                                         <th scope="col">Status</th>
-                                        <th scope="col">Payment</th>
+                                        <th scope="col" className="optional-column">Payment</th>
                                         <th scope="col">Actions</th>
                                     </tr>
                                 </thead>
@@ -241,8 +246,9 @@ export default function DoctorAppointmentsPage() {
                                             <td>{appointment.appointmentNumber}</td>
                                             <td>{appointment.bookingReference}</td>
                                             <td>{appointment.status}</td>
-                                            <td>{appointment.paymentStatus}</td>
+                                            <td className="optional-column">{appointment.paymentStatus}</td>
                                             <td>
+                                                <div className="row-actions">
                                                 {appointment.status === "booked" && selected.status !== "completed" && selected.status !== "cancelled" && (
                                                     <button
                                                         type="button"
@@ -292,11 +298,13 @@ export default function DoctorAppointmentsPage() {
                                                         </button>
                                                     </>
                                                 )}
+                                                </div>
                                             </td>
                                         </tr>
                                     ))}
                                 </tbody>
                             </table>
+                            </div>
                             {appointments.totalElements > appointments.content.length && (
                                 <p style={{ color: "#64748b", fontSize: "14px" }}>
                                     Showing {appointments.content.length} of {appointments.totalElements} appointments.
