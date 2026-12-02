@@ -39,6 +39,9 @@ public class SecurityConfig {
                         .permitAll()
                         .requestMatchers("/api/v1/crud-tests", "/api/v1/crud-tests/**")
                         .hasAnyRole("ADMIN", "CUSTOMER", "DOCTOR", "MANAGER")
+                        // AD-01 (proposed — pending TL-01/TL-02 review): ADMIN-only staff provisioning.
+                        .requestMatchers(HttpMethod.POST, "/api/v1/admin/accounts")
+                        .hasRole("ADMIN")
                         .anyRequest().denyAll())
                 .formLogin(form -> form.disable())
                 .httpBasic(basic -> basic.disable())
