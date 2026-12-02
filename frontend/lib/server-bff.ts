@@ -242,10 +242,10 @@ export function safeBackendFailure(status: number): NextResponse {
     return NextResponse.json({ error: "Requested resource was not found" }, { status: 404 });
   }
   if (status === 409) {
-    return NextResponse.json({ error: "Registration could not be completed" }, { status: 409 });
+    return NextResponse.json({ error: "The request conflicts with the current state" }, { status: 409 });
   }
 
-  return NextResponse.json({ error: "Authentication service is unavailable" }, { status: 502 });
+  return NextResponse.json({ error: "The request could not be completed" }, { status: 502 });
 }
 
 function tokensMatch(left: string, right: string): boolean {

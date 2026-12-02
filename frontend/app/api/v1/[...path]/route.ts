@@ -60,7 +60,8 @@ async function forward(
       return NextResponse.json({ error: "JSON request body required" }, { status: 415 });
     }
     body = await request.text();
-    if (body.length > 16_384) {
+    // Three 4000-character clinical notes with JSON escaping can exceed 16 KB.
+    if (body.length > 65_536) {
       return NextResponse.json({ error: "Request body is too large" }, { status: 413 });
     }
     headers["Content-Type"] = "application/json";
