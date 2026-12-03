@@ -24,7 +24,7 @@ AD-01 ██████████  Proposal submitted (committed 038356e)
 AD-02 █████████░  Proposal submitted (committed 5071f11); audit event deferred to AD-04
 AD-03 █████████░  Proposal implemented (committed 51c03a3); browser-checked; migration renumbered V6 → V10; pending TL-01/02/03
 AD-04 █░░░░░░░░░  Design proposal drafted (no code); blocked on TL-01/02/03 sign-off
-AD-05 ██████░░░░  In progress; account UI (794f365) + dashboard, a11y and denial tests (uncommitted); audit UI pending AD-04
+AD-05 ███████░░░  In progress; account UI, dashboard, a11y and denial tests done and browser-checked; audit UI pending AD-04
 AD-06 ████░░░░░░  In progress; role-matrix tests (4a66817) + local end-to-end run; rest depends on AD-03–05 and TL-08/TL-10
 ```
 
@@ -164,10 +164,20 @@ Event written for each action above; no sensitive field in stored rows or respon
   - The proxy returns a generic "Access denied" 403 for list, create, activate and deactivate when the backend refuses, without passing on backend error text or clearing the session.
   - The `/admin` page guard sends a visitor without a session to `/login`, and CUSTOMER, DOCTOR and MANAGER users to their own dashboards. Only ADMIN gets through.
 - Vitest passes 106/106. Lint and `tsc` are clean.
+- **Done: manual browser check (2026-12-04), all 20 steps passed.**
+
+  | Area | Checks | Result |
+  |---|---|---|
+  | `/admin/dashboard` | Five count cards load; counts match `/admin/users` filters; no Appointments card or made-up figures | ✅ |
+  | Create form | Required-field error; weak password rejected and field cleared; generic duplicate error; valid DOCTOR created | ✅ |
+  | Account list | Role/status filters reset to page 1; Refresh loading state; Deactivate confirms (cancel does nothing); Activate; only id, role, status shown; paging | ✅ |
+  | Keyboard and accessibility | Visible focus outline on all buttons; errors linked to fields | ✅ |
+  | Phone width (~375px) | Two-column filters, full-width Refresh; table scrolls sideways; tap targets; cards stack | ✅ |
+  | Direct access | Signed-out visitor sent to `/login`; DOCTOR sent to own dashboard | ✅ |
+
 - **Remaining:**
   - Audit and system overview views (need AD-04).
   - Automated browser end-to-end tests (no browser test tool in the project yet; a team decision).
-  - A manual browser check of the dashboard and the phone layout.
   - The doctors page is MANAGER-owned and the reports page needs AD-04, so both placeholders are left alone.
 
 ### AD-06: Verify ADMIN authorization, privacy and document workflows
@@ -195,9 +205,24 @@ Event written for each action above; no sensitive field in stored rows or respon
   | ADMIN calls `GET /api/v1/prescriptions` | 403 | ⚠️ **401** (refused) |
 
 - **Finding (shared security code, TL-02):** in the running server a 403 becomes 401. Spring Security refuses with 403, the server re-dispatches to `/error`, and that second pass has no authentication, so `/error` is refused as anonymous. The `@WebMvcTest` tests do not take this path, which is why they see 403. Access stays denied, but the admin proxy treats 401 as an expired session and clears the login cookie, so a non-ADMIN user who hits an admin URL is logged out instead of seeing "Access denied". The likely fix is to permit `/error` in `SecurityConfig`. ADMIN code was not changed.
+- **Done: error and log redaction review (2026-12-04, code review, no code changed).**
+
+  | Check | Result |
+  |---|---|
+  | Backend log statements (`log.*`, `System.out`, `printStackTrace`) | ✅ None in the backend, so no email, password, token or clinical data is logged. No SQL or debug logging is configured. |
+  | `AdminAccountController` errors | ✅ Every exception maps to a fixed message ("Invalid account request", "Account could not be created", "Account not found", "Account status could not be changed", "Password could not be reset for this account", "Account request failed"). Database and unexpected errors are caught by its own `RuntimeException` handler, so no exception text is returned. |
+  | `FirstLoginPasswordController` and login errors | ✅ Fixed messages only; wrong email, wrong or expired temporary password, inactive account and no pending change all return the same "Invalid email or password". |
+  | Admin, first-login and login BFF routes | ✅ Backend error bodies are replaced with generic messages; network and configuration errors return fixed text (covered by the Vitest "private backend detail" tests). |
+  | Secret-carrying ADMIN DTOs | ✅ `AdminCreateAccountRequest`, `FirstLoginPasswordChangeRequest` and `AdminPasswordResetResponse` override `toString()` to redact passwords. |
+  | Account responses | ✅ Only `userId`, `role`, `active` (and the one-time temporary password with `no-store`). |
+
+  **Findings for the Team Lead (not ADMIN-owned, not changed):**
+  - `GlobalExceptionHandler` (shared) maps any `RuntimeException` to **404 with the raw `exception.getMessage()`**. Admin controllers are not affected because their own handlers run first, but any controller without a local handler can return internal messages to clients. Suggest a generic 500 message.
+  - A validation failure on `POST /admin/accounts` (`MethodArgumentNotValidException`) falls through to `GlobalExceptionHandler`, which returns the field's static validation text (for example "Password is required"). This contains no user data, but it is inconsistent with the other generic admin messages; the admin controller could add a local handler once the TL agrees.
+  - `LoginRequest`, `RegistrationRequest`, `ActivateStaffRequest` and `CreatedStaffAccountResponse` / `ReissuedStaffActivationCodeResponse` (from `1271476`) hold passwords or activation codes but keep the default record `toString()`, which would print them if ever logged. Suggest redacted `toString()` as in the ADMIN DTOs.
+  - The `DataAccessException` handler comment says "details stay in the server log", but nothing logs them. Operational logging (without personal data) is a TL-02 decision.
 - **Remaining:**
   - STOMP destination checks (no WebSocket config exists yet).
-  - Log and error redaction checks across all admin operations.
   - Evidence write-up in the TL-10 report format.
 - Depends on AD-03–05, the TL-08 test matrix and the TL-10 report format.
 
