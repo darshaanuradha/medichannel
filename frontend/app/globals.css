@@ -348,6 +348,95 @@ button {
     font-size: 17px;
 }
 
+/* Tables inside panels: scroll sideways on narrow screens instead of spilling out */
+
+.table-scroll {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+}
+
+.content-panel table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 14px;
+}
+
+.content-panel caption {
+    caption-side: top;
+    text-align: left;
+    color: var(--muted);
+    font-size: 13px;
+    padding-bottom: 8px;
+}
+
+.content-panel th,
+.content-panel td {
+    text-align: left;
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--border);
+    vertical-align: top;
+    white-space: nowrap;
+}
+
+.content-panel th {
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+}
+
+/* Action buttons in a table row wrap onto a second line when space is short */
+
+.row-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.row-actions button {
+    padding: 6px 10px;
+    font-size: 13px;
+}
+
+.content-panel td:has(> .row-actions) {
+    white-space: normal;
+}
+
+/* Header: the title shortens instead of running under the icons; buttons stay on one line */
+
+.topbar-title {
+    min-width: 0;
+}
+
+.topbar-title h1 {
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.topbar-actions {
+    flex-shrink: 0;
+}
+
+.topbar button {
+    white-space: nowrap;
+}
+
+/* Less important columns are hidden on narrow screens so the key ones fit. */
+
+@media (max-width: 768px) {
+    .content-panel th,
+    .content-panel td {
+        padding: 8px 8px;
+    }
+
+    .optional-column {
+        display: none;
+    }
+}
+
 /* Footer */
 
 .footer {
@@ -429,6 +518,76 @@ button {
 
     .dashboard-content {
         padding: 20px 15px;
+    }
+
+    .staff-create-form {
+        grid-template-columns: 1fr;
+    }
+
+    .staff-create-form > .primary-button {
+        width: 100%;
+    }
+
+    .staff-list-header,
+    .staff-pagination {
+        align-items: stretch;
+        flex-direction: column;
+    }
+
+    .staff-list-filter {
+        width: 100%;
+    }
+
+    .staff-pagination-controls {
+        justify-content: space-between;
+        gap: 8px;
+    }
+
+    .staff-table thead {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        margin: -1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+        border: 0;
+    }
+
+    .staff-table,
+    .staff-table tbody,
+    .staff-table tr,
+    .staff-table td {
+        display: block;
+        width: 100%;
+    }
+
+    .staff-table tr {
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        margin-bottom: 12px;
+        padding: 8px 12px;
+    }
+
+    .staff-table td {
+        display: grid;
+        grid-template-columns: minmax(105px, 0.7fr) minmax(0, 1.3fr);
+        gap: 10px;
+        border: 0;
+        padding: 6px 0;
+    }
+
+    .staff-table td::before {
+        content: attr(data-label);
+        color: #475569;
+        font-size: 12px;
+        font-weight: 700;
+    }
+
+    .staff-list-error {
+        align-items: stretch;
+        flex-direction: column;
     }
 
     .footer {

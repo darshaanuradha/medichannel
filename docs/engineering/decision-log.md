@@ -131,3 +131,116 @@ Record significant project decisions with their reason and effect. Each entry st
 - **Reason:** Reverse-proxy request URLs may not reflect the browser-visible origin. A fixed, explicitly configured public origin avoids trusting proxy or attacker-supplied headers while allowing the approved HTTP demonstration.
 - **Security boundary:** Missing, malformed, `null`, or mismatched Origin values are rejected. The existing CSRF cookie/header double-submit and timing-safe comparison remain mandatory.
 - **Effect:** BFF source, mocked tests, and related documentation only. No Nginx, systemd, AWS, backend, database, migration, CI/CD, workflow, deployment, commit, or push change is authorized or performed. Runtime configuration remains unverified.
+
+## DEC-014 — Use V6 account status as the JPA account-state authority
+
+- **Date:** 30 November 2026
+- **Decision maker:** User, through Stage 2A implementation authorization.
+- **Decision:** Map `users.account_status` as a Java string enum and do not map the legacy `users.active` column in `User`. Set existing user-creation flows to `ACTIVE`; reject any non-ACTIVE account during login.
+- **Compatibility:** V6's database trigger synchronizes old active-only writes with `account_status` and new status writes with `active`. Application code must not maintain a second writable Java status field. V6 remains untracked Stage 1 work, and its application state is not established by this task.
+- **Verification:** Focused CUSTOMER creation, ADMIN bootstrap, login, pending/deactivated rejection, lockout, and registration tests passed on 30 November 2026. No database or migration was accessed.
+- **Boundary:** This decision covers only the account-status foundation. It does not authorize staff creation, activation codes, JWT-filter changes, a new migration, frontend/BFF work, or database/migration execution.
+
+## DEC-015 — Establish independent versioned staff cryptographic services
+
+- **Date:** 30 November 2026
+- **Decision maker:** User, through Stage 2B implementation authorization.
+- **Status:** IMPLEMENTED AND FOCUSED-TESTED; STANDALONE ONLY.
+- **Decision:** Use a dedicated versioned HMAC-SHA-256 key ring for activation-code digests, a separate versioned AES-256-GCM key ring for staff display names, and a third separate versioned HMAC-SHA-256 key ring for rate-limit scope digests. Each active version is explicit, each key is standard Base64 encoding of exactly 32 random bytes, and prior versions remain available by version for controlled rotation. Purpose-specific domain separation is required for activation and rate-limit HMACs. Activation digest verification uses `MessageDigest.isEqual`. Startup rejects duplicate key material across these key rings and existing email encryption/HMAC keys.
+- **Display-name contract:** Store/display-name ciphertext as `vN:<base64-12-byte-nonce>:<base64-ciphertext-and-128-bit-tag>`. Bind AES-GCM additional authenticated data to the `users` record ID, `display_name` field, and key version. Use a fresh `SecureRandom` nonce for each encryption and fail safely on malformed, unsupported, wrong-record, or tampered ciphertext.
+- **Configuration:** Spring requires separate active-version and key-ring configuration for all three purposes. `run-local.ps1` reads versioned files under the developer's local secrets directory, validates key sizes and active versions, and never prints values. No key material was generated or added to the repository. No existing email crypto service or key was changed/reused as a fallback.
+- **Verification:** `Set-Location backend; .\mvnw.cmd '-Dtest=ActivationCodeHmacServiceTest,RateLimitScopeHmacServiceTest,StaffDisplayNameEncryptionServiceTest,StaffCryptographyPropertiesTest' test` passed 16 tests (0 failures/errors/skips); `backend/run-local.ps1` passed a PowerShell parser check. No database, service, production system, migration, or full Maven suite was accessed/run.
+- **Boundary:** Standalone crypto/configuration foundation only. It does not implement staff account creation, activation persistence/lifecycle, PostgreSQL rate limiting, audit events, JWT filter changes, controllers, BFF/frontend, migrations, deployment, or infrastructure. Further stages require their own authorized scope.
+
+## DEC-016 — Implement Stage 2C staff provisioning with ADMIN-visible normalized email
+
+- **Date:** 30 November 2026
+- **Decision maker:** User, through Stage 2C implementation authorization and the clarification response.
+- **Status:** IMPLEMENTED AND FOCUSED-TESTED FOR STAGE 2C.
+- **Decision:** Implement ADMIN-only creation of DOCTOR/MANAGER accounts and ADMIN-only paginated listing. Return normalized plaintext email only in the authenticated ADMIN response, as selected by the user after source inspection found no pre-existing email response representation. Keep passwords/hashes, activation HMAC/digest, key version, issuer identifiers, and internal security details out of API responses.
+- **Creation integrity:** Flush the identity-generated user row to obtain its actual ID before encrypting/persisting display name. Persist the activation HMAC/key version, then write the V2 audit event in the same service transaction. Leave V2 `audit_logs.ip_address` null because no trusted request-IP source was established.
+- **Operational boundary:** No V1–V6 change, activation/consumption/reissue flow, rate-limiter operation, frontend/BFF, database access, application startup, or deployment work is included. Do not use for real operational provisioning before PostgreSQL rate limiting and the remaining security stages. V6 application state remains unverified.
+- **Verification:** `Set-Location backend; .\mvnw.cmd clean '-Dtest=AdminStaffAccountServiceTest,AdminStaffAccountControllerTest,SecurityConfigAuthorizationTest,UserCreationServiceTest,AuthenticationServiceTest' test` passed 108 tests (0 failures/errors/skips), including 24 Stage 2C tests. Persistence is mocked and MVC uses test contexts; no database was accessed.
+
+## DEC-017 — Harden duplicate-email classification and staff response caching
+
+- **Date:** 30 November 2026
+- **Decision maker:** User, through Stage 2C.1 implementation authorization.
+- **Status:** IMPLEMENTED AND FOCUSED-TESTED.
+- **Duplicate constraint:** PostgreSQL derives `users_email_hmac_key` from `email_hmac VARCHAR(128) NOT NULL UNIQUE` in V2. Exception handling now accepts only that constraint name or matching constraint text for SQL-state 23505. Other unique constraints remain `DataIntegrityViolationException` or `UserCreationException`, and activation-code constraints remain separate.
+- **No-store handling:** Spring Security authentication-entry-point and access-denied handlers set `Cache-Control: no-store` for staff-account paths. The JWT filter also sets the header for staff 401 and 503 branches. Existing route authorization and CSRF/Origin behavior is unchanged.
+- **Boundary:** No migration was changed or executed and no database/application service was accessed. Focused controller/service tests passed 45 cases.
+
+## DEC-018 — Implement Staff Account Activation for Stage 2D
+
+- **Date:** 30 November 2026
+- **Decision maker:** User, through Stage 2D implementation authorization.
+- **Status:** IMPLEMENTED AND FOCUSED-TESTED.
+- **Activation flow:** Public `POST /api/v1/auth/activate-staff` accepts normalized email, activation code, and permanent password only. It resolves the staff by email HMAC, locks the user first, requires a DOCTOR/MANAGER PENDING_ACTIVATION account, locks the outstanding activation-code row, rechecks expiry/status/HMAC under the locks, replaces the password hash, sets ACTIVE, consumes the code, and records `STAFF_ACCOUNT_ACTIVATED`.
+- **Cryptography and privacy:** Existing activation HMAC verification uses the persisted key version and constant-time digest comparison. Existing password validation and configured strength-12 BCrypt are reused. Plaintext code/password are not persisted or audited.
+- **Transaction and response:** One Spring transaction owns password/status/code/audit writes. Failures propagate for transaction rollback; PostgreSQL rollback/concurrency remains unverified. The endpoint returns 204 without a JWT/session/cookie and sets `no-store` on success and errors.
+- **Boundary:** No migration or V7, database access, application startup, rate limiting, reissue, frontend/BFF, CI/CD, deployment, or infrastructure change was made. No real database concurrency test is claimed.
+- **Verification:** `Set-Location backend; .\mvnw.cmd clean '-Dtest=StaffActivationServiceTest,StaffActivationControllerTest,AuthenticationServiceTest,SecurityConfigAuthorizationTest' test` passed 80 tests (0 failures/errors/skips).
+
+## DEC-019 — Verify Stage 2D using a disposable PostgreSQL cluster
+
+- **Date:** 30 November 2026
+- **Decision maker:** User, through Stage 2D.1 integration-test authorization.
+- **Status:** COMPLETED — TEST ENVIRONMENT ONLY.
+- **Environment:** Use the installed PostgreSQL 18 server utilities to initialize a new GUID-named cluster beneath the current user's temporary directory, bind only to `127.0.0.1`, choose a free port, and create a uniquely named `medichannel_stage2d_*` database. Verify PostgreSQL version, database, host, port, data directory, and zero public tables before running Flyway or tests.
+- **Isolation and cleanup:** The runner refuses to proceed unless the database URL and data directory match the unique disposable cluster. It checks that test connections are gone before stopping the instance and removes only its own temporary directory. The run did not access `medichannel_dev`, another existing database, shared services, or production.
+- **Verification:** V1–V6 migration/backfill, V6 compatibility/constraints, staff activation, lock contention, three rollback injection points, and focused regression tests passed. Exact evidence is in the [Stage 2D.1 verification report](./runtime-validation-report.md).
+- **Boundary:** Test-only PostgreSQL results do not establish V6 state on any existing database. No migration, production code, existing database, CI/CD, deployment, hosting, or infrastructure configuration was changed. No commit or push was made.
+
+## DEC-020 — Implement PostgreSQL-backed staff provisioning rate limits
+
+- **Date:** 1 December 2026
+- **Decision maker:** User, through Stage 2E implementation authorization.
+- **Status:** IMPLEMENTED AND VERIFIED ON A FRESH DISPOSABLE POSTGRESQL CLUSTER; NOT DEPLOYED.
+- **Counters/schema:** Reuse V6 `staff_activation_rate_limits`; its existing columns/constraints support operation, key version, scope digest, fixed-window start/count/expiry, and indexed cleanup. No migration was created or modified. PostgreSQL upserts use database time, epoch-aligned fixed windows, atomic conflict updates, and saturation at limit+1.
+- **Policies:** `ACTIVATION_ATTEMPT`: 10 per 15 minutes by canonicalized socket peer IP; `ADMIN_STAFF_CREATE`: 5 per hour by authenticated ADMIN ID plus HMAC of normalized target email; `ADMIN_ACTIVATION_REISSUE`: 5 per hour by authenticated ADMIN ID plus target account ID. The activation interceptor counts POST attempts before request-body parsing/Bean Validation. Forwarded-IP headers are ignored.
+- **Transactions and HTTP:** Counter increments run in `REQUIRES_NEW`, commit before protected business work, and remain counted if that work rolls back. Database failures fail closed with 503; exceeded limits return 429 and database-derived `Retry-After`; relevant responses set `Cache-Control: no-store`. Reissue preserves user-first/code-second lock ordering and the single-outstanding-code rule.
+- **Crypto/privacy:** Reuse the Stage 2B dedicated rate-limit HMAC key ring. Purpose is included in scope derivation; operation values and key version partition scopes; only versioned digests are persisted. No plaintext IP, email, activation code, or HMAC key is written to limiter rows/logs.
+- **Cleanup:** Add a callable transaction that removes no more than 1,000 expired rows using ordered selection and `FOR UPDATE SKIP LOCKED`. No scheduler is enabled. Scheduling remains an operational decision.
+- **Verification:** `& .\\backend\\scripts\\test-stage2e-postgres.ps1` passed 11 tests (0 failures/errors/skips) on a fresh PostgreSQL 18.6 cluster at `127.0.0.1:63196`, database `medichannel_stage2e_d82e39bbcf72`; it verified an empty dedicated database and unique temporary data directory before V1–V6, confirmed no remaining test connections, stopped the server, and removed the cluster. The final Stage 2D runner passed 1 migration + 8 activation PostgreSQL + 186 focused regression tests (195 total, all passed). Details are in the [Stage 2E verification report](./rate-limit-verification-report.md).
+- **Security review:** The bounded review found no actionable vulnerabilities in the Stage 2E changes.
+- **Operational limitations:** Proxy topology is unverified; behind a proxy, the socket peer may group clients. All instances must use the same active HMAC key version; coordinate rotations so no mixed key versions serve the same window and switch at a UTC hourly boundary. Cleanup is unscheduled. Existing, shared, and production databases and live multiple-instance behavior were not accessed or verified.
+- **Boundary:** No existing database, CI/CD, deployment, hosting, AWS/EC2, Nginx, systemd, or production configuration was accessed or changed. No commit or push was created.
+
+## DEC-021 — Enforce JWT account status and role on every request
+
+- **Date:** 1 December 2026
+- **Decision maker:** User, through Stage 2F implementation authorization.
+- **Status:** IMPLEMENTED AND VERIFIED IN SOURCE, FOCUSED TESTS, AND A FRESH DISPOSABLE POSTGRESQL CLUSTER.
+- **Sequence:** Preserve JWT signature/expiry/claims validation, then JTI revocation lookup, then a narrow read-only PostgreSQL lookup. Missing or malformed subject/role are rejected before database lookup. Missing user, PENDING_ACTIVATION, DEACTIVATED, invalid database role, and token/database role mismatch produce generic 401 responses. Revocation or account lookup database failures return 503. Invalid and unavailable security paths set `Cache-Control: no-store` and do not issue replacement JWTs.
+- **Authority:** Use the database role for Spring authorities only after exact equality with the token role. No cache, local status snapshot, or asynchronous lookup is used.
+- **Data/implementation:** Reuse V6 `users.account_status` and existing canonical role constraints. Add only a narrow repository projection; no entity change or migration is needed.
+- **Verification:** The targeted filter/MVC suite passed 77 tests. The disposable PostgreSQL runner passed 1 migration, 9 integration, and 193 focused regression tests with 0 failures/errors/skips, including immediate projection of status and role updates.
+- **Boundary:** No existing/local/shared/production database was accessed, no migration was modified or applied to an existing database, and no CI/CD, deployment, hosting, AWS/EC2, Nginx, systemd, commit, or push occurred.
+
+## DEC-022 — Integrate staff operations into dedicated Next.js BFF routes
+
+- **Date:** 1 December 2026
+- **Decision maker:** User, through Stage 3B implementation authorization.
+- **Status:** IMPLEMENTED AND VERIFIED WITH MOCKED FRONTEND TESTS; NO LIVE BACKEND/DATABASE/UI WORK.
+- **Routes:** Use dedicated same-origin handlers for staff create/list, staff activation-code reissue, and public staff activation. Do not route these operations through or broaden the existing CRUD catch-all.
+- **Security:** ADMIN routes verify an existing session through `/auth/me`, require the returned `ADMIN` role, and forward the session JWT only as a server-side Bearer header. Backend Spring authorization remains the final authority. Public activation preserves exact Origin and double-submit CSRF validation.
+- **Validation and responses:** Restrict payload fields, page/size/status values, staff-ID format, and backend paths. Preserve backend 400/401/403/404/409/429/503 statuses, forward only integer `Retry-After` values from 429 responses, map network/configuration failures safely to 503, and set `Cache-Control: no-store` on every route response.
+- **Sensitive data:** Return create/reissue activation codes only in the immediate authorized JSON response and do not persist, log, URL-encode, cookie, or otherwise retain them in BFF code. Activation password and code fields are forwarded only in the activation POST body.
+- **Verification:** The focused staff BFF suite passed 33 tests; the full frontend Vitest suite passed 101 tests across 4 files; TypeScript and ESLint passed; `git diff --check` passed.
+- **Stage 3B.1 hardening update:** Positive integer `Retry-After` values are limited to 3600 seconds and invalid values are omitted. Staff create and activation use streamed bounded byte reads, while reissue rejects unexpected nonempty bodies. Staff routes and missing CRUD catch-all response paths use `no-store`; unsupported staff methods return no-store 405 responses.
+- **Stage 3B.1 verification update:** The focused staff/BFF/CRUD suites passed 112 tests; the complete frontend Vitest suite passed 120 tests across 4 files; TypeScript, ESLint, and `git diff --check` passed.
+- **Stage 3B.2 verification update:** Stream overflow cancellation is independent of stream read errors, explicit HEAD handlers return no-store 405 without a body, route-level 429 headers are validated, and catch-all boundary cases are separately tested. Focused suites passed 125 tests and the complete frontend suite passed 133 tests.
+- **Boundary:** No UI page/component, backend code, database, migration, CI/CD, deployment, hosting, AWS/EC2, Nginx, systemd, commit, or push change was made.
+
+## DEC-023 — Invalidate matching creation code on confirmed reissue
+
+- **Date:** 1 December 2026
+- **Decision maker:** User, through Stage 3C.2E.1 requirements.
+- **Status:** IMPLEMENTED AND VERIFIED IN SOURCE AND NODE-BASED TESTS.
+- **Coordination:** Keep creation-code values local to the creation form. The parent coordinates only account IDs and reissue response state. A confirmed reissue removes the matching creation response from form state before the invalidation render commits; unrelated creation codes remain untouched.
+- **Cancellation/failure:** Opening or cancelling the confirmation does not clear a code. Once Confirm starts the request, the matching old code stays cleared even on failure because the server may have invalidated it. A successful response displays the replacement, which is not removed by list refresh.
+- **Session expiry:** A 401 on create, list, or reissue clears both transient code states before redirecting to login.
+- **Validation:** Validate creation and list response shapes at the frontend staff feature boundary; preserve the shared API helper, contracts, BFF, and backend behavior.
+- **Verification:** Focused staff tests passed 93 cases and full frontend Vitest passed 247 tests. `npx tsc --noEmit --incremental false`, `npm run lint`, and `git diff --check` passed. Tests use Node Vitest; browser interaction and live-backend behavior remain unverified.
+- **Boundary:** No dependencies, shared API/contracts, BFF, backend, database, migrations, CI/CD, deployment, hosting, or infrastructure were changed; no commit or push was created.

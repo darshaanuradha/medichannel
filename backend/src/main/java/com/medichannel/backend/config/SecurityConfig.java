@@ -2,9 +2,11 @@
 package com.medichannel.backend.config;
 
 import com.medichannel.backend.security.JwtAuthenticationFilter;
+import com.medichannel.backend.repository.UserRepository;
 import com.medichannel.backend.service.JwtService;
 import com.medichannel.backend.service.RevokedTokenService;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -21,7 +23,8 @@ public class SecurityConfig {
     public SecurityFilterChain securityFilterChain(
             HttpSecurity http,
             JwtService jwtService,
-            RevokedTokenService revokedTokenService) throws Exception {
+            RevokedTokenService revokedTokenService,
+            UserRepository userRepository) throws Exception {
 
         http
                 .csrf(csrf -> csrf.disable())
@@ -29,14 +32,25 @@ public class SecurityConfig {
                         .requestMatchers(
                                 HttpMethod.POST,
                                 "/api/v1/auth/login",
-                                "/api/v1/auth/register")
+                                "/api/v1/auth/register",
+                                "/api/v1/auth/activate-staff")
                         .permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/auth/me")
                         .hasAnyRole("ADMIN", "CUSTOMER", "DOCTOR", "MANAGER")
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/logout")
                         .authenticated()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/admin/staff-accounts")
+                        .hasRole("ADMIN")
+                        .requestMatchers(
+                                HttpMethod.POST,
+                                "/api/v1/admin/staff-accounts/*/activation-code")
+                        .hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/admin/staff-accounts")
+                        .hasRole("ADMIN")
                         .requestMatchers(HttpMethod.GET, "/api/v1/health", "/api/v1/db-health")
                         .permitAll()
+                        .requestMatchers("/api/v1/doctor/**")
+                        .hasRole("DOCTOR")
                         .requestMatchers("/api/v1/crud-tests", "/api/v1/crud-tests/**")
                         .hasAnyRole("ADMIN", "CUSTOMER", "DOCTOR", "MANAGER")
                         // AD-01/AD-02 (proposed — pending TL-01/TL-02 review): ADMIN-only account administration.
@@ -55,13 +69,29 @@ public class SecurityConfig {
                 .sessionManagement(session -> session
                         .sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .exceptionHandling(exceptions -> exceptions
-                        .authenticationEntryPoint((request, response, exception) ->
-                                response.setStatus(HttpServletResponse.SC_UNAUTHORIZED)));
+                        .authenticationEntryPoint((request, response, exception) -> {
+                            if (isStaffAccountRequest(request)) {
+                                response.setHeader("Cache-Control", "no-store");
+                            }
+                            response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+                        })
+                        .accessDeniedHandler((request, response, exception) -> {
+                            if (isStaffAccountRequest(request)) {
+                                response.setHeader("Cache-Control", "no-store");
+                            }
+                            response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+                        }));
 
         http.addFilterBefore(
-                new JwtAuthenticationFilter(jwtService, revokedTokenService),
+                new JwtAuthenticationFilter(jwtService, revokedTokenService, userRepository),
                 UsernamePasswordAuthenticationFilter.class);
 
         return http.build();
+    }
+
+    private static boolean isStaffAccountRequest(HttpServletRequest request) {
+        String path = request.getRequestURI();
+        return path != null
+                && path.startsWith("/api/v1/admin/staff-accounts");
     }
 }

@@ -1,6 +1,6 @@
 # MediChannel Technical Debt and Risks
 
-**Review date:** 28 November 2026
+**Review date:** 1 December 2026
 **Requirements authority:** The user-selected populated [assignment specification](../assignment/assignment-specification.md). The user selected Section 15 over the conflicting DEP-002 row and DOCX API-hosting target; see the [decision log](./decision-log.md).
 **Scope:** Repository/source review only by Copilot; Copilot did not access the database or live deployment. The user-supplied database evidence is described below and in the [database verification report](./database-verification-report.md).
 
@@ -17,6 +17,8 @@ There is no implementation restricting consultation notes, prescriptions, visit 
 ### Persisted-field encryption is not implemented
 
 Schema fields named for ciphertext/HMAC are not evidence of encryption. Public CUSTOMER registration and the opt-in first-ADMIN bootstrap use the transactional `UserCreationService`, which normalizes email and prepares the AES-256-GCM envelope, email HMAC, and BCrypt hash for repository persistence. Synthetic database-backed CUSTOMER registration was locally verified on 28 November 2026; existing account data and the first-ADMIN bootstrap remain unverified. Do not claim current database fields or all existing records are encrypted. Encryption of other assignment-specified fields, NIC HMAC, and key rotation/custody operations remain outstanding.
+
+Stage 2B established versioned activation-code HMAC, staff display-name AES-256-GCM bound to user ID/field, and purpose-separated rate-limit-scope HMAC services. Their keys are independently configured and required at startup; startup rejects reused key material across these purposes and existing email crypto keys. Stage 2C integrates activation HMAC/display-name encryption into ADMIN staff creation; Stage 2D adds activation; Stage 2E adds PostgreSQL rate limiting and code reissue. The creation/display-name update sets `updated_at` before persistence, a defect found by the real PostgreSQL integration test. The final Stage 2E limiter suite passed 11 tests on a fresh PostgreSQL 18.6 cluster, and the final Stage 2D regression runner passed 1 migration, 8 activation PostgreSQL, and 186 focused regression cases. No database-backed encryption beyond the synthetic disposable test data, live deployment, or operational key rotation has been verified. Local secret-file configuration must be provisioned before starting the updated backend, and production secret injection/key custody remain unverified.
 
 The ADMIN bootstrap reads credentials only from `MEDICHANNEL_SECURITY_ADMIN_BOOTSTRAP_EMAIL` and `MEDICHANNEL_SECURITY_ADMIN_BOOTSTRAP_PASSWORD`, with `MEDICHANNEL_SECURITY_ADMIN_BOOTSTRAP_ENABLED=true` required to activate it. It is disabled by default and serializes attempts with a PostgreSQL transaction advisory lock. The user must inject these values through protected server environment configuration and remove them after the one-time run; no live bootstrap has been performed.
 
@@ -44,6 +46,16 @@ The login service implements the approved five-failure/15-minute lockout and the
 
 Issued access tokens include a random `jti`; the filter checks PostgreSQL revocation state on each accepted request, and logout revokes only the current token ID/expiry. V5's `public.revoked_tokens` and `expires_at` index were verified on local `medichannel_dev`. Synthetic local logout/revocation was exercised, and focused unit tests passed. No raw JWT is stored. Concurrent PostgreSQL behavior and other environments remain unverified. No cleanup scheduler was added; a separately reviewed maintenance task can remove records after expiry because JWT expiry is checked before revocation lookup.
 
+### Stage 2F request-time account and role validation is implemented
+
+On 1 December 2026, the JWT filter was updated to perform a narrow read-only PostgreSQL projection lookup after JWT and JTI checks on every authenticated request. It rejects missing users, non-ACTIVE statuses, database-role mismatches, and database lookup failures. Database failures and revocation lookup failures return 503; invalid JWT/account state returns generic 401 with `Cache-Control: no-store`. Disposable PostgreSQL coverage observed immediate status/role changes. Shared, local `medichannel_dev`, production, and live multi-instance behavior remain unverified. No migration or schema change was needed.
+
+### Stage 2E rate limiting is verified only on disposable PostgreSQL
+
+The V6 `staff_activation_rate_limits` table now backs atomic, fixed-window counters for activation (10/15 minutes per socket-peer IP), ADMIN staff creation (5/hour per ADMIN ID and normalized target-email HMAC), and activation-code reissue (5/hour per ADMIN ID and target account ID). Upserts saturate at limit+1, persist only the purpose-separated, versioned scope HMAC and counter metadata, and run in `REQUIRES_NEW` so protected-operation failures do not refund an attempt. PostgreSQL integration tests cover concurrency, business rollback, threshold responses, and a bounded cleanup batch. No V7 was needed. Existing/shared/production databases and multiple live application instances have not been tested.
+
+Operational caveats remain: no trusted-proxy configuration was verified, so forwarded headers are ignored and requests behind a reverse proxy may be grouped by the proxy's socket IP. All app instances must use the same active rate-limit key version; a mixed-version rollout partitions counters. Coordinate any active-key rotation so all instances switch together at an hourly UTC boundary, where the 15-minute and hourly fixed windows both reset. Cleanup is callable and deletes at most 1,000 expired rows, but is deliberately unscheduled; an operator must approve/configure its invocation. Activation POST attempts are counted before request-body validation; non-POST methods are not counted.
+
 ### No booking/session implementation
 
 No appointment/session Java domain model, service, repository, or endpoint exists. A unique `(session_id, appointment_number)` constraint alone does not enforce capacity, number non-reuse, one active booking per customer/session, cutoffs, overlap prevention, or safe concurrent allocation.
@@ -54,7 +66,7 @@ The dependency is present, but no broker, endpoint, message mapping, client, aut
 
 ### Direct database verification has a limited scope
 
-On 28 November 2026, a prior read-only Copilot verification checked local `medichannel_dev` (`localhost:5432`) with PostgreSQL catalog and `information_schema` queries: V1–V5 were up to date, the expected schema objects were present, and `users` had zero rows at query time. A subsequent synthetic local authentication test exercised registration/login/logout/revocation. No user fields were queried by the catalog check, and no migration ran during verification. Other table contents and other environments remain unverified. The current audit did not access a database.
+On 28 November 2026, a prior read-only Copilot verification checked local `medichannel_dev` (`localhost:5432`) with PostgreSQL catalog and `information_schema` queries: V1–V5 were up to date, the expected schema objects were present, and `users` had zero rows at query time. A subsequent synthetic local authentication test exercised registration/login/logout/revocation. Stage 2D.1 and Stage 2E separately used newly initialized PostgreSQL 18 clusters and dedicated databases, verified cluster/database identity before migrations, then stopped and removed their unique directories after confirming no remaining connections. No existing database was connected to for these tests. Shared/production environments remain unverified.
 
 ## Medium — frontend, tests, and delivery
 
@@ -62,9 +74,17 @@ On 28 November 2026, a prior read-only Copilot verification checked local `medic
 
 Login/register forms and role route layouts are now connected through the Next.js BFF and locally verified. Booking, clinical, payment, notice, report, and other healthcare pages remain placeholders or static views. See [current-state.md](./current-state.md).
 
+### Staff listing and reissue UI have mocked coverage only; public activation UI remains absent
+
+Stage 3C.2B adds ADMIN staff creation and a transient one-time activation-code display. Stage 3C.2C adds server-side paginated listing, status filters, loading/empty/error states, and refresh after creation. Stage 3C.2D adds pending-account code reissue, explicit confirmation, and a transient replacement-code display. The BFF does not persist activation codes or passwords and does not make these routes cacheable. These admin UI flows have no browser interaction tests or live-backend verification; the public staff activation UI and browser-flow evidence remain outstanding.
+
+Stage 3C.2E.1 adds runtime validation for staff creation and listing responses and account-ID-scoped code invalidation. The lifecycle and validation are covered by Node-based mocked tests, not browser interaction or live-backend tests.
+
+Stage 3B.1 adds bounded request reads and strict retry-header validation, but browser-flow and live-backend request-size behavior remain unverified.
+
 ### Test coverage does not prove assignment behavior
 
-Focused login, lockout, logout/revocation, email-HMAC, BCrypt, JWT, and ADMIN bootstrap tests exist and passed. On 28 November 2026, backend `clean verify` passed 148 tests and `BackendApplicationTests` passed with synthetic configuration; the real local BFF also passed synthetic registration/login/me/logout/revocation. No concurrency suite or healthcare-domain test suite was run. The current audit's `npm test` passed 68 frontend tests across three files; no browser-flow suite or live API behavior was tested. CI config includes Maven verification, TypeScript checking, lint, and frontend build; no recent CI result was independently checked. The assignment's 30-case test evidence is absent.
+Focused login, lockout, logout/revocation, email-HMAC, BCrypt, JWT, and ADMIN bootstrap tests exist and passed. On 28 November 2026, backend `clean verify` passed 148 tests and `BackendApplicationTests` passed with synthetic configuration; the real local BFF also passed synthetic registration/login/me/logout/revocation. Final Stage 2D regression verification passed 1 migration test, 8 activation PostgreSQL tests, and 186 focused related regression tests. Stage 2E adds 11 real-PostgreSQL tests for limiter thresholds, scopes, HMAC privacy, atomic concurrency, business rollback, endpoint behavior, and cleanup; all passed. Booking/healthcare-domain concurrency and privacy suites remain absent. On 1 December 2026, the frontend Vitest suite passed 247 tests across eight files, including mocked staff response validation and server-rendered lifecycle checks; browser interactions and live API behavior remain untested. CI config includes Maven verification, TypeScript checking, lint, and frontend build; no recent CI result was independently checked. The assignment's 30-case test evidence is still absent.
 
 The focused frontend tests use Vitest 4.1.12. Prior `npm audit --omit=dev` reported zero production dependency vulnerabilities; the full audit reported seven moderate development-tree advisories through `typescript-eslint`/`minimatch`. No unrelated dependency upgrades were applied.
 
