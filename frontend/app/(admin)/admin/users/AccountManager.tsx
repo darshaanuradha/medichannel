@@ -155,6 +155,8 @@ export default function AccountManager() {
             <input
               type="email"
               autoComplete="off"
+              aria-invalid={formError ? true : undefined}
+              aria-describedby={formError ? "create-account-error" : undefined}
               value={email}
               onChange={(event) => setEmail(event.target.value)}
               maxLength={254}
@@ -170,7 +172,8 @@ export default function AccountManager() {
               value={password}
               onChange={(event) => setPassword(event.target.value)}
               maxLength={128}
-              aria-describedby="password-rule"
+              aria-describedby={formError ? "password-rule create-account-error" : "password-rule"}
+              aria-invalid={formError ? true : undefined}
               required
             />
             <small id="password-rule">At least 8 characters with a letter, a digit and a symbol.</small>
@@ -195,12 +198,12 @@ export default function AccountManager() {
           </div>
         </form>
 
-        {formError && <p className={styles.error} role="alert">{formError}</p>}
+        {formError && <p id="create-account-error" className={styles.error} role="alert">{formError}</p>}
       </section>
 
       {message && <p className={styles.success} role="status">{message}</p>}
 
-      <section className="content-panel" aria-labelledby="accounts-heading">
+      <section className="content-panel" aria-labelledby="accounts-heading" aria-busy={loading}>
         <div className={styles.listHeader}>
           <h3 id="accounts-heading">
             Accounts{accounts ? ` (${accounts.totalElements})` : ""}
@@ -251,6 +254,9 @@ export default function AccountManager() {
         ) : (
           <div className={styles.tableWrap}>
             <table className={styles.table}>
+              <caption className={styles.srOnly}>
+                Accounts, page {page + 1}{totalPages > 1 ? ` of ${totalPages}` : ""}
+              </caption>
               <thead>
                 <tr>
                   <th scope="col">Account</th>
@@ -299,7 +305,7 @@ export default function AccountManager() {
             >
               Previous
             </button>
-            <span>Page {page + 1} of {totalPages}</span>
+            <span aria-live="polite">Page {page + 1} of {totalPages}</span>
             <button
               type="button"
               className="secondary-button"

@@ -170,3 +170,30 @@
   clip: rect(0 0 0 0);
   white-space: nowrap;
 }
+
+.plainButton,
+.dangerButton {
+  min-height: 36px;
+}
+
+.plainButton:focus-visible,
+.dangerButton:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+
+@media (max-width: 600px) {
+  .filters {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    width: 100%;
+  }
+
+  .filters button {
+    grid-column: 1 / -1;
+  }
+
+  .pager {
+    justify-content: space-between;
+  }
+}
