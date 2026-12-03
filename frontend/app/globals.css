@@ -520,6 +520,76 @@ button {
         padding: 20px 15px;
     }
 
+    .staff-create-form {
+        grid-template-columns: 1fr;
+    }
+
+    .staff-create-form > .primary-button {
+        width: 100%;
+    }
+
+    .staff-list-header,
+    .staff-pagination {
+        align-items: stretch;
+        flex-direction: column;
+    }
+
+    .staff-list-filter {
+        width: 100%;
+    }
+
+    .staff-pagination-controls {
+        justify-content: space-between;
+        gap: 8px;
+    }
+
+    .staff-table thead {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        margin: -1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+        border: 0;
+    }
+
+    .staff-table,
+    .staff-table tbody,
+    .staff-table tr,
+    .staff-table td {
+        display: block;
+        width: 100%;
+    }
+
+    .staff-table tr {
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        margin-bottom: 12px;
+        padding: 8px 12px;
+    }
+
+    .staff-table td {
+        display: grid;
+        grid-template-columns: minmax(105px, 0.7fr) minmax(0, 1.3fr);
+        gap: 10px;
+        border: 0;
+        padding: 6px 0;
+    }
+
+    .staff-table td::before {
+        content: attr(data-label);
+        color: #475569;
+        font-size: 12px;
+        font-weight: 700;
+    }
+
+    .staff-list-error {
+        align-items: stretch;
+        flex-direction: column;
+    }
+
     .footer {
         padding: 18px;
     }

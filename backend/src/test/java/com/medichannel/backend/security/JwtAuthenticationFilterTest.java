@@ -9,6 +9,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.medichannel.backend.config.JwtProperties;
+import com.medichannel.backend.entity.AccountStatus;
+import com.medichannel.backend.repository.AuthenticatedUserView;
+import com.medichannel.backend.repository.UserRepository;
 import com.medichannel.backend.service.JwtService;
 import com.medichannel.backend.service.RevokedTokenService;
 import com.nimbusds.jose.JWSAlgorithm;
@@ -25,6 +28,7 @@ import java.time.Instant;
 import java.util.Base64;
 import java.util.Date;
 import java.util.List;
+import java.util.Optional;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -44,6 +48,7 @@ class JwtAuthenticationFilterTest {
 
     private JwtService jwtService;
     private RevokedTokenService revokedTokenService;
+    private UserRepository userRepository;
     private JwtAuthenticationFilter filter;
     private KeyPair keyPair;
 
@@ -61,7 +66,8 @@ class JwtAuthenticationFilterTest {
         properties.setAudience(AUDIENCE);
         jwtService = new JwtService(properties);
         revokedTokenService = mock(RevokedTokenService.class);
-        filter = new JwtAuthenticationFilter(jwtService, revokedTokenService);
+        userRepository = mock(UserRepository.class);
+        filter = new JwtAuthenticationFilter(jwtService, revokedTokenService, userRepository);
     }
 
     @AfterEach
@@ -72,6 +78,10 @@ class JwtAuthenticationFilterTest {
     @Test
     void validTokenCreatesAuthenticatedPrincipalAndRoleAuthority() throws Exception {
         String token = jwtService.generateToken(USER_ID, "DOCTOR");
+        JWTClaimsSet validatedClaims = jwtService.validateToken(token);
+        when(revokedTokenService.isRevoked(validatedClaims.getJWTID())).thenReturn(false);
+        when(userRepository.findAuthenticationViewById(42L))
+                .thenReturn(Optional.of(new AuthenticatedUserView("DOCTOR", AccountStatus.ACTIVE)));
         MockHttpServletRequest request = requestWithBearer(token);
         MockHttpServletResponse response = new MockHttpServletResponse();
         FilterChain chain = mock(FilterChain.class);
@@ -84,13 +94,13 @@ class JwtAuthenticationFilterTest {
         assertEquals(
                 List.of(new SimpleGrantedAuthority("ROLE_DOCTOR")),
                 authentication.getAuthorities());
-        JWTClaimsSet validatedClaims = jwtService.validateToken(token);
         assertEquals(
                 new JwtAuthenticationDetails(
                         validatedClaims.getJWTID(),
                         validatedClaims.getExpirationTime().toInstant()),
                 authentication.getDetails());
         verify(revokedTokenService).isRevoked(validatedClaims.getJWTID());
+        verify(userRepository).findAuthenticationViewById(42L);
         verify(chain).doFilter(request, response);
     }
 
@@ -121,6 +131,53 @@ class JwtAuthenticationFilterTest {
         when(revokedTokenService.isRevoked("filter-test-jti")).thenReturn(true);
 
         assertRejected(token);
+        verify(userRepository, never()).findAuthenticationViewById(42L);
+    }
+
+    @Test
+    void missingDatabaseUserIsRejected() throws Exception {
+        String token = jwtService.generateToken(USER_ID, "CUSTOMER");
+        String jti = jwtService.validateToken(token).getJWTID();
+        when(revokedTokenService.isRevoked(jti)).thenReturn(false);
+        when(userRepository.findAuthenticationViewById(42L)).thenReturn(Optional.empty());
+
+        assertRejected(token);
+        verify(userRepository).findAuthenticationViewById(42L);
+    }
+
+    @Test
+    void pendingActivationUserIsRejected() throws Exception {
+        assertCurrentAccountRejected("CUSTOMER", AccountStatus.PENDING_ACTIVATION, "CUSTOMER");
+    }
+
+    @Test
+    void deactivatedUserIsRejected() throws Exception {
+        assertCurrentAccountRejected("CUSTOMER", AccountStatus.DEACTIVATED, "CUSTOMER");
+    }
+
+    @Test
+    void databaseRoleMismatchIsRejected() throws Exception {
+        assertCurrentAccountRejected("CUSTOMER", AccountStatus.ACTIVE, "DOCTOR");
+    }
+
+    @Test
+    void currentUserLookupFailureFailsClosedWith503() throws Exception {
+        String token = jwtService.generateToken(USER_ID, "CUSTOMER");
+        String jti = jwtService.validateToken(token).getJWTID();
+        when(revokedTokenService.isRevoked(jti)).thenReturn(false);
+        when(userRepository.findAuthenticationViewById(42L))
+                .thenThrow(new DataAccessResourceFailureException("database unavailable"));
+
+        MockHttpServletRequest request = requestWithBearer(token);
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        FilterChain chain = mock(FilterChain.class);
+
+        filter.doFilter(request, response, chain);
+
+        assertEquals(HttpServletResponse.SC_SERVICE_UNAVAILABLE, response.getStatus());
+        assertEquals("no-store", response.getHeader("Cache-Control"));
+        assertNull(SecurityContextHolder.getContext().getAuthentication());
+        verify(chain, never()).doFilter(request, response);
     }
 
     @Test
@@ -155,6 +212,27 @@ class JwtAuthenticationFilterTest {
     }
 
     @Test
+    void missingSubjectIsRejected() throws Exception {
+        assertRejected(signedTokenWithClaims(
+                null,
+                "CUSTOMER",
+                Instant.now().minusSeconds(1),
+                Instant.now().plusSeconds(60)));
+        verify(userRepository, never()).findAuthenticationViewById(org.mockito.ArgumentMatchers.anyLong());
+    }
+
+    @Test
+    void missingRoleClaimIsRejected() throws Exception {
+        assertRejected(signedTokenWithClaims(
+                USER_ID,
+                null,
+                Instant.now().minusSeconds(1),
+                Instant.now().plusSeconds(60)));
+        verify(revokedTokenService, never()).isRevoked("filter-test-jti");
+        verify(userRepository, never()).findAuthenticationViewById(42L);
+    }
+
+    @Test
     void nonBearerAuthorizationSchemeIsNotAccepted() throws Exception {
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.addHeader("Authorization", "Basic synthetic");
@@ -167,6 +245,20 @@ class JwtAuthenticationFilterTest {
         verify(chain).doFilter(request, response);
     }
 
+    private void assertCurrentAccountRejected(
+            String tokenRole,
+            AccountStatus accountStatus,
+            String databaseRole) throws Exception {
+        String token = jwtService.generateToken(USER_ID, tokenRole);
+        String jti = jwtService.validateToken(token).getJWTID();
+        when(revokedTokenService.isRevoked(jti)).thenReturn(false);
+        when(userRepository.findAuthenticationViewById(42L))
+                .thenReturn(Optional.of(new AuthenticatedUserView(databaseRole, accountStatus)));
+
+        assertRejected(token);
+        verify(userRepository).findAuthenticationViewById(42L);
+    }
+
     private void assertRejected(String token) throws Exception {
         SecurityContextHolder.getContext().setAuthentication(existingAuthentication());
         MockHttpServletRequest request = requestWithBearer(token);
@@ -177,20 +269,31 @@ class JwtAuthenticationFilterTest {
 
         assertEquals(HttpServletResponse.SC_UNAUTHORIZED, response.getStatus());
         assertEquals("", response.getContentAsString());
+        assertEquals("no-store", response.getHeader("Cache-Control"));
         assertNull(SecurityContextHolder.getContext().getAuthentication());
         verify(chain, never()).doFilter(request, response);
     }
 
     private String signedToken(String role, Instant issuedAt, Instant expiresAt) throws Exception {
-        JWTClaimsSet claims = new JWTClaimsSet.Builder()
+        return signedTokenWithClaims(USER_ID, role, issuedAt, expiresAt);
+    }
+
+    private String signedTokenWithClaims(
+            String subject,
+            String role,
+            Instant issuedAt,
+            Instant expiresAt) throws Exception {
+        JWTClaimsSet.Builder claimsBuilder = new JWTClaimsSet.Builder()
                 .issuer(ISSUER)
                 .audience(AUDIENCE)
-                .subject(USER_ID)
+                .subject(subject)
                 .jwtID("filter-test-jti")
                 .issueTime(Date.from(issuedAt))
-                .expirationTime(Date.from(expiresAt))
-                .claim("role", role)
-                .build();
+                .expirationTime(Date.from(expiresAt));
+        if (role != null) {
+            claimsBuilder.claim("role", role);
+        }
+        JWTClaimsSet claims = claimsBuilder.build();
         SignedJWT signedJwt = new SignedJWT(new JWSHeader(JWSAlgorithm.RS256), claims);
         signedJwt.sign(new RSASSASigner((RSAPrivateKey) keyPair.getPrivate()));
         return signedJwt.serialize();

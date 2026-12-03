@@ -22,6 +22,9 @@ import com.medichannel.backend.controller.HealthController;
 import com.medichannel.backend.dto.AuthenticationResult;
 import com.medichannel.backend.dto.LoginRequest;
 import com.medichannel.backend.exception.PasswordComplexityException;
+import com.medichannel.backend.entity.AccountStatus;
+import com.medichannel.backend.repository.AuthenticatedUserView;
+import com.medichannel.backend.repository.UserRepository;
 import com.medichannel.backend.service.AuthenticationService;
 import com.medichannel.backend.service.CrudTestService;
 import com.medichannel.backend.service.JwtService;
@@ -31,6 +34,7 @@ import com.nimbusds.jwt.JWTClaimsSet;
 import java.time.Instant;
 import java.util.Date;
 import java.util.List;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -67,6 +71,9 @@ class SecurityConfigAuthorizationTest {
 
     @MockitoBean
     private RevokedTokenService revokedTokenService;
+
+    @MockitoBean
+    private UserRepository userRepository;
 
     @MockitoBean
     private CrudTestService crudTestService;
@@ -108,6 +115,8 @@ class SecurityConfigAuthorizationTest {
         String token = "synthetic-" + role;
         when(jwtService.validateToken(token)).thenReturn(claims(role));
         when(revokedTokenService.isRevoked("synthetic-jti")).thenReturn(false);
+        when(userRepository.findAuthenticationViewById(42L))
+                .thenReturn(Optional.of(new AuthenticatedUserView(role, AccountStatus.ACTIVE)));
 
         String response = mockMvc.perform(get("/api/v1/auth/me")
                         .header("Authorization", "Bearer " + token))
@@ -302,6 +311,8 @@ class SecurityConfigAuthorizationTest {
         String token = "synthetic-customer";
         when(jwtService.validateToken(token)).thenReturn(claims("CUSTOMER"));
         when(revokedTokenService.isRevoked("synthetic-jti")).thenReturn(false);
+        when(userRepository.findAuthenticationViewById(42L))
+                .thenReturn(Optional.of(new AuthenticatedUserView("CUSTOMER", AccountStatus.ACTIVE)));
 
         mockMvc.perform(post("/api/v1/auth/logout")
                         .header("Authorization", "Bearer " + token))
@@ -315,6 +326,8 @@ class SecurityConfigAuthorizationTest {
         String token = "synthetic-customer";
         when(jwtService.validateToken(token)).thenReturn(claims("CUSTOMER"));
         when(revokedTokenService.isRevoked("synthetic-jti")).thenReturn(false, true);
+        when(userRepository.findAuthenticationViewById(42L))
+                .thenReturn(Optional.of(new AuthenticatedUserView("CUSTOMER", AccountStatus.ACTIVE)));
 
         mockMvc.perform(post("/api/v1/auth/logout")
                         .header("Authorization", "Bearer " + token))
@@ -331,6 +344,8 @@ class SecurityConfigAuthorizationTest {
         String token = "synthetic-customer";
         when(jwtService.validateToken(token)).thenReturn(claims("CUSTOMER"));
         when(revokedTokenService.isRevoked("synthetic-jti")).thenReturn(false);
+        when(userRepository.findAuthenticationViewById(42L))
+                .thenReturn(Optional.of(new AuthenticatedUserView("CUSTOMER", AccountStatus.ACTIVE)));
         doThrow(new IllegalStateException("private database detail"))
                 .when(revokedTokenService)
                 .revoke("synthetic-jti", TOKEN_EXPIRES_AT);
@@ -392,6 +407,9 @@ class SecurityConfigAuthorizationTest {
     void everyExplicitlyAllowedRoleCanAccessCrudEndpoint(String role) throws Exception {
         String token = "synthetic-" + role;
         when(jwtService.validateToken(token)).thenReturn(claims(role));
+        when(revokedTokenService.isRevoked("synthetic-jti")).thenReturn(false);
+        when(userRepository.findAuthenticationViewById(42L))
+                .thenReturn(Optional.of(new AuthenticatedUserView(role, AccountStatus.ACTIVE)));
         when(crudTestService.findAll()).thenReturn(List.of());
 
         var result = mockMvc.perform(get("/api/v1/crud-tests")
@@ -452,6 +470,9 @@ class SecurityConfigAuthorizationTest {
     void unknownRouteIsDeniedEvenForAuthenticatedUser() throws Exception {
         String token = "synthetic-admin";
         when(jwtService.validateToken(token)).thenReturn(claims("ADMIN"));
+        when(revokedTokenService.isRevoked("synthetic-jti")).thenReturn(false);
+        when(userRepository.findAuthenticationViewById(42L))
+                .thenReturn(Optional.of(new AuthenticatedUserView("ADMIN", AccountStatus.ACTIVE)));
 
         mockMvc.perform(get("/api/v1/not-mapped")
                         .header("Authorization", "Bearer " + token))

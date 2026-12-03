@@ -32,6 +32,9 @@ The backend template is a reference for the launcher's input, not a file Spring 
 | `MEDICHANNEL_SECURITY_EMAIL_ENCRYPTION_KEY` | Email AES key | Yes | Standard Base64 representation of exactly 32 random bytes. The legacy `MEDICCHANNEL_SECURITY_EMAIL_ENCRYPTION_KEY` spelling is supported by the current email configuration. |
 | `MEDICHANNEL_SECURITY_CLINICAL_ENCRYPTION_KEY` | Clinical text AES key (consultation notes, doctor chat) | Yes | Standard Base64 representation of exactly 32 random bytes. Use a different value from the email key. Generate with `openssl rand -base64 32`. |
 | `MEDICHANNEL_SECURITY_EMAIL_HMAC_KEY` | Email lookup HMAC key | Yes | At least 32 UTF-8 bytes. The legacy `MEDICCHANNEL_SECURITY_EMAIL_HMAC_KEY` spelling is supported. The application treats this value as UTF-8 text; it does not Base64-decode it. |
+| `MEDICHANNEL_SECURITY_STAFF_ACTIVATION_HMAC_ACTIVE_KEY_VERSION` / `MEDICHANNEL_SECURITY_STAFF_ACTIVATION_HMAC_KEY_RING` | Versioned activation-code HMAC | Yes | The local launcher loads versioned Base64 files into these process variables. Every key must decode to exactly 32 bytes; the key ring uses `version=Base64Key` entries separated by semicolons. |
+| `MEDICHANNEL_SECURITY_STAFF_DISPLAY_NAME_ENCRYPTION_ACTIVE_KEY_VERSION` / `MEDICHANNEL_SECURITY_STAFF_DISPLAY_NAME_ENCRYPTION_KEY_RING` | Versioned staff display-name AES-256-GCM key ring | Yes | Independent from email encryption. Every key must decode to exactly 32 bytes. |
+| `MEDICHANNEL_SECURITY_RATE_LIMIT_SCOPE_HMAC_ACTIVE_KEY_VERSION` / `MEDICHANNEL_SECURITY_RATE_LIMIT_SCOPE_HMAC_KEY_RING` | Versioned rate-limit-scope HMAC | Yes | Independent from both activation-code and email HMAC keys. Every key must decode to exactly 32 bytes. |
 | `MEDICHANNEL_SECURITY_JWT_PRIVATE_KEY_PEM` / `MEDICHANNEL_SECURITY_JWT_PUBLIC_KEY_PEM` | Names shown in the backend template and backend README | Yes | The direct environment-variable binding for these underscore-separated names is **not verified by a repository integration test**. See the JWT binding trace below. |
 | `MEDICHANNEL_SECURITY_JWT_PRIVATEKEYPEM` / `MEDICHANNEL_SECURITY_JWT_PUBLICKEYPEM` | Names set by `run-local.ps1` after reading the PEM files | Yes | These are the launcher’s actual process-variable names. The Java properties are bound through `@ConfigurationProperties`; the exact environment-name binding is not tested in this repository. Use the supported local launcher and key files; do not assume the two spellings are interchangeable. |
 | `MEDICHANNEL_SECURITY_ADMIN_BOOTSTRAP_ENABLED` | Optional first-ADMIN bootstrap switch | No | Bootstrap is for a controlled, one-time local setup only. It is not an ADMIN account-management feature. |
@@ -76,6 +79,70 @@ The instructions create the generator source under `%TEMP%\MediChannelKeyGenerat
 
 The generator checks for any of the four files before writing and refuses normal regeneration if one exists. It reports file names and lengths, not key values. It is a Java source snippet in text instructions, not a maintained PowerShell key-generation script.
 
+### Stage 2B local cryptographic key files
+
+The local backend launcher additionally requires independent v1 keys and active-version files for these services:
+
+| Purpose | Key file | Active-version file |
+|---|---|---|
+| Staff activation-code HMAC | `staff-activation-hmac-v1.key` | `staff-activation-hmac.active-version` |
+| Staff display-name encryption | `staff-display-name-encryption-v1.key` | `staff-display-name-encryption.active-version` |
+| Rate-limit-scope HMAC | `rate-limit-scope-hmac-v1.key` | `rate-limit-scope-hmac.active-version` |
+
+Each key file contains only the standard Base64 encoding of 32 random bytes. Each active-version file contains the corresponding version number (initially `1`). To provision these local-only files, use a trusted local PowerShell session to generate each key with `System.Security.Cryptography.RandomNumberGenerator`, encode it with `[Convert]::ToBase64String`, and save it under `%LOCALAPPDATA%\MediChannel\dev-secrets\`. Create each destination only if it does not already exist; do not overwrite existing key material. Write the active-version files as `1`. The key bytes must never be displayed, copied into the repository, or placed in `.env`, `.env.example`, documentation, command-line arguments, or frontend configuration.
+
+For a new local setup, this PowerShell snippet creates the Stage 2B files only when none of the six destinations already exist. It writes no key values to the console:
+
+```powershell
+$secretDir = Join-Path $env:LOCALAPPDATA "MediChannel\dev-secrets"
+$keyNames = @(
+    "staff-activation-hmac-v1.key",
+    "staff-display-name-encryption-v1.key",
+    "rate-limit-scope-hmac-v1.key"
+)
+$activeNames = @(
+    "staff-activation-hmac.active-version",
+    "staff-display-name-encryption.active-version",
+    "rate-limit-scope-hmac.active-version"
+)
+$allNames = $keyNames + $activeNames
+$paths = @($allNames | ForEach-Object { Join-Path $secretDir $_ })
+foreach ($path in $paths) {
+    if (Test-Path $path) { throw "A Stage 2B key file already exists; do not overwrite it." }
+}
+New-Item -ItemType Directory -Path $secretDir -Force | Out-Null
+$rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+try {
+    foreach ($name in $keyNames) {
+        [byte[]]$bytes = New-Object byte[] 32
+        try {
+            $rng.GetBytes($bytes)
+            [System.IO.File]::WriteAllText(
+                (Join-Path $secretDir $name),
+                [Convert]::ToBase64String($bytes),
+                [System.Text.Encoding]::ASCII
+            )
+        }
+        finally {
+            [Array]::Clear($bytes, 0, $bytes.Length)
+        }
+    }
+    foreach ($name in $activeNames) {
+        [System.IO.File]::WriteAllText(
+            (Join-Path $secretDir $name),
+            "1",
+            [System.Text.Encoding]::ASCII
+        )
+    }
+}
+finally {
+    $rng.Dispose()
+}
+Write-Host "Created local Stage 2B key files; key values were not displayed."
+```
+
+`run-local.ps1` loads all matching versioned key files, checks canonical Base64 and the 32-byte decoded length, verifies that each active version exists, then passes the resulting key ring to Spring in process environment variables. It reports only validation status. Retain prior key files in the ring during rotation so ciphertext and persisted HMACs remain verifiable; do not remove an old version until dependent activation records have expired/been consumed, rate-limit buckets have expired, or display-name ciphertext has been re-encrypted and verified. Do not copy production keys to a developer machine.
+
 ### Limitations of the existing procedure
 
 - It does not configure or verify current-user-only Windows ACLs; files inherit directory permissions.
@@ -93,8 +160,9 @@ Do not overwrite existing key files or generate a new set for a database that co
 2. Copy the backend template only if `backend/.env` does not already exist. Fill local database settings in that file without sharing its contents.
 3. Before running any backend command, inspect `DB_URL` privately. It must identify your own local database (for example, loopback host and the intended local database name). If the target is remote, shared, production, or unclear, stop. Never run this local launcher against production.
 4. Generate the local key files once, or verify that the expected local files already exist. Keep them stable across restarts.
-5. From `backend/`, run `.\run-local.ps1 -ValidateOnly`. This checks required variables and basic key formats, but does **not** validate the database target, RSA pair, or successful JWT environment binding.
-6. Only after independently confirming the database target, run `.\run-local.ps1`. Flyway is enabled at Spring startup and can execute pending migrations against the configured database.
-7. Copy the frontend template only if `frontend/.env.local` does not exist, then from `frontend/` run `npm ci` and `npm run dev`.
+5. Provision the three separate Stage 2B key rings and active-version files as described above; do not use or derive them from email keys.
+6. From `backend/`, run `.\run-local.ps1 -ValidateOnly`. This checks required variables and basic key formats, but does **not** validate the database target, RSA pair, or successful JWT environment binding.
+7. Only after independently confirming the database target, run `.\run-local.ps1`. Flyway is enabled at Spring startup and can execute pending migrations against the configured database.
+8. Copy the frontend template only if `frontend/.env.local` does not exist, then from `frontend/` run `npm ci` and `npm run dev`.
 
 The backend port is 8080 and the Next.js development server defaults to 3000. No production configuration, remote database, or deployment is part of this procedure.

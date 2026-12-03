@@ -148,10 +148,25 @@ function isAllowedBackendPath(path: string): boolean {
 export async function requestBackend(
   path: string,
   init: RequestInit = {},
+  query?: URLSearchParams,
 ): Promise<Response> {
   let url: URL;
   try {
     url = backendUrl(path);
+    if (query) {
+      if (path !== "admin/staff-accounts") {
+        throw new BackendConfigurationError();
+      }
+      for (const [key, value] of query.entries()) {
+        if (key !== "page" && key !== "size" && key !== "status") {
+          throw new BackendConfigurationError();
+        }
+        if (value.length === 0) {
+          throw new BackendConfigurationError();
+        }
+      }
+      url.search = query.toString();
+    }
   } catch {
     throw new BackendConfigurationError();
   }
@@ -176,21 +191,21 @@ export function stateChangingRequestError(request: NextRequest): NextResponse | 
       : new URL(request.url).origin;
   } catch (error) {
     if (error instanceof BackendConfigurationError) {
-      return NextResponse.json(
+      return noStoreJson(
         { error: "Request origin validation is not configured" },
-        { status: 503 },
+        503,
       );
     }
     throw error;
   }
   if (!origin || origin !== expectedOrigin) {
-    return NextResponse.json({ error: "Request origin is not allowed" }, { status: 403 });
+    return noStoreJson({ error: "Request origin is not allowed" }, 403);
   }
 
   const cookieToken = request.cookies.get(CSRF_COOKIE)?.value;
   const headerToken = request.headers.get(CSRF_HEADER);
   if (!cookieToken || !headerToken || !tokensMatch(cookieToken, headerToken)) {
-    return NextResponse.json({ error: "Invalid request security token" }, { status: 403 });
+    return noStoreJson({ error: "Invalid request security token" }, 403);
   }
 
   return null;
@@ -228,18 +243,162 @@ export function clearCsrfCookie(response: NextResponse): void {
   response.cookies.set(CSRF_COOKIE, "", csrfCookieOptions(0));
 }
 
-export function safeBackendFailure(status: number): NextResponse {
+export function noStoreJson(body: unknown, status: number, headers?: HeadersInit): NextResponse {
+  const response = NextResponse.json(body, { status, headers });
+  response.headers.set("Cache-Control", "no-store");
+  return response;
+}
+
+export function noStoreEmpty(status: number, headers?: HeadersInit): NextResponse {
+  const response = new NextResponse(null, { status, headers });
+  response.headers.set("Cache-Control", "no-store");
+  return response;
+}
+
+export async function readBoundedRequestBytes(
+  request: NextRequest,
+  maximumBytes: number,
+): Promise<{ bytes: Uint8Array } | { error: NextResponse }> {
+  const contentLength = request.headers.get("content-length");
+  if (contentLength !== null) {
+    if (!/^\d+$/.test(contentLength)) {
+      return {
+        error: noStoreJson({ error: "Invalid request body length" }, 400),
+      };
+    }
+    if (Number(contentLength) > maximumBytes) {
+      return {
+        error: noStoreJson({ error: "Request body is too large" }, 413),
+      };
+    }
+  }
+
+  if (!request.body) {
+    return { bytes: new Uint8Array() };
+  }
+
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let totalBytes = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) {
+        break;
+      }
+      if (value) {
+        totalBytes += value.byteLength;
+        if (totalBytes > maximumBytes) {
+          try {
+            await reader.cancel();
+          } catch {
+            // Overflow is authoritative; cancellation failure must not change 413.
+          }
+          return {
+            error: noStoreJson({ error: "Request body is too large" }, 413),
+          };
+        }
+        chunks.push(value);
+      }
+    }
+  } catch {
+    await reader.cancel().catch(() => undefined);
+    return {
+      error: noStoreJson({ error: "Unable to read request body" }, 400),
+    };
+  }
+
+  const bytes = new Uint8Array(totalBytes);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return { bytes };
+}
+
+export function unsupportedMethod(): NextResponse {
+  return noStoreEmpty(405);
+}
+
+export function validRetryAfter(response: Response): string | null {
+  const value = response.headers.get("retry-after");
+  if (!value || !/^[1-9]\d*$/.test(value)) {
+    return null;
+  }
+  const seconds = Number(value);
+  return Number.isSafeInteger(seconds) && seconds <= 3600 ? value : null;
+}
+
+export async function requireAdminSession(
+  request: NextRequest,
+): Promise<{ token: string; response?: undefined } | { token?: undefined; response: NextResponse }> {
+  const token = readSessionToken(request);
+  if (!token) {
+    return { response: noStoreJson({ error: "Authentication required" }, 401) };
+  }
+
+  try {
+    const currentUserResponse = await requestBackend("auth/me", {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (currentUserResponse.status === 401) {
+      const response = noStoreJson({ error: "Authentication required" }, 401);
+      clearSessionCookie(response);
+      return { response };
+    }
+    if (currentUserResponse.status === 503) {
+      return { response: noStoreJson(
+        { error: "Authentication service is unavailable" },
+        503,
+      ) };
+    }
+    if (!currentUserResponse.ok) {
+      return { response: noStoreJson(
+        { error: "Unable to verify the current session" },
+        currentUserResponse.status === 403 ? 403 : 502,
+      ) };
+    }
+
+    const currentUser: unknown = await currentUserResponse.json().catch(() => null);
+    if (
+      !currentUser
+      || typeof currentUser !== "object"
+      || !("role" in currentUser)
+      || currentUser.role !== "ADMIN"
+    ) {
+      return { response: noStoreJson({ error: "Access denied" }, 403) };
+    }
+    return { token };
+  } catch (error) {
+    if (error instanceof BackendConfigurationError) {
+      return { response: noStoreJson(
+        { error: "Server-side backend forwarding is not configured" },
+        503,
+      ) };
+    }
+    if (error instanceof BackendUnavailableError) {
+      return { response: noStoreJson(
+        { error: "Authentication service is unavailable" },
+        503,
+      ) };
+    }
+    throw error;
+  }
+}
+
+export function safeBackendFailure(status: number, retryAfter: string | null = null): NextResponse {
   if (status === 400) {
-    return NextResponse.json({ error: "Invalid request" }, { status: 400 });
+    return noStoreJson({ error: "Invalid request" }, 400);
   }
   if (status === 401) {
-    return NextResponse.json({ error: "Authentication required" }, { status: 401 });
+    return noStoreJson({ error: "Authentication required" }, 401);
   }
   if (status === 403) {
-    return NextResponse.json({ error: "Access denied" }, { status: 403 });
+    return noStoreJson({ error: "Access denied" }, 403);
   }
   if (status === 404) {
-    return NextResponse.json({ error: "Requested resource was not found" }, { status: 404 });
+    return noStoreJson({ error: "Requested resource was not found" }, 404);
   }
   if (status === 409) {
     return NextResponse.json({ error: "The request conflicts with the current state" }, { status: 409 });

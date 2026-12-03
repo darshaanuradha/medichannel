@@ -1,10 +1,14 @@
-import BasicPage from "@/components/common/BasicPage";
+import PageHeader from "@/components/common/PageHeader";
+import AdminStaffManagement from "@/components/admin/AdminStaffManagement";
 
 export default function AdminUsersPage() {
     return (
-        <BasicPage
-            title="User Management"
-            description="Manage system users and their access."
-        />
+        <>
+            <PageHeader
+                title="User Management"
+                description="Create and manage MediChannel staff accounts."
+            />
+            <AdminStaffManagement />
+        </>
     );
 }
