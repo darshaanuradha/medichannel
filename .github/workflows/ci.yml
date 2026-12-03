@@ -58,11 +58,22 @@ jobs:
           java-version: "25"
           cache: maven
 
+      - name: Set up PostgreSQL 18 test utilities
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-common
+          printf '\ncreate_main_cluster = false\n' | sudo tee -a /etc/postgresql-common/createcluster.conf >/dev/null
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh
+          sudo apt-get update
+          sudo apt-get install -y postgresql-18 postgresql-client-18
+          echo "/usr/lib/postgresql/18/bin" >> "$GITHUB_PATH"
+          /usr/lib/postgresql/18/bin/postgres --version
+
       - name: Build and test backend
         working-directory: backend
         run: |
           chmod +x mvnw
-          ./mvnw -B clean verify
+          bash scripts/test-postgres-ci.sh
 
       - name: Verify backend executable JAR
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
