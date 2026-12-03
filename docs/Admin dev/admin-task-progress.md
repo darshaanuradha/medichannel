@@ -14,15 +14,15 @@
 | Metric | Value |
 |---|---|
 | Tasks in contract | 6 (AD-01 … AD-06) |
-| Implemented, proposal submitted for TL review | 2 (AD-01, AD-02) |
+| Implemented, proposal submitted for TL review | 3 (AD-01, AD-02, AD-03; AD-03 uncommitted) |
 | In progress (partially implemented) | 2 (AD-05: account views and dashboard done, audit views not started; AD-06: role tests and a local end-to-end run done) |
-| Not started | 2 (AD-03, AD-04) |
-| **Estimated completion** | **≈ 50–55 %** (2 full + most of AD-05's unblocked work + part of AD-06, out of 6 tasks of similar size) |
+| Not started | 1 (AD-04) |
+| **Estimated completion** | **≈ 65–70 %** (3 full + most of AD-05's unblocked work + part of AD-06, out of 6 tasks of similar size) |
 
 ```
 AD-01 ██████████  Proposal submitted (committed 038356e)
 AD-02 █████████░  Proposal submitted (committed 5071f11); audit event deferred to AD-04
-AD-03 ░░░░░░░░░░  Not started; blocked on TL-01/02 + delivery-channel decision
+AD-03 █████████░  Proposal implemented (uncommitted); reset + first-login change + V6 migration, pending TL-01/02/03
 AD-04 ░░░░░░░░░░  Not started; blocked on TL-01/02/03
 AD-05 ██████░░░░  In progress; account UI (794f365) + dashboard, a11y and denial tests (uncommitted); audit UI pending AD-04
 AD-06 ████░░░░░░  In progress; role-matrix tests (4a66817) + local end-to-end run; rest depends on AD-03–05 and TL-08/TL-10
@@ -55,10 +55,38 @@ AD-06 ████░░░░░░  In progress; role-matrix tests (4a66817) +
   - There is no email search, because emails are stored encrypted. This needs a TL-01 decision.
 
 ### AD-03: Staff password reset and first-login handling
-**Status: Not Started.** Blocked on:
-- TL-01/02: the reset credential lifecycle and first-login semantics.
-- TL-03: a possible new field and migration.
-- A maintainer decision on the out-of-band delivery channel.
+**Status: Proposal Submitted (implemented, uncommitted, pending TL-01/02/03 review)**
+
+Decisions taken by the ADMIN owner (2026-12-03), to be confirmed by the Team Lead:
+- **Delivery:** the server generates the temporary password and returns it once to the ADMIN, who passes it on out of band. The ADMIN never sees the old password.
+- **First login:** the staff member must replace the temporary password before any session is issued. The temporary password expires after 24 hours.
+
+What was built:
+- **Migration `V6__add_staff_password_reset_state.sql`** (forward-only; V1–V5 unchanged): adds `must_change_password` (default false) and `temporary_password_expires_at` to `users`. Applied successfully to the local database.
+- **`POST /api/v1/admin/accounts/{id}/reset-password`** (ADMIN only, `StaffPasswordService`):
+  - Only DOCTOR and MANAGER accounts can be reset. ADMIN, CUSTOMER and the caller's own account get a generic 409; an unknown id gets 404.
+  - A 16-character password from `SecureRandom`, always containing a letter, a digit and a symbol. Only its BCrypt hash is stored.
+  - Sets the change-required flag and the 24-hour expiry, and clears any login lockout.
+  - The response (`userId`, `role`, `temporaryPassword`, `expiresAt`) is sent with `Cache-Control: no-store`. Its `toString()` redacts the password, so it is never logged.
+- **Login change** (`AuthenticationService`, TL-owned): with a correct but still valid temporary password, login returns 403 `{"code":"PASSWORD_CHANGE_REQUIRED"}` and issues no token. An expired temporary password gets the normal generic 401. Wrong passwords still count toward the 5-attempt lockout.
+- **`POST /api/v1/auth/first-login-password`** (unauthenticated, like login): takes email, temporary password and new password.
+  - Uses the same lockout rules as login, plus a dummy hash check for unknown emails.
+  - Rejects an expired temporary password, an inactive account, or an account with no pending change.
+  - The new password must meet the existing policy and differ from the temporary one.
+  - On success, clears the flag and expiry. The user then signs in normally.
+- **Frontend:**
+  - A "Reset password" button for DOCTOR and MANAGER rows on `/admin/users`, with a confirmation step. The temporary password appears once in a panel with Copy and "Done, hide it" buttons, and is kept only in memory.
+  - The login page switches to a "Set a New Password" form when login reports a required change.
+  - A new BFF route at `app/api/v1/auth/first-login-password` with CSRF checks, input limits and generic errors.
+  - The admin BFF route and the `server-bff.ts` allow-list accept the new paths.
+- **Tests:**
+  - Backend: `StaffPasswordServiceTest` (new), `FirstLoginPasswordControllerTest` (new); reset cases added to `AdminAccountControllerSecurityTest` and to the role matrix in `AdminAuthorizationMatrixTest`; temporary-password login cases added to `AuthenticationServiceTest`. 361 of 362 pass. The one failure is `BackendApplicationTests.contextLoads`, which needs a database URL in the shell and is unrelated to AD-03.
+  - Frontend: `tests/first-login-password-route.test.ts` (new) and reset cases in `admin-accounts-route.test.ts`. Vitest passes 119 of 119; lint and `tsc` are clean.
+- **Open points for the Team Lead:**
+  - Sessions the staff member already had stay valid after a reset until they expire. There is no per-user token revocation (same TL-02 gap as deactivation).
+  - The lockout limits (5 attempts, 15 minutes) are copied from `AuthenticationService`, so a future change has to be made in both places.
+  - No audit event is written for a reset yet (AD-04).
+  - Not yet checked by hand in the browser.
 
 ### AD-04: Administrative audit and system overview
 **Status: Not Started.** Blocked on:
@@ -163,6 +191,32 @@ AD-06 ████░░░░░░  In progress; role-matrix tests (4a66817) +
 | `app/(admin)/admin/users/accounts.module.css` | Modified (focus and phone layout) | ADMIN |
 | `tests/admin-access-denial.test.ts` | New | ADMIN |
 
+### AD-03 (uncommitted)
+| File | Type | Owner |
+|---|---|---|
+| `backend/.../db/migration/V6__add_staff_password_reset_state.sql` | New | ADMIN, **TL-03 review** |
+| `backend/.../service/StaffPasswordService.java` | New | ADMIN |
+| `backend/.../controller/FirstLoginPasswordController.java` | New | ADMIN |
+| `backend/.../dto/AdminPasswordResetResponse.java` | New | ADMIN |
+| `backend/.../dto/FirstLoginPasswordChangeRequest.java` | New | ADMIN |
+| `backend/.../controller/AdminAccountController.java` | Modified (reset endpoint) | ADMIN |
+| `backend/.../entity/User.java` | Modified (two fields) | **Shared, needs review** |
+| `backend/.../service/AuthenticationService.java` | Modified (change-required check) | **TL-02, needs review** |
+| `backend/.../controller/AuthenticationController.java` | Modified (403 handler) | **TL-02, needs review** |
+| `backend/.../service/UserCreationService.java` | Modified (password check made public) | **Shared, needs review** |
+| `backend/.../config/SecurityConfig.java` | Modified (two rules) | **TL-02, needs review** |
+| `backend/src/test/...` | 2 new test classes, 3 extended | ADMIN |
+| `frontend/app/api/v1/auth/first-login-password/route.ts` | New | ADMIN, **TL-04 review** |
+| `frontend/app/(auth)/login/FirstLoginPasswordForm.tsx` | New | ADMIN |
+| `frontend/app/(auth)/login/page.tsx` | Modified | **Shared auth UI, needs review** |
+| `frontend/app/api/v1/auth/login/route.ts` | Modified (403 mapping) | **TL-04, needs review** |
+| `frontend/lib/auth-client.ts`, `frontend/lib/auth-contract.ts` | Modified | **Shared, needs review** |
+| `frontend/lib/server-bff.ts` | Modified (allow-list) | **TL-04, needs review** |
+| `frontend/app/(admin)/admin/users/AccountManager.tsx`, `accounts.module.css` | Modified (reset UI) | ADMIN |
+| `frontend/app/api/v1/admin/accounts/[[...path]]/route.ts` | Modified (reset path) | ADMIN |
+| `frontend/tests/first-login-password-route.test.ts` | New | ADMIN |
+| `frontend/tests/admin-accounts-route.test.ts` | Modified | ADMIN |
+
 ---
 
 ## 4. Pending Team Lead dependencies
@@ -178,7 +232,9 @@ AD-06 ████░░░░░░  In progress; role-matrix tests (4a66817) +
 | Self and last-ADMIN safeguards | TL-01 | Confirm these rules match the intended policy |
 | Email search on the account list | TL-01/02 | Decide; emails are encrypted, so the list has no email search |
 | Audit trail for account actions | TL-01/02/03 | Needed for AD-02 completeness and AD-04 |
-| Reset and first-login semantics | TL-01/02/03 + maintainer | Unblocks AD-03 |
+| AD-03 reset and first-login proposal | TL-01/02/03 | Approve the endpoints, the 24-hour expiry, the 403 `PASSWORD_CHANGE_REQUIRED` login response and the V6 migration |
+| AD-03 changes to shared auth files | TL-02/TL-04 | Review the edits to `AuthenticationService`, `AuthenticationController`, `User`, `UserCreationService` (the password check is now public), `auth-client.ts`, `auth-contract.ts`, the login page and the login BFF route |
+| Sessions stay valid after a password reset | TL-02 | Same per-user token revocation decision as deactivation |
 
 ---
 
