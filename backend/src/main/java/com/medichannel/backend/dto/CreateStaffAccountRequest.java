@@ -13,6 +13,7 @@ public record CreateStaffAccountRequest(
         String displayName,
         @NotBlank(message = "Email is required")
         @Email(message = "Email must be valid")
+        @Size(max = 254, message = "Email address must be at most 254 characters")
         String email,
         @NotNull(message = "Role is required")
         StaffAccountRole role) {

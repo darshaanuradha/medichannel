@@ -1,5 +1,6 @@
 package com.medichannel.backend.config;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -282,6 +283,53 @@ class AdminStaffAccountControllerTest {
     }
 
     @Test
+    void acceptsEmailAtThe254CharacterBoundary() throws Exception {
+        String token = authenticateAs("ADMIN");
+        String email = emailWithLength(254);
+        assertEquals(254, email.length());
+        when(staffAccountService.create(any(CreateStaffAccountRequest.class), eq(42L)))
+                .thenReturn(new CreatedStaffAccountResponse(
+                        87L,
+                        "Doctor Example",
+                        email,
+                        StaffAccountRole.DOCTOR,
+                        AccountStatus.PENDING_ACTIVATION,
+                        "synthetic-activation-code",
+                        OffsetDateTime.ofInstant(
+                                Instant.parse("2026-12-01T12:00:00Z"), ZoneOffset.UTC)));
+
+        mockMvc.perform(post("/api/v1/admin/staff-accounts")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {"displayName":"Doctor Example","email":"%s","role":"DOCTOR"}
+                                """.formatted(email)))
+                .andExpect(status().isCreated());
+
+        verify(staffAccountService).create(
+                new CreateStaffAccountRequest("Doctor Example", email, StaffAccountRole.DOCTOR),
+                42L);
+    }
+
+    @Test
+    void rejectsEmailAt255CharactersBeforeCallingService() throws Exception {
+        String token = authenticateAs("ADMIN");
+        String email = emailWithLength(255);
+        assertEquals(255, email.length());
+
+        mockMvc.perform(post("/api/v1/admin/staff-accounts")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {"displayName":"Doctor Example","email":"%s","role":"DOCTOR"}
+                                """.formatted(email)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("Invalid staff account request"));
+
+        verify(staffAccountService, never()).create(any(), any(Long.class));
+    }
+
+    @Test
     void enforcesTheDisplayNameLengthBoundary() throws Exception {
         String token = authenticateAs("ADMIN");
         String maxLengthName = "x".repeat(200);
@@ -411,5 +459,19 @@ class AdminStaffAccountControllerTest {
         return """
                 {"displayName":"Doctor Example","email":"doctor@example.invalid","role":"%s"}
                 """.formatted(role);
+    }
+
+    private static String emailWithLength(int length) {
+        int finalLabelLength = length - 193;
+        if (finalLabelLength < 1 || finalLabelLength > 63) {
+            throw new IllegalArgumentException("Unsupported email length for test");
+        }
+        return "a".repeat(64)
+                + "@"
+                + "b".repeat(63)
+                + "."
+                + "c".repeat(63)
+                + "."
+                + "d".repeat(finalLabelLength);
     }
 }
