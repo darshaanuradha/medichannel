@@ -1,6 +1,6 @@
 # MediChannel Project Progress
 
-**Last updated:** 1 December 2026
+**Last updated:** 3 December 2026
 **Current branch:** `feature/auth`
 **Assignment authority:** The user-selected populated Markdown specification; the Section 15 choice over DEP-002 and the DOCX is recorded in [decision-log.md](./decision-log.md).
 
@@ -19,6 +19,13 @@
 | Documentation audit and synchronization | COMPLETED | Maintained documentation was updated from repository evidence; no application, SQL, CI/CD, hosting, or infrastructure files were changed. |
 
 These are project progress statuses, not claims that assignment requirements are complete. Detailed requirement-by-requirement statuses are in [requirements-traceability.md](./requirements-traceability.md).
+
+## PostgreSQL CI startup diagnostics — 3 December 2026
+
+- **Status:** PARTIALLY COMPLETED; awaiting a GitHub Actions run to verify the diagnostic against the runner failure.
+- Updated `backend/scripts/test-postgres-ci.sh` to report the cluster root and selected port, print an existing PostgreSQL startup log to stderr when `pg_ctl start` fails, and return the original nonzero startup status.
+- Startup/identity failure still follows the existing guarded cleanup path, which retains the cluster directory when identity is unverified. No PostgreSQL settings, ports, test sequence, environment variables, application code, or CI architecture changed.
+- `bash -n backend/scripts/test-postgres-ci.sh` and `git diff --check` passed. No PostgreSQL cluster, Maven tests, or GitHub Actions run was executed for this diagnostic change.
 
 ## Stage 3B Next.js staff-provisioning BFF — 1 December 2026
 
