@@ -15,17 +15,17 @@
 |---|---|
 | Tasks in contract | 6 (AD-01 … AD-06) |
 | Implemented, proposal submitted for TL review | 2 (AD-01, AD-02) |
-| In progress (partially implemented) | 1 (AD-05: account views done, audit views not started) |
-| Not started | 3 (AD-03, AD-04, AD-06) |
-| **Estimated completion** | **≈ 40 %** (2 full + about half of AD-05, out of 6 tasks of similar size) |
+| In progress (partially implemented) | 2 (AD-05: account views done, audit views not started; AD-06: role tests for existing endpoints done) |
+| Not started | 2 (AD-03, AD-04) |
+| **Estimated completion** | **≈ 45–50 %** (2 full + about half of AD-05 + part of AD-06, out of 6 tasks of similar size) |
 
 ```
 AD-01 ██████████  Proposal submitted (committed 038356e)
 AD-02 █████████░  Proposal submitted (committed 5071f11); audit event deferred to AD-04
 AD-03 ░░░░░░░░░░  Not started; blocked on TL-01/02 + delivery-channel decision
 AD-04 ░░░░░░░░░░  Not started; blocked on TL-01/02/03
-AD-05 █████░░░░░  In progress; account UI done (uncommitted), audit UI pending AD-04
-AD-06 ░░░░░░░░░░  Not started; depends on AD-01–05 and TL-08/TL-10
+AD-05 █████░░░░░  In progress; account UI done (committed 794f365), audit UI pending AD-04
+AD-06 ███░░░░░░░  In progress; role-matrix tests committed (4a66817), rest depends on AD-03–05 and TL-08/TL-10
 ```
 
 ---
@@ -67,7 +67,7 @@ AD-06 ░░░░░░░░░░  Not started; depends on AD-01–05 and TL-
 - TL-03: migration review for the `audit_logs` table.
 
 ### AD-05: ADMIN frontend and role-safe management views
-**Status: In Progress (account management done, uncommitted; audit views not started)**
+**Status: In Progress (account management done, committed `794f365`; audit views not started)**
 
 - **Done:** the `/admin/users` page.
   - A create-staff form. The password field is cleared after every attempt.
@@ -83,9 +83,18 @@ AD-06 ░░░░░░░░░░  Not started; depends on AD-01–05 and TL-
   - Replacing the dashboard, doctors and reports placeholders.
 
 ### AD-06: Verify ADMIN authorization, privacy and document workflows
-**Status: Not Started.**
-- Depends on AD-01–05, the TL-08 test matrix and the TL-10 report format.
-- Partial evidence already exists: the role-denial security tests from AD-01 and AD-02.
+**Status: In Progress (role-matrix tests committed `4a66817`)**
+- **Done:** `AdminAuthorizationMatrixTest` (119 tests, all passing; no production code changed).
+  - Every `/api/v1/admin/accounts` operation (list, create, activate, deactivate) against anonymous, CUSTOMER, DOCTOR, MANAGER and ADMIN: 401 / 403 / 403 / 403 / success. The service is never called for refused callers.
+  - Methods and paths outside the approved API (PUT, PATCH, DELETE, `GET /{id}`, `/{id}/role`, `/{id}/password`, extra segments, other `/api/v1/admin/*` paths) are refused for every caller.
+  - ADMIN is refused (403) on clinical paths: appointments and visit reasons, consultations and clinical notes, prescriptions, chat, customer profile and dashboard, notifications, `/ws`, and clinical-looking paths under `/admin/accounts/{id}/…`.
+- **Caveat:** no clinical controllers exist yet, so the clinical cases currently prove only that the deny-by-default rule refuses ADMIN. They act as a regression guard. The paths are provisional and must be updated when those modules publish their real endpoints.
+- **Remaining:**
+  - STOMP destination checks (no WebSocket config exists yet).
+  - Log and error redaction checks across all admin operations.
+  - Frontend direct-route denial tests.
+  - Evidence write-up in the TL-10 report format.
+- Depends on AD-03–05, the TL-08 test matrix and the TL-10 report format.
 
 ---
 
@@ -102,10 +111,11 @@ AD-06 ░░░░░░░░░░  Not started; depends on AD-01–05 and TL-
 | `test/.../AdminAccountControllerSecurityTest.java` | New | ADMIN |
 | `test/.../AdminAccountServiceTest.java` | New | ADMIN |
 | `test/.../AdminAccountLifecycleServiceTest.java` | New | ADMIN |
+| `test/.../AdminAuthorizationMatrixTest.java` (`4a66817`) | New | ADMIN |
 | `repository/UserRepository.java` | Modified (+15) | **Shared, needs review** |
 | `config/SecurityConfig.java` | Modified (+9) | **TL-02, needs review** |
 
-### Frontend (uncommitted)
+### Frontend (committed in `794f365`)
 | File | Type | Owner |
 |---|---|---|
 | `app/(admin)/admin/users/page.tsx` | Modified | ADMIN |
@@ -134,7 +144,9 @@ AD-06 ░░░░░░░░░░  Not started; depends on AD-01–05 and TL-
 ---
 
 ## 5. Suggested next steps
-1. Commit the AD-05 frontend work.
-2. Merge the latest `dev` and resolve any conflicts in `SecurityConfig` and `UserRepository`.
-3. Open a PR into `dev` that flags the TL-02 and TL-04 file edits and the open TL-01 questions.
-4. While TL decisions are pending, start AD-06 role-matrix tests for the endpoints that already exist.
+1. Merge the latest `dev` and resolve any conflicts in `SecurityConfig` and `UserRepository`.
+2. Finish the unblocked AD-05 work: accessibility and responsive fixes on `/admin/users`, frontend direct-route denial tests, and an account-count dashboard built on the existing list endpoint.
+3. Open a PR into `dev` that flags the TL-02 and TL-04 file edits, the open TL-01 questions, and the `pom.xml` change below.
+4. Update the AD-06 clinical-path list when the clinical modules publish their endpoints.
+
+> **Note:** commit `4a66817` also lowered `java.version` in `backend/pom.xml` from 25 to 21 to match the locally installed JDK. This affects the whole project and needs team agreement before it is merged.
