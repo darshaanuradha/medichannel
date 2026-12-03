@@ -178,4 +178,85 @@ describe("CRUD BFF route", () => {
     expect(responseCookies(unauthorized)[0]).toContain("medichannel_session=");
     expect(responseCookies(unauthorized)[0]).toMatch(/;\s*Max-Age=0/i);
   });
+
+  it("sets no-store on catch-all 401 and 204 responses", async () => {
+    const route = await loadCrudRoute();
+    const unauthorized = await route.GET(
+      createRequest("/api/v1/crud-tests", "GET"),
+      context(["crud-tests"]),
+    );
+    expect(unauthorized.status).toBe(401);
+    expect(unauthorized.headers.get("cache-control")).toBe("no-store");
+
+    const fetchMock = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response(null, { status: 204 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const noContent = await route.DELETE(
+      createRequest("/api/v1/crud-tests/12", "DELETE", { session: SESSION_TOKEN, csrf: true }),
+      context(["crud-tests", "12"]),
+    );
+    expect(noContent.status).toBe(204);
+    expect(noContent.headers.get("cache-control")).toBe("no-store");
+  });
+
+  it("returns no-store 415 for unsupported CRUD JSON content type", async () => {
+    const route = await loadCrudRoute();
+    vi.stubGlobal("fetch", vi.fn<typeof fetch>());
+    const headers = new Headers({
+      cookie: `medichannel_session=${SESSION_TOKEN}; medichannel_csrf=${CSRF_TOKEN}`,
+      origin: "http://localhost",
+      "x-csrf-token": CSRF_TOKEN,
+      "content-type": "text/plain",
+    });
+    const response = await route.POST(
+      new NextRequest("http://localhost/api/v1/crud-tests", {
+        method: "POST",
+        headers,
+        body: "synthetic",
+      }),
+      context(["crud-tests"]),
+    );
+    expect(response.status).toBe(415);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+  });
+
+  it("returns no-store 413 for oversized CRUD POST bodies", async () => {
+    const route = await loadCrudRoute();
+    vi.stubGlobal("fetch", vi.fn<typeof fetch>());
+    const response = await route.POST(
+      createRequest("/api/v1/crud-tests", "POST", {
+        session: SESSION_TOKEN,
+        csrf: true,
+        body: "x".repeat(16_385),
+      }),
+      context(["crud-tests"]),
+    );
+    expect(response.status).toBe(413);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+  });
+
+  it("returns no-store 503 for backend 503 and network failures", async () => {
+    const route = await loadCrudRoute();
+    vi.stubGlobal("fetch", vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response(null, { status: 503 })));
+    const backendUnavailable = await route.GET(
+      createRequest("/api/v1/crud-tests", "GET", { session: SESSION_TOKEN }),
+      context(["crud-tests"]),
+    );
+    expect(backendUnavailable.status).toBe(503);
+    expect(backendUnavailable.headers.get("cache-control")).toBe("no-store");
+
+    vi.resetModules();
+    const networkRoute = await loadCrudRoute();
+    vi.stubGlobal("fetch", vi.fn<typeof fetch>()
+      .mockRejectedValueOnce(new Error("private host details")));
+    const networkFailure = await networkRoute.GET(
+      createRequest("/api/v1/crud-tests", "GET", { session: SESSION_TOKEN }),
+      context(["crud-tests"]),
+    );
+    expect(networkFailure.status).toBe(503);
+    expect(networkFailure.headers.get("cache-control")).toBe("no-store");
+    expect(await networkFailure.text()).not.toContain("private host");
+  });
 });

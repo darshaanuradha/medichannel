@@ -65,8 +65,22 @@ $aesFile = Join-Path $secretDir "email-encryption.key"
 $hmacFile = Join-Path $secretDir "email-hmac.key"
 $privateFile = Join-Path $secretDir "jwt-private.pem"
 $publicFile = Join-Path $secretDir "jwt-public.pem"
+$activationHmacActiveVersionFile =
+    Join-Path $secretDir "staff-activation-hmac.active-version"
+$displayNameActiveVersionFile =
+    Join-Path $secretDir "staff-display-name-encryption.active-version"
+$rateLimitHmacActiveVersionFile =
+    Join-Path $secretDir "rate-limit-scope-hmac.active-version"
 
-$keyFiles = @($aesFile, $hmacFile, $privateFile, $publicFile)
+$keyFiles = @(
+    $aesFile,
+    $hmacFile,
+    $privateFile,
+    $publicFile,
+    $activationHmacActiveVersionFile,
+    $displayNameActiveVersionFile,
+    $rateLimitHmacActiveVersionFile
+)
 
 foreach ($file in $keyFiles) {
     if (-not (Test-Path $file)) {
@@ -79,11 +93,96 @@ $hmacKey = (Get-Content $hmacFile -Raw).Trim()
 $privatePem = (Get-Content $privateFile -Raw).Trim()
 $publicPem = (Get-Content $publicFile -Raw).Trim()
 
+function Read-VersionedKeyRing {
+    param(
+        [string]$KeyName,
+        [string]$ActiveVersionFile,
+        [string]$Description
+    )
+
+    $keyFiles = @(
+        Get-ChildItem -LiteralPath $secretDir -File -Filter "$KeyName-v*.key"
+    )
+    if ($keyFiles.Count -eq 0) {
+        throw "No versioned $Description key files were found."
+    }
+
+    $versions = @()
+    $entries = @()
+    foreach ($file in $keyFiles) {
+        if ($file.Name -notmatch "^$([System.Text.RegularExpressions.Regex]::Escape($KeyName))-v([1-9][0-9]*)\.key$") {
+            throw "Malformed versioned $Description key filename."
+        }
+
+        $version = [int]$Matches[1]
+        if ($version -gt 32767 -or $versions -contains $version) {
+            throw "Invalid or duplicate version in $Description key filenames."
+        }
+
+        $encodedKey = (Get-Content -LiteralPath $file.FullName -Raw).Trim()
+        try {
+            $keyBytes = [Convert]::FromBase64String($encodedKey)
+            if ($keyBytes.Length -ne 32 -or
+                [Convert]::ToBase64String($keyBytes) -cne $encodedKey) {
+                throw "Incorrect key format."
+            }
+        }
+        catch {
+            throw "$Description keys must be canonical Base64 encoding of exactly 32 bytes."
+        }
+        finally {
+            if ($null -ne $keyBytes) {
+                [Array]::Clear($keyBytes, 0, $keyBytes.Length)
+            }
+        }
+
+        $versions += $version
+        $entries += "$version=$encodedKey"
+    }
+
+    $activeVersion = (Get-Content -LiteralPath $ActiveVersionFile -Raw).Trim()
+    if ($activeVersion -notmatch '^[1-9][0-9]*$' -or
+        [int]$activeVersion -gt 32767 -or
+        $versions -notcontains [int]$activeVersion) {
+        throw "The active $Description key version must name a configured key file."
+    }
+
+    return @{
+        ActiveVersion = $activeVersion
+        KeyRing = $entries -join ";"
+    }
+}
+
+$activationKeyRing = Read-VersionedKeyRing `
+    -KeyName "staff-activation-hmac" `
+    -ActiveVersionFile $activationHmacActiveVersionFile `
+    -Description "staff activation HMAC"
+$displayNameKeyRing = Read-VersionedKeyRing `
+    -KeyName "staff-display-name-encryption" `
+    -ActiveVersionFile $displayNameActiveVersionFile `
+    -Description "staff display-name encryption"
+$rateLimitKeyRing = Read-VersionedKeyRing `
+    -KeyName "rate-limit-scope-hmac" `
+    -ActiveVersionFile $rateLimitHmacActiveVersionFile `
+    -Description "rate-limit scope HMAC"
+
 # Map files to Spring Boot environment variables.
 $env:MEDICHANNEL_SECURITY_EMAIL_ENCRYPTION_KEY = $aesKey
 $env:MEDICHANNEL_SECURITY_EMAIL_HMAC_KEY = $hmacKey
 $env:MEDICHANNEL_SECURITY_JWT_PRIVATEKEYPEM = $privatePem
 $env:MEDICHANNEL_SECURITY_JWT_PUBLICKEYPEM = $publicPem
+$env:MEDICHANNEL_SECURITY_STAFF_ACTIVATION_HMAC_ACTIVE_KEY_VERSION =
+    $activationKeyRing.ActiveVersion
+$env:MEDICHANNEL_SECURITY_STAFF_ACTIVATION_HMAC_KEY_RING =
+    $activationKeyRing.KeyRing
+$env:MEDICHANNEL_SECURITY_STAFF_DISPLAY_NAME_ENCRYPTION_ACTIVE_KEY_VERSION =
+    $displayNameKeyRing.ActiveVersion
+$env:MEDICHANNEL_SECURITY_STAFF_DISPLAY_NAME_ENCRYPTION_KEY_RING =
+    $displayNameKeyRing.KeyRing
+$env:MEDICHANNEL_SECURITY_RATE_LIMIT_SCOPE_HMAC_ACTIVE_KEY_VERSION =
+    $rateLimitKeyRing.ActiveVersion
+$env:MEDICHANNEL_SECURITY_RATE_LIMIT_SCOPE_HMAC_KEY_RING =
+    $rateLimitKeyRing.KeyRing
 
 # Validate database configuration.
 $requiredVariables = @(
@@ -136,6 +235,9 @@ Write-Host ""
 Write-Host "Database configuration: OK"
 Write-Host "AES encryption key: OK"
 Write-Host "HMAC key: OK"
+Write-Host "Staff activation HMAC key ring: OK"
+Write-Host "Staff display-name encryption key ring: OK"
+Write-Host "Rate-limit scope HMAC key ring: OK"
 Write-Host "JWT private key format: OK"
 Write-Host "JWT public key format: OK"
 Write-Host ""

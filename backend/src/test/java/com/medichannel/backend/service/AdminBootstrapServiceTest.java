@@ -13,6 +13,7 @@ import static org.mockito.Mockito.when;
 
 import com.medichannel.backend.config.EmailEncryptionProperties;
 import com.medichannel.backend.config.EmailHmacProperties;
+import com.medichannel.backend.entity.AccountStatus;
 import com.medichannel.backend.entity.User;
 import com.medichannel.backend.exception.PasswordComplexityException;
 import com.medichannel.backend.repository.UserRepository;
@@ -73,6 +74,7 @@ class AdminBootstrapServiceTest {
         verify(userRepository).saveAndFlush(userCaptor.capture());
         User createdUser = userCaptor.getValue();
         assertEquals("ADMIN", createdUser.getRole());
+        assertEquals(AccountStatus.ACTIVE, createdUser.getAccountStatus());
         assertEquals(
                 NORMALIZED_EMAIL,
                 emailEncryptionService.decrypt(createdUser.getEmailCiphertext()));

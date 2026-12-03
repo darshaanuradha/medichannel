@@ -2,6 +2,7 @@ package com.medichannel.backend.service;
 
 import com.medichannel.backend.dto.AuthenticationResult;
 import com.medichannel.backend.dto.LoginRequest;
+import com.medichannel.backend.entity.AccountStatus;
 import com.medichannel.backend.entity.User;
 import com.medichannel.backend.repository.UserRepository;
 import java.time.Clock;
@@ -72,7 +73,7 @@ public class AuthenticationService {
         }
 
         User user = userResult.get();
-        if (!user.isActive()) {
+        if (user.getAccountStatus() != AccountStatus.ACTIVE) {
             throw new BadCredentialsException(INVALID_CREDENTIALS_MESSAGE);
         }
 

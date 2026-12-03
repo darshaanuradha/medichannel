@@ -13,12 +13,18 @@ import static org.mockito.Mockito.when;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.medichannel.backend.config.EmailEncryptionProperties;
 import com.medichannel.backend.config.EmailHmacProperties;
+import com.medichannel.backend.entity.AccountStatus;
 import com.medichannel.backend.entity.User;
 import com.medichannel.backend.exception.PasswordComplexityException;
 import com.medichannel.backend.repository.UserRepository;
+import jakarta.persistence.Column;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import java.lang.reflect.Field;
 import java.sql.SQLException;
 import java.util.Base64;
 import java.util.Optional;
+import org.hibernate.exception.ConstraintViolationException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -71,7 +77,17 @@ class UserCreationServiceTest {
                 createdUser.getEmailHmac());
         assertTrue(createdUser.getEmailHmac().matches("[0-9a-f]{64}"));
         assertEquals(ROLE, createdUser.getRole());
+        assertEquals(AccountStatus.ACTIVE, createdUser.getAccountStatus());
         verify(userRepository).saveAndFlush(createdUser);
+    }
+
+    @Test
+    void mapsAccountStatusToV6StringColumnWithoutMappingLegacyActive() throws Exception {
+        Field statusField = User.class.getDeclaredField("accountStatus");
+
+        assertEquals(EnumType.STRING, statusField.getAnnotation(Enumerated.class).value());
+        assertEquals("account_status", statusField.getAnnotation(Column.class).name());
+        assertThrows(NoSuchFieldException.class, () -> User.class.getDeclaredField("active"));
     }
 
     @Test
@@ -111,13 +127,31 @@ class UserCreationServiceTest {
         when(userRepository.saveAndFlush(any(User.class)))
                 .thenThrow(new DataIntegrityViolationException(
                         "sensitive persistence detail",
-                        new SQLException("sensitive persistence detail", "23505")));
+                        new ConstraintViolationException(
+                                "duplicate email_hmac",
+                                new SQLException("sensitive persistence detail", "23505"),
+                                "users_email_hmac_key")));
 
         UserCreationService.DuplicateEmailException exception = assertThrows(
                 UserCreationService.DuplicateEmailException.class,
                 () -> userCreationService.createUser(PLAINTEXT_EMAIL, PASSWORD, ROLE));
 
         assertEquals("A user with this email already exists", exception.getMessage());
+    }
+
+    @Test
+    void doesNotTranslateAnUnrelatedUniqueConstraintToDuplicateEmail() {
+        when(userRepository.saveAndFlush(any(User.class)))
+                .thenThrow(new DataIntegrityViolationException(
+                        "synthetic unrelated constraint",
+                        new ConstraintViolationException(
+                                "duplicate unrelated value",
+                                new SQLException("sensitive persistence detail", "23505"),
+                                "users_pkey")));
+
+        assertThrows(
+                UserCreationService.UserCreationException.class,
+                () -> userCreationService.createUser(PLAINTEXT_EMAIL, PASSWORD, ROLE));
     }
 
     @Test
@@ -199,6 +233,7 @@ class UserCreationServiceTest {
     void sensitiveGettersAreIgnoredByJsonSerialization() throws Exception {
         assertTrue(User.class.getMethod("getEmailCiphertext").isAnnotationPresent(JsonIgnore.class));
         assertTrue(User.class.getMethod("getEmailHmac").isAnnotationPresent(JsonIgnore.class));
+        assertTrue(User.class.getMethod("getDisplayNameCiphertext").isAnnotationPresent(JsonIgnore.class));
         assertTrue(User.class.getMethod("getPasswordHash").isAnnotationPresent(JsonIgnore.class));
     }
 

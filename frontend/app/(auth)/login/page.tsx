@@ -111,6 +111,10 @@ export default function LoginPage() {
                 Don&apos;t have an account?{" "}
                 <Link href="/register">Create Account</Link>
             </p>
+            <p className="auth-switch">
+                Staff member with an activation code?{" "}
+                <Link href="/activate-staff">Activate Staff Account</Link>
+            </p>
         </>
     );
 }

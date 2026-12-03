@@ -3,6 +3,8 @@ package com.medichannel.backend.entity;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -23,14 +25,19 @@ public class User {
     @Column(name = "email_hmac", nullable = false, length = 128, unique = true)
     private String emailHmac;
 
+    @JsonIgnore
+    @Column(name = "display_name_ciphertext", columnDefinition = "text")
+    private String displayNameCiphertext;
+
     @Column(name = "password_hash", nullable = false, columnDefinition = "text")
     private String passwordHash;
 
     @Column(name = "role", nullable = false, length = 30)
     private String role;
 
-    @Column(name = "active", nullable = false)
-    private boolean active = true;
+    @Enumerated(EnumType.STRING)
+    @Column(name = "account_status", nullable = false, length = 24)
+    private AccountStatus accountStatus;
 
     @Column(name = "locked", nullable = false)
     private boolean locked;
@@ -80,6 +87,15 @@ public class User {
     }
 
     @JsonIgnore
+    public String getDisplayNameCiphertext() {
+        return displayNameCiphertext;
+    }
+
+    public void setDisplayNameCiphertext(String displayNameCiphertext) {
+        this.displayNameCiphertext = displayNameCiphertext;
+    }
+
+    @JsonIgnore
     public String getPasswordHash() {
         return passwordHash;
     }
@@ -96,12 +112,12 @@ public class User {
         this.role = role;
     }
 
-    public boolean isActive() {
-        return active;
+    public AccountStatus getAccountStatus() {
+        return accountStatus;
     }
 
-    public void setActive(boolean active) {
-        this.active = active;
+    public void setAccountStatus(AccountStatus accountStatus) {
+        this.accountStatus = accountStatus;
     }
 
     public boolean isLocked() {

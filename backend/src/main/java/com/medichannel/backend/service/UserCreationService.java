@@ -1,9 +1,9 @@
 package com.medichannel.backend.service;
 
+import com.medichannel.backend.entity.AccountStatus;
 import com.medichannel.backend.entity.User;
 import com.medichannel.backend.exception.PasswordComplexityException;
 import com.medichannel.backend.repository.UserRepository;
-import java.sql.SQLException;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
@@ -14,8 +14,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class UserCreationService {
-
-    private static final String UNIQUE_VIOLATION_SQL_STATE = "23505";
 
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
@@ -53,18 +51,19 @@ public class UserCreationService {
         user.setEmailHmac(emailHmac);
         user.setPasswordHash(passwordHash);
         user.setRole(role);
+        user.setAccountStatus(AccountStatus.ACTIVE);
 
         try {
             return userRepository.saveAndFlush(user);
         } catch (DataIntegrityViolationException exception) {
-            if (isUniqueConstraintViolation(exception)) {
+            if (UniqueConstraintViolationClassifier.isEmailHmacViolation(exception)) {
                 throw new DuplicateEmailException();
             }
             throw new UserCreationException();
         }
     }
 
-    private static String normalizeEmail(String email) {
+    static String normalizeEmail(String email) {
         if (email == null) {
             throw new IllegalArgumentException("Email must not be null");
         }
@@ -76,7 +75,10 @@ public class UserCreationService {
         return normalizedEmail;
     }
 
+<<<<<<< HEAD
     // AD-03 reuses this shared policy for first-login password changes (visibility widened only).
+=======
+>>>>>>> 30120b4ae0dd0ca41d6d39ca00293c3905b4d772
     public static void validatePasswordComplexity(String password) {
         if (password == null) {
             throw new PasswordComplexityException();
@@ -102,16 +104,6 @@ public class UserCreationService {
         if (characterCount < 8 || !hasLetter || !hasDigit || !hasSymbol) {
             throw new PasswordComplexityException();
         }
-    }
-
-    private static boolean isUniqueConstraintViolation(Throwable exception) {
-        for (Throwable cause = exception; cause != null; cause = cause.getCause()) {
-            if (cause instanceof SQLException sqlException
-                    && UNIQUE_VIOLATION_SQL_STATE.equals(sqlException.getSQLState())) {
-                return true;
-            }
-        }
-        return false;
     }
 
     public static final class DuplicateEmailException extends RuntimeException {
