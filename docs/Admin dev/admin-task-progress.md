@@ -22,8 +22,8 @@
 ```
 AD-01 ██████████  Proposal submitted (committed 038356e)
 AD-02 █████████░  Proposal submitted (committed 5071f11); audit event deferred to AD-04
-AD-03 █████████░  Proposal implemented (uncommitted); reset + first-login change + V6 migration, pending TL-01/02/03
-AD-04 ░░░░░░░░░░  Not started; blocked on TL-01/02/03
+AD-03 █████████░  Proposal implemented (committed 51c03a3); browser-checked; migration renumbered V6 → V10; pending TL-01/02/03
+AD-04 █░░░░░░░░░  Design proposal drafted (no code); blocked on TL-01/02/03 sign-off
 AD-05 ██████░░░░  In progress; account UI (794f365) + dashboard, a11y and denial tests (uncommitted); audit UI pending AD-04
 AD-06 ████░░░░░░  In progress; role-matrix tests (4a66817) + local end-to-end run; rest depends on AD-03–05 and TL-08/TL-10
 ```
@@ -86,13 +86,61 @@ What was built:
   - Sessions the staff member already had stay valid after a reset until they expire. There is no per-user token revocation (same TL-02 gap as deactivation).
   - The lockout limits (5 attempts, 15 minutes) are copied from `AuthenticationService`, so a future change has to be made in both places.
   - No audit event is written for a reset yet (AD-04).
-  - Not yet checked by hand in the browser.
+- **Manual browser check (2026-12-03/04): passed, all 11 steps.** Run against the local frontend (`localhost:3000`) and backend (`localhost:8080`, V6 applied):
+
+  | Step | Expected | Actual |
+  |---|---|---|
+  | ADMIN creates a test DOCTOR on `/admin/users` | Created, row appears | ✅ |
+  | ADMIN clicks Reset password and confirms | Panel shows 16-character temporary password, expiry about 24 h ahead, Copy and "Done, hide it" | ✅ |
+  | "Done, hide it", then page refresh | Panel gone, not shown again | ✅ |
+  | Reset button on ADMIN and CUSTOMER rows | Not shown | ✅ |
+  | DOCTOR signs in with the old password | "Invalid email or password" | ✅ |
+  | DOCTOR signs in with the temporary password | "Set a New Password" form, no dashboard | ✅ |
+  | Weak new password (`abc`) | Password-rule error | ✅ |
+  | New password equal to the temporary one | Reuse error | ✅ |
+  | Valid new password | Success notice, back to sign-in | ✅ |
+  | DOCTOR signs in with the new password | Doctor dashboard | ✅ |
+  | DOCTOR signs in with the temporary password again | "Invalid email or password" | ✅ |
 
 ### AD-04: Administrative audit and system overview
-**Status: Not Started.** Blocked on:
+**Status: Design proposal drafted (2026-12-04), no code.** Blocked on:
 - TL-01: event fields, filters and retention.
 - TL-02: allowed non-clinical metadata.
 - TL-03: migration review for the `audit_logs` table.
+
+#### Current state
+- `audit_logs` (V2) has `id`, `user_id` (actor), `action`, `entity_type`, `entity_id`, `ip_address`, `created_at`, with indexes on `(user_id, created_at DESC)` and `(entity_type, entity_id)`.
+- Commit `1271476` added `AuditLog`, `AuditLogRepository` and `StaffAccountCreationAuditWriter`, used by the new `/api/v1/admin/staff-accounts` API. It writes `STAFF_ACCOUNT_CREATED`, `STAFF_ACCOUNT_ACTIVATED` and `STAFF_ACTIVATION_CODE_REISSUED`.
+- The ADMIN `/api/v1/admin/accounts` API (AD-01–03) writes no audit events yet.
+- **Overlap for the TL:** two admin account APIs now exist (`/admin/accounts` from AD-01–03 and `/admin/staff-accounts` from `1271476`). Which one stays decides where AD-04 events are written.
+
+#### Proposed events (for TL-01/02 approval)
+Only actor id, action, target type and target id, time, and optionally IP. Never emails, names, passwords, temporary passwords, tokens, hashes, ciphertext or any clinical content.
+
+| Action | Written by | Target |
+|---|---|---|
+| `STAFF_ACCOUNT_CREATED` | AD-01 create (already written by `/staff-accounts`) | `USER` / id |
+| `ACCOUNT_ACTIVATED`, `ACCOUNT_DEACTIVATED` | AD-02 | `USER` / id |
+| `STAFF_PASSWORD_RESET` | AD-03 reset | `USER` / id |
+| `FIRST_LOGIN_PASSWORD_CHANGED` | AD-03 first-login change | `USER` / id (actor = the user) |
+| `LOGIN_LOCKED` | login lockout (TL-02 owned) | `USER` / id |
+| Clinical-module events (e.g. note revised) | module owners, if TL-02 allows | id only, no payload |
+
+#### Proposed read API (ADMIN only, read-only)
+- `GET /api/v1/admin/audit-events?page=&size=&action=&actorId=&targetType=&targetId=&from=&to=`, size 1–100, newest first, `Cache-Control: no-store`.
+- Response items: `id`, `occurredAt`, `actorId`, `action`, `targetType`, `targetId`. IP left out unless TL-02 allows it.
+- No create, update or delete endpoints. Unknown `action`/`targetType` values are rejected with 400.
+
+#### Immutability and retention (proposed, needs TL-03 migration review)
+- A forward migration adding a trigger that rejects `UPDATE` and `DELETE` on `audit_logs`, except through an approved retention job.
+- Retention period to be set by TL-01 (proposal: 1 year), purged by a scheduled job that is itself audited.
+- `user_id` stays `ON DELETE SET NULL` (existing V2 rule).
+
+#### System overview (AD-04 part 2)
+- Dashboard cards already show account counts (AD-05). Proposed additions: audit events in the last 24 hours, recent lockouts, recent resets; counts only.
+
+#### Tests planned
+Event written for each action above; no sensitive field in stored rows or responses; filtering and paging; role denial for anonymous, CUSTOMER, DOCTOR and MANAGER; update and delete refused; retention purge.
 
 ### AD-05: ADMIN frontend and role-safe management views
 **Status: In Progress (account management committed `794f365`; dashboard, accessibility and denial tests uncommitted; audit views not started)**
@@ -239,7 +287,8 @@ What was built:
 ---
 
 ## 5. Suggested next steps
-1. Commit the uncommitted AD-05 work (dashboard, accessibility, denial tests) after a manual browser check.
+0. **Migration clash (found 2026-12-04):** commit `1271476` added `V6__staff_provisioning_expand.sql` and `V6__add_one_active_booking_per_patient_session.sql`, alongside AD-03's V6. Flyway refuses duplicate versions. AD-03's file was renamed to `V10__add_staff_password_reset_state.sql`. The two other V6 files are not ADMIN-owned and still clash with each other; the TL-03 owner must renumber one.
+1. AD-03 browser check passed; commit AD-03 together with the uncommitted AD-05 work (dashboard, accessibility, denial tests).
 2. Merge the latest `dev` and resolve any conflicts in `SecurityConfig` and `UserRepository`.
 3. Open a PR into `dev` that flags the TL-02 and TL-04 file edits, the open TL-01 questions, the 403→401 finding, and the `pom.xml` change below.
 4. Update the AD-06 clinical-path list when the clinical modules publish their endpoints.
