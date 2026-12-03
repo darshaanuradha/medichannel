@@ -3,8 +3,16 @@
 import { isCurrentUser } from "@/lib/auth-contract";
 import type { CurrentUser } from "@/lib/auth-contract";
 
+/** Carries the optional machine-readable `code` from a BFF error body (AD-03). */
+export class AuthRequestError extends Error {
+  constructor(message: string, readonly code?: string) {
+    super(message);
+    this.name = "AuthRequestError";
+  }
+}
+
 export async function submitAuthRequest(
-  action: "login" | "register" | "logout",
+  action: "login" | "register" | "logout" | "first-login-password",
   body?: Record<string, string>,
 ): Promise<CurrentUser | void> {
   const csrfResponse = await fetch("/api/v1/auth/csrf", {
@@ -31,7 +39,10 @@ export async function submitAuthRequest(
     const error = isErrorResponse(responseBody)
       ? responseBody.error
       : "The request could not be completed";
-    throw new Error(error);
+    const code = isErrorResponse(responseBody) && typeof responseBody.code === "string"
+      ? responseBody.code
+      : undefined;
+    throw new AuthRequestError(error, code);
   }
 
   if (action === "login") {
@@ -50,7 +61,7 @@ function isCsrfResponse(value: unknown): value is { csrfToken: string } {
     && value.csrfToken.length > 0;
 }
 
-function isErrorResponse(value: unknown): value is { error: string } {
+function isErrorResponse(value: unknown): value is { error: string; code?: unknown } {
   return !!value
     && typeof value === "object"
     && "error" in value

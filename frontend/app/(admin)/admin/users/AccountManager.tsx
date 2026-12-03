@@ -38,6 +38,20 @@ export function accountListEndpoint(page: number, role: string, active: string):
   return `/admin/accounts?${params.toString()}`;
 }
 
+export interface PasswordResetResult {
+  userId: string;
+  role: AccountRole;
+  temporaryPassword: string;
+  expiresAt: string;
+}
+
+const RESETTABLE_ROLES: AccountRole[] = ["DOCTOR", "MANAGER"];
+
+function formatExpiry(value: string): string {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? "within 24 hours" : `on ${date.toLocaleString()}`;
+}
+
 function errorMessage(error: unknown, fallback: string): string {
   return error instanceof Error && error.message ? error.message : fallback;
 }
@@ -57,6 +71,8 @@ export default function AccountManager() {
   const [creating, setCreating] = useState(false);
   const [formError, setFormError] = useState("");
   const [message, setMessage] = useState("");
+  // Held only in memory until the ADMIN dismisses it; never persisted.
+  const [issuedPassword, setIssuedPassword] = useState<PasswordResetResult | null>(null);
 
   const loadAccounts = useCallback(async () => {
     setLoading(true);
@@ -133,6 +149,30 @@ export default function AccountManager() {
     }
   }
 
+  // AD-03 (proposed — pending TL-01 approval): server-generated one-time temporary password.
+  async function handleResetPassword(account: AdminAccount) {
+    if (!window.confirm(`Reset the password for ${account.role} account #${account.userId}? `
+        + "Their current password stops working and they must set a new one at next sign-in.")) {
+      return;
+    }
+
+    setBusyAccountId(account.userId);
+    setListError("");
+    setMessage("");
+    setIssuedPassword(null);
+    try {
+      const reset = await apiPost<PasswordResetResult>(
+        `/admin/accounts/${encodeURIComponent(account.userId)}/reset-password`,
+        {},
+      );
+      setIssuedPassword(reset);
+    } catch (error) {
+      setListError(errorMessage(error, "The password could not be reset."));
+    } finally {
+      setBusyAccountId(null);
+    }
+  }
+
   function changeFilter(update: () => void) {
     update();
     setPage(0);
@@ -202,6 +242,31 @@ export default function AccountManager() {
       </section>
 
       {message && <p className={styles.success} role="status">{message}</p>}
+
+      {issuedPassword && (
+        <section className={styles.issued} aria-labelledby="issued-password-heading" role="status">
+          <h3 id="issued-password-heading">
+            Temporary password for {issuedPassword.role} account #{issuedPassword.userId}
+          </h3>
+          <p>
+            Give this to the staff member through a secure channel. It is shown only once, expires
+            {" "}{formatExpiry(issuedPassword.expiresAt)}, and must be changed at first sign-in.
+          </p>
+          <code className={styles.issuedValue}>{issuedPassword.temporaryPassword}</code>
+          <div className={styles.issuedActions}>
+            <button
+              type="button"
+              className="secondary-button"
+              onClick={() => void navigator.clipboard?.writeText(issuedPassword.temporaryPassword)}
+            >
+              Copy
+            </button>
+            <button type="button" className="primary-button" onClick={() => setIssuedPassword(null)}>
+              Done, hide it
+            </button>
+          </div>
+        </section>
+      )}
 
       <section className="content-panel" aria-labelledby="accounts-heading" aria-busy={loading}>
         <div className={styles.listHeader}>
@@ -287,6 +352,17 @@ export default function AccountManager() {
                           ? "Saving..."
                           : account.active ? "Deactivate" : "Activate"}
                       </button>
+                      {RESETTABLE_ROLES.includes(account.role) && (
+                        <button
+                          type="button"
+                          className={styles.plainButton}
+                          onClick={() => void handleResetPassword(account)}
+                          disabled={busyAccountId !== null}
+                          aria-label={`Reset password for account #${account.userId}`}
+                        >
+                          Reset password
+                        </button>
+                      )}
                     </td>
                   </tr>
                 ))}

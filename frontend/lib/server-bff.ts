@@ -144,7 +144,9 @@ function isAllowedBackendUrl(configuredUrl: string): boolean {
 function isAllowedBackendPath(path: string): boolean {
   return /^(?:auth\/(?:login|register|me|logout)|crud-tests(?:\/[1-9]\d{0,18})?)$/.test(path)
     // AD-05 (proposed — pending TL-04 review): ADMIN account administration paths.
-    || /^admin\/accounts(?:\/[1-9]\d{0,18}\/(?:activate|deactivate))?$/.test(path);
+    // AD-03 (proposed — pending TL-04 review): reset-password and first-login password change.
+    || /^admin\/accounts(?:\/[1-9]\d{0,18}\/(?:activate|deactivate|reset-password))?$/.test(path)
+    || path === "auth/first-login-password";
 }
 
 // AD-05 (proposed — pending TL-04 review): the only backend path that may carry a query string.

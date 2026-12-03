@@ -15,7 +15,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.medichannel.backend.config.SecurityConfig;
 import com.medichannel.backend.dto.AdminAccountPageResponse;
 import com.medichannel.backend.dto.AdminAccountResponse;
+import com.medichannel.backend.dto.AdminPasswordResetResponse;
 import com.medichannel.backend.service.AdminAccountService;
+import com.medichannel.backend.service.StaffPasswordService;
+import java.time.OffsetDateTime;
 import com.medichannel.backend.service.JwtService;
 import com.medichannel.backend.service.RevokedTokenService;
 import com.nimbusds.jwt.JWTClaimsSet;
@@ -71,6 +74,9 @@ class AdminAuthorizationMatrixTest {
     @MockitoBean
     private UserDetailsService userDetailsService;
 
+    @MockitoBean
+    private StaffPasswordService staffPasswordService;
+
     @BeforeEach
     void stubAdminServiceAndTokens() throws Exception {
         when(adminAccountService.listAccounts(anyInt(), anyInt(), any(), any()))
@@ -79,6 +85,9 @@ class AdminAuthorizationMatrixTest {
                 .thenReturn(new AdminAccountResponse("101", "DOCTOR", true));
         when(adminAccountService.setAccountActive(any(), anyLong(), anyBoolean()))
                 .thenReturn(new AdminAccountResponse("10", "DOCTOR", true));
+        when(staffPasswordService.resetStaffPassword(any(), anyLong()))
+                .thenReturn(new AdminPasswordResetResponse(
+                        "10", "DOCTOR", "Synthetic-Temp-1!", OffsetDateTime.parse("2099-01-01T00:00:00Z")));
         for (String role : CALLERS) {
             if (!ANONYMOUS.equals(role)) {
                 stubToken(role);
@@ -95,6 +104,7 @@ class AdminAuthorizationMatrixTest {
             {"POST", URL, 201},
             {"POST", URL + "/10/activate", 200},
             {"POST", URL + "/10/deactivate", 200},
+            {"POST", URL + "/10/reset-password", 200},
         };
         for (Object[] operation : operations) {
             for (String caller : CALLERS) {
@@ -138,6 +148,8 @@ class AdminAuthorizationMatrixTest {
             {"DELETE", URL + "/10"},
             {"GET", URL + "/10/activate"},
             {"GET", URL + "/10/deactivate"},
+            {"GET", URL + "/10/reset-password"},
+            {"PUT", URL + "/10/reset-password"},
             {"POST", URL + "/10/role"},
             {"POST", URL + "/10/password"},
             {"POST", URL + "/10/activate/extra"},
@@ -223,5 +235,6 @@ class AdminAuthorizationMatrixTest {
         verify(adminAccountService, never()).listAccounts(anyInt(), anyInt(), any(), any());
         verify(adminAccountService, never()).createStaffAccount(any(), any(), any());
         verify(adminAccountService, never()).setAccountActive(any(), any(), anyBoolean());
+        verify(staffPasswordService, never()).resetStaffPassword(any(), any());
     }
 }

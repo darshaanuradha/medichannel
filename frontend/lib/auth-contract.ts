@@ -22,6 +22,9 @@ export const rolePage: Record<CanonicalRole, FrontendRole> = {
   ADMIN: "admin",
 };
 
+// AD-03 (proposed — pending TL-01 review): login refused until a temporary password is replaced.
+export const PASSWORD_CHANGE_REQUIRED = "PASSWORD_CHANGE_REQUIRED";
+
 export function isCanonicalRole(value: unknown): value is CanonicalRole {
   return typeof value === "string"
     && (canonicalRoles as readonly string[]).includes(value);

@@ -103,6 +103,43 @@ class AuthenticationServiceTest {
         assertInvalidCredentials();
     }
 
+    // AD-03: a temporary password never yields a session.
+    @Test
+    void validTemporaryPasswordRequiresChangeAndIssuesNoToken() {
+        User user = user(true, false, "DOCTOR", 0, null);
+        when(user.isMustChangePassword()).thenReturn(true);
+        when(user.getTemporaryPasswordExpiresAt()).thenReturn(NOW_OFFSET.plusHours(1));
+        when(userRepository.findByEmailHmacForUpdate(EMAIL_HMAC)).thenReturn(Optional.of(user));
+        when(passwordEncoder.matches(PASSWORD, STORED_PASSWORD_HASH)).thenReturn(true);
+
+        assertThrows(StaffPasswordService.PasswordChangeRequiredException.class,
+                () -> authenticationService.authenticate(new LoginRequest(EMAIL, PASSWORD)));
+        verify(jwtService, never()).generateToken(any(), any());
+    }
+
+    @Test
+    void expiredTemporaryPasswordIsRejectedAsInvalidCredentials() {
+        User user = user(true, false, "DOCTOR", 0, null);
+        when(user.isMustChangePassword()).thenReturn(true);
+        when(user.getTemporaryPasswordExpiresAt()).thenReturn(NOW_OFFSET);
+        when(userRepository.findByEmailHmacForUpdate(EMAIL_HMAC)).thenReturn(Optional.of(user));
+        when(passwordEncoder.matches(PASSWORD, STORED_PASSWORD_HASH)).thenReturn(true);
+
+        assertInvalidCredentials();
+        verify(jwtService, never()).generateToken(any(), any());
+    }
+
+    @Test
+    void wrongPasswordOnPendingChangeStillCountsAsFailedAttempt() {
+        User user = user(true, false, "DOCTOR", 0, null);
+        when(user.isMustChangePassword()).thenReturn(true);
+        when(userRepository.findByEmailHmacForUpdate(EMAIL_HMAC)).thenReturn(Optional.of(user));
+        when(passwordEncoder.matches(PASSWORD, STORED_PASSWORD_HASH)).thenReturn(false);
+
+        assertInvalidCredentials();
+        verify(user).setFailedLoginAttempts(1);
+    }
+
     @Test
     void rejectsUnknownAccountUsingGenericErrorAndDummyHashCheck() {
         when(userRepository.findByEmailHmacForUpdate(EMAIL_HMAC)).thenReturn(Optional.empty());

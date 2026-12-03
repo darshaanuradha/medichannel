@@ -41,6 +41,13 @@ public class User {
     @Column(name = "locked_until")
     private OffsetDateTime lockedUntil;
 
+    // AD-03 (proposed — pending TL-01/TL-03 review): first-login state after an ADMIN reset.
+    @Column(name = "must_change_password", nullable = false)
+    private boolean mustChangePassword;
+
+    @Column(name = "temporary_password_expires_at")
+    private OffsetDateTime temporaryPasswordExpiresAt;
+
     @Column(name = "created_at", nullable = false, insertable = false, updatable = false)
     private OffsetDateTime createdAt;
 
@@ -119,6 +126,23 @@ public class User {
 
     public void setLockedUntil(OffsetDateTime lockedUntil) {
         this.lockedUntil = lockedUntil;
+    }
+
+    public boolean isMustChangePassword() {
+        return mustChangePassword;
+    }
+
+    public void setMustChangePassword(boolean mustChangePassword) {
+        this.mustChangePassword = mustChangePassword;
+    }
+
+    @JsonIgnore
+    public OffsetDateTime getTemporaryPasswordExpiresAt() {
+        return temporaryPasswordExpiresAt;
+    }
+
+    public void setTemporaryPasswordExpiresAt(OffsetDateTime temporaryPasswordExpiresAt) {
+        this.temporaryPasswordExpiresAt = temporaryPasswordExpiresAt;
     }
 
     public OffsetDateTime getCreatedAt() {

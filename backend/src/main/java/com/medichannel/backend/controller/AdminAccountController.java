@@ -3,9 +3,11 @@ package com.medichannel.backend.controller;
 import com.medichannel.backend.dto.AdminAccountPageResponse;
 import com.medichannel.backend.dto.AdminAccountResponse;
 import com.medichannel.backend.dto.AdminCreateAccountRequest;
+import com.medichannel.backend.dto.AdminPasswordResetResponse;
 import com.medichannel.backend.exception.PasswordComplexityException;
 import com.medichannel.backend.security.JwtAuthenticationDetails;
 import com.medichannel.backend.service.AdminAccountService;
+import com.medichannel.backend.service.StaffPasswordService;
 import com.medichannel.backend.service.UserCreationService;
 import jakarta.validation.Valid;
 import java.util.Map;
@@ -26,6 +28,7 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 /**
  * ADMIN account administration (proposed — pending TL-01 approval of paths, fields and status codes).
  * AD-01: POST create staff account. AD-02: GET list, POST activate/deactivate.
+ * AD-03: POST {id}/reset-password returns a one-time temporary password (DOCTOR/MANAGER only).
  * ADMIN-only access is enforced in SecurityConfig. Error bodies are generic and never
  * echo submitted values.
  */
@@ -37,12 +40,17 @@ public class AdminAccountController {
     private static final String CONFLICT_MESSAGE = "Account could not be created";
     private static final String NOT_FOUND_MESSAGE = "Account not found";
     private static final String STATUS_CONFLICT_MESSAGE = "Account status could not be changed";
+    private static final String RESET_CONFLICT_MESSAGE = "Password could not be reset for this account";
     private static final String UNEXPECTED_MESSAGE = "Account request failed";
 
     private final AdminAccountService adminAccountService;
+    private final StaffPasswordService staffPasswordService;
 
-    public AdminAccountController(AdminAccountService adminAccountService) {
+    public AdminAccountController(
+            AdminAccountService adminAccountService,
+            StaffPasswordService staffPasswordService) {
         this.adminAccountService = adminAccountService;
+        this.staffPasswordService = staffPasswordService;
     }
 
     // ---- AD-01 ----
@@ -78,6 +86,16 @@ public class AdminAccountController {
             @PathVariable Long userId, Authentication authentication) {
         return ResponseEntity.ok(
                 adminAccountService.setAccountActive(actingAdminId(authentication), userId, false));
+    }
+
+    // ---- AD-03 ----
+
+    @PostMapping("/{userId}/reset-password")
+    public ResponseEntity<AdminPasswordResetResponse> resetPassword(
+            @PathVariable Long userId, Authentication authentication) {
+        return ResponseEntity.ok()
+                .header("Cache-Control", "no-store")
+                .body(staffPasswordService.resetStaffPassword(actingAdminId(authentication), userId));
     }
 
     private static Long actingAdminId(Authentication authentication) {
@@ -120,6 +138,12 @@ public class AdminAccountController {
     ResponseEntity<Map<String, String>> handleStatusConflict() {
         return ResponseEntity.status(HttpStatus.CONFLICT)
                 .body(Map.of("error", STATUS_CONFLICT_MESSAGE));
+    }
+
+    @ExceptionHandler(StaffPasswordService.PasswordResetNotAllowedException.class)
+    ResponseEntity<Map<String, String>> handleResetConflict() {
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(Map.of("error", RESET_CONFLICT_MESSAGE));
     }
 
     @ExceptionHandler(RuntimeException.class)

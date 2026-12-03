@@ -211,6 +211,43 @@ describe("ADMIN accounts BFF route", () => {
     expect(fetchMock.mock.calls[0][1]?.method).toBe("POST");
   });
 
+  it("AD-03: forwards reset-password with CSRF and returns the one-time password uncached", async () => {
+    const route = await loadRoute();
+    const reset = { userId: "10", role: "DOCTOR", temporaryPassword: "Synthetic-Temp-1!", expiresAt: "2099-01-01T00:00:00Z" };
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(jsonResponse(reset));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const withoutCsrf = await route.POST(
+      createRequest("/api/v1/admin/accounts/10/reset-password", "POST", { session: true }),
+      context(["10", "reset-password"]),
+    );
+    expect(withoutCsrf.status).toBe(403);
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    const response = await route.POST(
+      createRequest("/api/v1/admin/accounts/10/reset-password", "POST", { session: true, csrf: true }),
+      context(["10", "reset-password"]),
+    );
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(await response.json()).toEqual(reset);
+    expect(String(fetchMock.mock.calls[0][0])).toBe(`${LOCAL_BACKEND_URL}/admin/accounts/10/reset-password`);
+    expect(fetchMock.mock.calls[0][1]?.method).toBe("POST");
+  });
+
+  it("AD-03: reset-password is not reachable with GET", async () => {
+    const route = await loadRoute();
+    const fetchMock = vi.fn<typeof fetch>();
+    vi.stubGlobal("fetch", fetchMock);
+
+    const response = await route.GET(
+      createRequest("/api/v1/admin/accounts/10/reset-password", "GET", { session: true }),
+      context(["10", "reset-password"]),
+    );
+    expect(response.status).toBe(404);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it.each([
     [400, "Invalid account request"],
     [403, "Access denied"],
@@ -258,7 +295,14 @@ describe("server BFF allow-list for ADMIN accounts", () => {
     expect(bff.backendUrl("admin/accounts").href).toBe(`${LOCAL_BACKEND_URL}/admin/accounts`);
     expect(bff.backendUrl("admin/accounts/7/deactivate").href)
       .toBe(`${LOCAL_BACKEND_URL}/admin/accounts/7/deactivate`);
-    for (const path of ["admin/accounts/7", "admin/accounts/07/activate", "admin/users", "admin/accounts/7/delete"]) {
+    expect(bff.backendUrl("admin/accounts/7/reset-password").href)
+      .toBe(`${LOCAL_BACKEND_URL}/admin/accounts/7/reset-password`);
+    expect(bff.backendUrl("auth/first-login-password").href)
+      .toBe(`${LOCAL_BACKEND_URL}/auth/first-login-password`);
+    for (const path of [
+      "admin/accounts/7", "admin/accounts/07/activate", "admin/users", "admin/accounts/7/delete",
+      "admin/accounts/7/password", "auth/first-login-password/x",
+    ]) {
       expect(() => bff.backendUrl(path)).toThrow(bff.BackendConfigurationError);
     }
   });

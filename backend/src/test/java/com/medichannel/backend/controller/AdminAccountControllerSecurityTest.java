@@ -12,6 +12,7 @@ import static org.mockito.Mockito.when;
 import static org.springframework.http.MediaType.APPLICATION_JSON;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -19,7 +20,10 @@ import com.medichannel.backend.config.SecurityConfig;
 import com.medichannel.backend.dto.AdminAccountPageResponse;
 import com.medichannel.backend.dto.AdminAccountResponse;
 import com.medichannel.backend.exception.PasswordComplexityException;
+import com.medichannel.backend.dto.AdminPasswordResetResponse;
 import com.medichannel.backend.service.AdminAccountService;
+import com.medichannel.backend.service.StaffPasswordService;
+import java.time.OffsetDateTime;
 import com.medichannel.backend.service.JwtService;
 import com.medichannel.backend.service.RevokedTokenService;
 import com.medichannel.backend.service.UserCreationService;
@@ -65,6 +69,9 @@ class AdminAccountControllerSecurityTest {
 
     @MockitoBean
     private UserDetailsService userDetailsService;
+
+    @MockitoBean
+    private StaffPasswordService staffPasswordService;
 
     @Test
     void anonymousRequestIsUnauthorized() throws Exception {
@@ -320,6 +327,58 @@ class AdminAccountControllerSecurityTest {
 
         assertFalse(response.contains("private database detail"));
         assertNoSensitiveData(response);
+    }
+
+    // ---- AD-03 ----
+
+    @Test
+    void anonymousAndNonAdminCannotResetPasswords() throws Exception {
+        mockMvc.perform(post(URL + "/10/reset-password")).andExpect(status().isUnauthorized());
+        for (String role : List.of("CUSTOMER", "DOCTOR", "MANAGER")) {
+            mockMvc.perform(post(URL + "/10/reset-password").header("Authorization", "Bearer " + token(role)))
+                    .andExpect(status().isForbidden());
+        }
+
+        verify(staffPasswordService, never()).resetStaffPassword(any(), any());
+    }
+
+    @Test
+    void adminResetReturnsOneTimeTemporaryPasswordWithNoStore(CapturedOutput output) throws Exception {
+        String temporary = "Synthetic-Temp-9!";
+        when(staffPasswordService.resetStaffPassword(1L, 10L)).thenReturn(new AdminPasswordResetResponse(
+                "10", "DOCTOR", temporary, OffsetDateTime.parse("2099-01-01T00:00:00Z")));
+
+        String response = mockMvc.perform(post(URL + "/10/reset-password")
+                        .header("Authorization", "Bearer " + token("ADMIN")))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.userId").value("10"))
+                .andExpect(jsonPath("$.role").value("DOCTOR"))
+                .andExpect(jsonPath("$.temporaryPassword").value(temporary))
+                .andExpect(jsonPath("$.expiresAt").exists())
+                .andReturn().getResponse().getContentAsString();
+
+        assertFalse(response.contains("passwordHash"));
+        assertFalse(response.contains("email"));
+        assertFalse(output.getAll().contains(temporary));
+        verify(staffPasswordService).resetStaffPassword(1L, 10L);
+    }
+
+    @Test
+    void refusedResetReturnsGenericConflictAndUnknownReturnsNotFound() throws Exception {
+        when(staffPasswordService.resetStaffPassword(1L, 1L))
+                .thenThrow(new StaffPasswordService.PasswordResetNotAllowedException());
+        when(staffPasswordService.resetStaffPassword(1L, 99L))
+                .thenThrow(new AdminAccountService.AccountNotFoundException());
+        String bearer = "Bearer " + token("ADMIN");
+
+        mockMvc.perform(post(URL + "/1/reset-password").header("Authorization", bearer))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error").value("Password could not be reset for this account"));
+        mockMvc.perform(post(URL + "/99/reset-password").header("Authorization", bearer))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(post(URL + "/abc/reset-password").header("Authorization", bearer))
+                .andExpect(status().isBadRequest());
     }
 
     private String token(String role) throws Exception {
