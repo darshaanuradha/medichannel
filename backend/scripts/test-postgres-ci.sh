@@ -232,6 +232,7 @@ create_active_cluster() {
   local cluster_prefix
   local cluster_suffix
   local public_table_count
+  local startup_status
 
   ACTIVE_STAGE="$stage"
   cluster_prefix="medichannel-${stage}-postgres-"
@@ -259,11 +260,24 @@ create_active_cluster() {
     --encoding=UTF8 \
     --no-locale
 
-  "$PG_BIN_DIR/pg_ctl" \
-    -D "$ACTIVE_DATA_DIR" \
-    -l "$ACTIVE_ROOT/postgres.log" \
-    -o "-h 127.0.0.1 -p ${ACTIVE_PORT} -c listen_addresses=127.0.0.1" \
-    -w start
+  if "$PG_BIN_DIR/pg_ctl" \
+      -D "$ACTIVE_DATA_DIR" \
+      -l "$ACTIVE_ROOT/postgres.log" \
+      -o "-h 127.0.0.1 -p ${ACTIVE_PORT} -c listen_addresses=127.0.0.1" \
+      -w start; then
+    :
+  else
+    startup_status=$?
+    printf 'PostgreSQL startup failed for cluster_root=%s port=%s\n' \
+      "$ACTIVE_ROOT" "$ACTIVE_PORT" >&2
+    if [[ -f "$ACTIVE_ROOT/postgres.log" ]]; then
+      if ! cat -- "$ACTIVE_ROOT/postgres.log" >&2; then
+        printf 'Could not read PostgreSQL startup log: %s/postgres.log\n' \
+          "$ACTIVE_ROOT" >&2
+      fi
+    fi
+    return "$startup_status"
+  fi
 
   assert_database_identity postgres
   "$PG_BIN_DIR/createdb" \
