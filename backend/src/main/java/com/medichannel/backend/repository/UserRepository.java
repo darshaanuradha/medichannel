@@ -1,20 +1,55 @@
 package com.medichannel.backend.repository;
 
+import com.medichannel.backend.entity.AccountStatus;
 import com.medichannel.backend.entity.User;
-import java.util.Optional;
 import jakarta.persistence.LockModeType;
+import java.util.Collection;
+import java.util.Optional;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Transactional;
 
 public interface UserRepository extends JpaRepository<User, Long> {
 
+    @Query("select user.accountStatus from User user where user.id = :userId")
+    Optional<AccountStatus> findAccountStatusById(@Param("userId") Long userId);
+
+    @Query("select user.accountStatus from User user where user.emailHmac = :emailHmac")
+    Optional<AccountStatus> findAccountStatusByEmailHmac(
+            @Param("emailHmac") String emailHmac);
+
+    @Transactional(readOnly = true)
+    @Query("""
+            select new com.medichannel.backend.repository.AuthenticatedUserView(
+                user.role,
+                user.accountStatus
+            )
+            from User user
+            where user.id = :userId
+            """)
+    Optional<AuthenticatedUserView> findAuthenticationViewById(
+            @Param("userId") Long userId);
+
     Optional<User> findByEmailHmac(String emailHmac);
+
+    Page<User> findByRoleIn(Collection<String> roles, Pageable pageable);
+
+    Page<User> findByRoleInAndAccountStatus(
+            Collection<String> roles,
+            AccountStatus accountStatus,
+            Pageable pageable);
 
     boolean existsByRole(String role);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select user from User user where user.emailHmac = :emailHmac")
     Optional<User> findByEmailHmacForUpdate(@Param("emailHmac") String emailHmac);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select user from User user where user.id = :userId")
+    Optional<User> findByIdForUpdate(@Param("userId") Long userId);
 }

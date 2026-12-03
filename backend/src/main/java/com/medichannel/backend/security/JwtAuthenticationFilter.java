@@ -2,6 +2,9 @@ package com.medichannel.backend.security;
 
 import com.medichannel.backend.service.JwtService;
 import com.medichannel.backend.service.RevokedTokenService;
+import com.medichannel.backend.repository.AuthenticatedUserView;
+import com.medichannel.backend.repository.UserRepository;
+import com.medichannel.backend.entity.AccountStatus;
 import com.nimbusds.jwt.JWTClaimsSet;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -9,6 +12,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import org.springframework.dao.DataAccessException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -26,10 +30,15 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private final JwtService jwtService;
     private final RevokedTokenService revokedTokenService;
+    private final UserRepository userRepository;
 
-    public JwtAuthenticationFilter(JwtService jwtService, RevokedTokenService revokedTokenService) {
+    public JwtAuthenticationFilter(
+            JwtService jwtService,
+            RevokedTokenService revokedTokenService,
+            UserRepository userRepository) {
         this.jwtService = jwtService;
         this.revokedTokenService = revokedTokenService;
+        this.userRepository = userRepository;
     }
 
     @Override
@@ -54,13 +63,13 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         }
 
         if (separator < 0) {
-            reject(response);
+            reject(request, response);
             return;
         }
 
         String token = header.substring(separator).trim();
         if (token.isEmpty() || containsWhitespace(token)) {
-            reject(response);
+            reject(request, response);
             return;
         }
 
@@ -68,38 +77,61 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         try {
             claims = jwtService.validateToken(token);
         } catch (JwtService.TokenValidationException exception) {
-            reject(response);
+            reject(request, response);
             return;
         }
 
         Object roleClaim = claims.getClaim("role");
         if (!(roleClaim instanceof String role) || !CANONICAL_ROLES.contains(role)) {
-            reject(response);
+            reject(request, response);
             return;
         }
 
         Long userId = parseUserId(claims.getSubject());
         if (userId == null) {
-            reject(response);
+            reject(request, response);
             return;
         }
 
         String jti = claims.getJWTID();
         try {
             if (revokedTokenService.isRevoked(jti)) {
-                reject(response);
+                reject(request, response);
                 return;
             }
         } catch (DataAccessException exception) {
-            rejectUnavailable(response);
+            rejectUnavailable(request, response);
             return;
         }
+
+        Optional<AuthenticatedUserView> currentUser;
+        try {
+            currentUser = userRepository.findAuthenticationViewById(userId);
+        } catch (DataAccessException exception) {
+            rejectUnavailable(request, response);
+            return;
+        }
+
+        if (currentUser.isEmpty()) {
+            reject(request, response);
+            return;
+        }
+
+        AuthenticatedUserView view = currentUser.orElseThrow();
+        if (view.accountStatus() != AccountStatus.ACTIVE
+                || !CANONICAL_ROLES.contains(view.role())
+                || !view.role().equals(role)) {
+            reject(request, response);
+            return;
+        }
+
+        String databaseRole = view.role();
 
         UsernamePasswordAuthenticationToken authentication =
                 new UsernamePasswordAuthenticationToken(
                         userId,
                         null,
-                        List.of(new SimpleGrantedAuthority("ROLE_" + role)));
+                        List.of(new SimpleGrantedAuthority("ROLE_" + databaseRole)));
         authentication.setDetails(new JwtAuthenticationDetails(
                 jti, claims.getExpirationTime().toInstant()));
         SecurityContext context = SecurityContextHolder.createEmptyContext();
@@ -139,13 +171,17 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         }
     }
 
-    private static void reject(HttpServletResponse response) {
+    private static void reject(HttpServletRequest request, HttpServletResponse response) {
         SecurityContextHolder.clearContext();
+        response.setHeader("Cache-Control", "no-store");
         response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
     }
 
-    private static void rejectUnavailable(HttpServletResponse response) {
+    private static void rejectUnavailable(
+            HttpServletRequest request,
+            HttpServletResponse response) {
         SecurityContextHolder.clearContext();
+        response.setHeader("Cache-Control", "no-store");
         response.setStatus(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
     }
 }

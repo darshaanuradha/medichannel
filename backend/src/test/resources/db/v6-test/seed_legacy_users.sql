@@ -1,0 +1,37 @@
+INSERT INTO public.users (
+    email_ciphertext,
+    email_hmac,
+    password_hash,
+    role,
+    active,
+    locked,
+    failed_login_attempts
+)
+VALUES
+    (
+        'synthetic-active-email-ciphertext',
+        'synthetic-active-email-hmac',
+        'synthetic-active-password-hash',
+        'CUSTOMER',
+        TRUE,
+        FALSE,
+        2
+    ),
+    (
+        'synthetic-inactive-email-ciphertext',
+        'synthetic-inactive-email-hmac',
+        'synthetic-inactive-password-hash',
+        'MANAGER',
+        FALSE,
+        TRUE,
+        4
+    ),
+    (
+        'synthetic-admin-email-ciphertext',
+        'synthetic-admin-email-hmac',
+        'synthetic-admin-password-hash',
+        'ADMIN',
+        TRUE,
+        FALSE,
+        0
+    );

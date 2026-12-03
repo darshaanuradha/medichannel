@@ -7,6 +7,8 @@ import {
   requestBackend,
   safeBackendFailure,
   stateChangingRequestError,
+  noStoreJson,
+  noStoreEmpty,
 } from "@/lib/server-bff";
 
 type RouteContext = {
@@ -36,7 +38,12 @@ async function forward(
 ) {
   const { path } = await context.params;
   if (!isAllowedCrudRequest(path, method) || request.nextUrl.search) {
-    return NextResponse.json({ error: "Requested API route is not available" }, { status: 404 });
+    const response = NextResponse.json(
+      { error: "Requested API route is not available" },
+      { status: 404 },
+    );
+    response.headers.set("Cache-Control", "no-store");
+    return response;
   }
 
   if (method !== "GET") {
@@ -48,7 +55,7 @@ async function forward(
 
   const token = readSessionToken(request);
   if (!token) {
-    return NextResponse.json({ error: "Authentication required" }, { status: 401 });
+    return noStoreJson({ error: "Authentication required" }, 401);
   }
 
   const headers: Record<string, string> = {
@@ -57,11 +64,11 @@ async function forward(
   let body: string | undefined;
   if (method === "POST" || method === "PUT") {
     if (!request.headers.get("content-type")?.toLowerCase().startsWith("application/json")) {
-      return NextResponse.json({ error: "JSON request body required" }, { status: 415 });
+      return noStoreJson({ error: "JSON request body required" }, 415);
     }
     body = await request.text();
     if (body.length > 16_384) {
-      return NextResponse.json({ error: "Request body is too large" }, { status: 413 });
+      return noStoreJson({ error: "Request body is too large" }, 413);
     }
     headers["Content-Type"] = "application/json";
   }
@@ -81,12 +88,12 @@ async function forward(
     }
 
     if (backendResponse.status === 204) {
-      return new NextResponse(null, { status: 204 });
+      return noStoreEmpty(204);
     }
     const responseBody = await backendResponse.text();
     const contentType = backendResponse.headers.get("content-type");
     if (!contentType?.toLowerCase().includes("application/json")) {
-      return NextResponse.json({ error: "Backend returned an invalid response" }, { status: 502 });
+      return noStoreJson({ error: "Backend returned an invalid response" }, 502);
     }
 
     const response = new NextResponse(responseBody, {
@@ -97,15 +104,15 @@ async function forward(
     return response;
   } catch (error) {
     if (error instanceof BackendConfigurationError) {
-      return NextResponse.json(
+      return noStoreJson(
         { error: "Server-side backend forwarding is not configured" },
-        { status: 503 },
+        503,
       );
     }
     if (error instanceof BackendUnavailableError) {
-      return NextResponse.json(
+      return noStoreJson(
         { error: "Backend service is unavailable" },
-        { status: 503 },
+        503,
       );
     }
     throw error;

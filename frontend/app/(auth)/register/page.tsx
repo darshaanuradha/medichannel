@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import type { FormEvent } from "react";
 import { submitAuthRequest } from "@/lib/auth-client";
+import { meetsPasswordPolicy } from "@/lib/password-validation";
 
 export default function RegisterPage() {
     const [email, setEmail] = useState("");
@@ -95,12 +96,4 @@ export default function RegisterPage() {
             </p>
         </>
     );
-}
-
-function meetsPasswordPolicy(password: string): boolean {
-    const codePoints = Array.from(password);
-    return codePoints.length >= 8
-        && /\p{L}/u.test(password)
-        && /\p{N}/u.test(password)
-        && /[^\p{L}\p{N}]/u.test(password);
 }

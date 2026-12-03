@@ -404,6 +404,35 @@ describe("production request origin validation", () => {
   });
 });
 
+describe("Retry-After validation", () => {
+  it.each([
+    ["1", "1"],
+    ["3600", "3600"],
+  ])("preserves valid integer seconds %s", async (value, expected) => {
+    const bff = await loadServerBff();
+    expect(bff.validRetryAfter(new Response(null, {
+      status: 429,
+      headers: { "Retry-After": value },
+    }))).toBe(expected);
+  });
+
+  it.each([
+    "0",
+    "-1",
+    "1.5",
+    "abc",
+    "3601",
+    "99999999999",
+    "Wed, 21 Oct 2015 07:28:00 GMT",
+  ])("omits invalid Retry-After %s", async (value) => {
+    const bff = await loadServerBff();
+    expect(bff.validRetryAfter(new Response(null, {
+      status: 429,
+      headers: { "Retry-After": value },
+    }))).toBeNull();
+  });
+});
+
 describe("shared cookie configuration", () => {
   it("sets Secure production cookie attributes and matching deletion attributes", async () => {
     const bff = await loadServerBff({

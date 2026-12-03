@@ -16,6 +16,7 @@ import static org.mockito.Mockito.when;
 
 import com.medichannel.backend.dto.AuthenticationResult;
 import com.medichannel.backend.dto.LoginRequest;
+import com.medichannel.backend.entity.AccountStatus;
 import com.medichannel.backend.entity.User;
 import com.medichannel.backend.repository.UserRepository;
 import jakarta.persistence.LockModeType;
@@ -74,7 +75,7 @@ class AuthenticationServiceTest {
     @ParameterizedTest
     @ValueSource(strings = {"ADMIN", "CUSTOMER", "DOCTOR", "MANAGER"})
     void authenticatesCanonicalRoleAndReturnsOnlyJwt(String role) {
-        User user = user(true, false, role, 0, null);
+        User user = user(AccountStatus.ACTIVE, false, role, 0, null);
         when(userRepository.findByEmailHmacForUpdate(EMAIL_HMAC)).thenReturn(Optional.of(user));
         when(passwordEncoder.matches(PASSWORD, STORED_PASSWORD_HASH)).thenReturn(true);
         when(jwtService.generateToken("42", role)).thenReturn("synthetic.jwt");
@@ -96,7 +97,7 @@ class AuthenticationServiceTest {
     @ParameterizedTest
     @ValueSource(strings = {"admin", "patient", "doctor", "staff", "UNRECOGNIZED"})
     void rejectsLegacyAndUnknownRolesWithoutIssuingToken(String role) {
-        User user = user(true, false, role, 0, null);
+        User user = user(AccountStatus.ACTIVE, false, role, 0, null);
         when(userRepository.findByEmailHmacForUpdate(EMAIL_HMAC)).thenReturn(Optional.of(user));
         when(passwordEncoder.matches(PASSWORD, STORED_PASSWORD_HASH)).thenReturn(true);
 
@@ -116,7 +117,7 @@ class AuthenticationServiceTest {
 
     @Test
     void rejectsIncorrectPasswordUsingGenericError() {
-        User user = user(true, false, "CUSTOMER", 0, null);
+        User user = user(AccountStatus.ACTIVE, false, "CUSTOMER", 0, null);
         when(userRepository.findByEmailHmacForUpdate(EMAIL_HMAC)).thenReturn(Optional.of(user));
         when(passwordEncoder.matches(PASSWORD, STORED_PASSWORD_HASH)).thenReturn(false);
 
@@ -125,8 +126,21 @@ class AuthenticationServiceTest {
     }
 
     @Test
-    void rejectsInactiveAccountWithoutIncrementingAttempts() {
-        User user = user(false, false, "CUSTOMER", 2, null);
+    void rejectsPendingAccountWithoutIncrementingAttempts() {
+        User user = user(AccountStatus.PENDING_ACTIVATION, false, "CUSTOMER", 2, null);
+        when(userRepository.findByEmailHmacForUpdate(EMAIL_HMAC)).thenReturn(Optional.of(user));
+        when(passwordEncoder.matches(PASSWORD, STORED_PASSWORD_HASH)).thenReturn(true);
+
+        assertInvalidCredentials();
+
+        verify(user, never()).setFailedLoginAttempts(anyInt());
+        verify(user, never()).setLocked(anyBoolean());
+        verify(user, never()).setLockedUntil(any());
+    }
+
+    @Test
+    void rejectsDeactivatedAccountWithoutIncrementingAttempts() {
+        User user = user(AccountStatus.DEACTIVATED, false, "CUSTOMER", 2, null);
         when(userRepository.findByEmailHmacForUpdate(EMAIL_HMAC)).thenReturn(Optional.of(user));
         when(passwordEncoder.matches(PASSWORD, STORED_PASSWORD_HASH)).thenReturn(true);
 
@@ -139,7 +153,7 @@ class AuthenticationServiceTest {
 
     @Test
     void rejectsLockedAccountUsingGenericError() {
-        User user = user(true, true, "CUSTOMER", 5, NOW_OFFSET.plusMinutes(1));
+        User user = user(AccountStatus.ACTIVE, true, "CUSTOMER", 5, NOW_OFFSET.plusMinutes(1));
         when(userRepository.findByEmailHmacForUpdate(EMAIL_HMAC)).thenReturn(Optional.of(user));
         when(passwordEncoder.matches(PASSWORD, STORED_PASSWORD_HASH)).thenReturn(true);
 
@@ -153,7 +167,7 @@ class AuthenticationServiceTest {
     @ParameterizedTest
     @ValueSource(ints = {0, 1, 2, 3})
     void incrementsFailedAttemptsOnceForFailuresOneThroughFour(int previousAttempts) {
-        User user = user(true, false, "CUSTOMER", previousAttempts, null);
+        User user = user(AccountStatus.ACTIVE, false, "CUSTOMER", previousAttempts, null);
         when(userRepository.findByEmailHmacForUpdate(EMAIL_HMAC)).thenReturn(Optional.of(user));
         when(passwordEncoder.matches(PASSWORD, STORED_PASSWORD_HASH)).thenReturn(false);
 
@@ -166,7 +180,7 @@ class AuthenticationServiceTest {
 
     @Test
     void fifthFailureLocksAccountForFifteenMinutes() {
-        User user = user(true, false, "CUSTOMER", 4, null);
+        User user = user(AccountStatus.ACTIVE, false, "CUSTOMER", 4, null);
         when(userRepository.findByEmailHmacForUpdate(EMAIL_HMAC)).thenReturn(Optional.of(user));
         when(passwordEncoder.matches(PASSWORD, STORED_PASSWORD_HASH)).thenReturn(false);
 
@@ -179,7 +193,7 @@ class AuthenticationServiceTest {
 
     @Test
     void lockExpiresAtExactBoundaryAndSuccessfulLoginResetsState() {
-        User user = user(true, true, "CUSTOMER", 5, NOW_OFFSET);
+        User user = user(AccountStatus.ACTIVE, true, "CUSTOMER", 5, NOW_OFFSET);
         when(userRepository.findByEmailHmacForUpdate(EMAIL_HMAC)).thenReturn(Optional.of(user));
         when(passwordEncoder.matches(PASSWORD, STORED_PASSWORD_HASH)).thenReturn(true);
         when(jwtService.generateToken("42", "CUSTOMER")).thenReturn("synthetic.jwt");
@@ -196,7 +210,8 @@ class AuthenticationServiceTest {
 
     @Test
     void expiredLockWithWrongPasswordResetsThenCountsNewFailure() {
-        User user = user(true, true, "CUSTOMER", 5, NOW_OFFSET.minusSeconds(1));
+        User user = user(
+                AccountStatus.ACTIVE, true, "CUSTOMER", 5, NOW_OFFSET.minusSeconds(1));
         doReturn(0).when(user).getFailedLoginAttempts();
         when(userRepository.findByEmailHmacForUpdate(EMAIL_HMAC)).thenReturn(Optional.of(user));
         when(passwordEncoder.matches(PASSWORD, STORED_PASSWORD_HASH)).thenReturn(false);
@@ -212,7 +227,7 @@ class AuthenticationServiceTest {
 
     @Test
     void successfulPasswordResetsPriorFailuresAndClearsLockFields() {
-        User user = user(true, false, "CUSTOMER", 3, null);
+        User user = user(AccountStatus.ACTIVE, false, "CUSTOMER", 3, null);
         when(userRepository.findByEmailHmacForUpdate(EMAIL_HMAC)).thenReturn(Optional.of(user));
         when(passwordEncoder.matches(PASSWORD, STORED_PASSWORD_HASH)).thenReturn(true);
         when(jwtService.generateToken("42", "CUSTOMER")).thenReturn("synthetic.jwt");
@@ -237,7 +252,7 @@ class AuthenticationServiceTest {
 
     @Test
     void legacyLockedAccountWithoutExpiryRemainsLocked() {
-        User user = user(true, true, "CUSTOMER", 2, null);
+        User user = user(AccountStatus.ACTIVE, true, "CUSTOMER", 2, null);
         when(userRepository.findByEmailHmacForUpdate(EMAIL_HMAC)).thenReturn(Optional.of(user));
         when(passwordEncoder.matches(PASSWORD, STORED_PASSWORD_HASH)).thenReturn(true);
 
@@ -309,7 +324,7 @@ class AuthenticationServiceTest {
     }
 
     private User user(
-            boolean active,
+            AccountStatus accountStatus,
             boolean locked,
             String role,
             int failedAttempts,
@@ -317,7 +332,7 @@ class AuthenticationServiceTest {
         User user = mock(User.class);
         when(user.getId()).thenReturn(42L);
         when(user.getPasswordHash()).thenReturn(STORED_PASSWORD_HASH);
-        when(user.isActive()).thenReturn(active);
+        when(user.getAccountStatus()).thenReturn(accountStatus);
         when(user.isLocked()).thenReturn(locked);
         when(user.getRole()).thenReturn(role);
         when(user.getFailedLoginAttempts()).thenReturn(failedAttempts);
