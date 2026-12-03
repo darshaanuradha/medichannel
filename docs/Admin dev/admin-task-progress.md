@@ -15,17 +15,17 @@
 |---|---|
 | Tasks in contract | 6 (AD-01 … AD-06) |
 | Implemented, proposal submitted for TL review | 2 (AD-01, AD-02) |
-| In progress (partially implemented) | 2 (AD-05: account views done, audit views not started; AD-06: role tests for existing endpoints done) |
+| In progress (partially implemented) | 2 (AD-05: account views and dashboard done, audit views not started; AD-06: role tests and a local end-to-end run done) |
 | Not started | 2 (AD-03, AD-04) |
-| **Estimated completion** | **≈ 45–50 %** (2 full + about half of AD-05 + part of AD-06, out of 6 tasks of similar size) |
+| **Estimated completion** | **≈ 50–55 %** (2 full + most of AD-05's unblocked work + part of AD-06, out of 6 tasks of similar size) |
 
 ```
 AD-01 ██████████  Proposal submitted (committed 038356e)
 AD-02 █████████░  Proposal submitted (committed 5071f11); audit event deferred to AD-04
 AD-03 ░░░░░░░░░░  Not started; blocked on TL-01/02 + delivery-channel decision
 AD-04 ░░░░░░░░░░  Not started; blocked on TL-01/02/03
-AD-05 █████░░░░░  In progress; account UI done (committed 794f365), audit UI pending AD-04
-AD-06 ███░░░░░░░  In progress; role-matrix tests committed (4a66817), rest depends on AD-03–05 and TL-08/TL-10
+AD-05 ██████░░░░  In progress; account UI (794f365) + dashboard, a11y and denial tests (uncommitted); audit UI pending AD-04
+AD-06 ████░░░░░░  In progress; role-matrix tests (4a66817) + local end-to-end run; rest depends on AD-03–05 and TL-08/TL-10
 ```
 
 ---
@@ -67,7 +67,7 @@ AD-06 ███░░░░░░░  In progress; role-matrix tests committed (
 - TL-03: migration review for the `audit_logs` table.
 
 ### AD-05: ADMIN frontend and role-safe management views
-**Status: In Progress (account management done, committed `794f365`; audit views not started)**
+**Status: In Progress (account management committed `794f365`; dashboard, accessibility and denial tests uncommitted; audit views not started)**
 
 - **Done:** the `/admin/users` page.
   - A create-staff form. The password field is cleared after every attempt.
@@ -76,11 +76,23 @@ AD-06 ███░░░░░░░  In progress; role-matrix tests committed (
 - **Done:** a dedicated BFF route at `app/api/v1/admin/accounts/[[...path]]`.
   - Strict query and path validation, CSRF and session checks, and a JSON body limit of 4 KB.
   - Backend errors are mapped to generic messages, and responses use `no-store`.
-- **Done:** 35 Vitest route tests. Vitest passes 97/97 and lint is clean.
+- **Done:** 35 Vitest route tests.
+- **Done (uncommitted):** the `/admin/dashboard` page shows real account counts.
+  - The made-up figures were removed. The cards show total accounts, doctors, managers, patients and inactive accounts, counted through the existing list endpoint (`size=1`, `totalElements` only). No new backend endpoint was needed.
+  - The "Appointments" card was removed, because appointments are not ADMIN data.
+- **Done (uncommitted):** accessibility and phone-width fixes on `/admin/users`.
+  - Form errors are linked to the email and password fields.
+  - The list is marked busy while loading, the table has a screen-reader caption, and the page number is announced.
+  - Row buttons have a visible keyboard focus outline and a larger tap target. Below 600px the filters use a two-column grid.
+- **Done (uncommitted):** `tests/admin-access-denial.test.ts` (9 tests).
+  - The proxy returns a generic "Access denied" 403 for list, create, activate and deactivate when the backend refuses, without passing on backend error text or clearing the session.
+  - The `/admin` page guard sends a visitor without a session to `/login`, and CUSTOMER, DOCTOR and MANAGER users to their own dashboards. Only ADMIN gets through.
+- Vitest passes 106/106. Lint and `tsc` are clean.
 - **Remaining:**
   - Audit and system overview views (need AD-04).
-  - Browser end-to-end flows, plus responsive and accessibility checks.
-  - Replacing the dashboard, doctors and reports placeholders.
+  - Automated browser end-to-end tests (no browser test tool in the project yet; a team decision).
+  - A manual browser check of the dashboard and the phone layout.
+  - The doctors page is MANAGER-owned and the reports page needs AD-04, so both placeholders are left alone.
 
 ### AD-06: Verify ADMIN authorization, privacy and document workflows
 **Status: In Progress (role-matrix tests committed `4a66817`)**
@@ -89,10 +101,27 @@ AD-06 ███░░░░░░░  In progress; role-matrix tests committed (
   - Methods and paths outside the approved API (PUT, PATCH, DELETE, `GET /{id}`, `/{id}/role`, `/{id}/password`, extra segments, other `/api/v1/admin/*` paths) are refused for every caller.
   - ADMIN is refused (403) on clinical paths: appointments and visit reasons, consultations and clinical notes, prescriptions, chat, customer profile and dashboard, notifications, `/ws`, and clinical-looking paths under `/admin/accounts/{id}/…`.
 - **Caveat:** no clinical controllers exist yet, so the clinical cases currently prove only that the deny-by-default rule refuses ADMIN. They act as a regression guard. The paths are provisional and must be updated when those modules publish their real endpoints.
+- **Done:** frontend direct-route denial tests (see AD-05).
+- **Done: local end-to-end run (2026-12-03).** Ran against a fresh `medichannel_dev` database on PostgreSQL 18 with Java 21. All 5 Flyway migrations applied and the bootstrap ADMIN was created. Results:
+
+  | Check | Expected | Actual |
+  |---|---|---|
+  | ADMIN login (backend and through the frontend proxy) | 200 | ✅ 200 |
+  | Create DOCTOR | 201, only `userId`/`role`/`active` | ✅ 201 |
+  | Create ADMIN | 400 | ✅ 400 |
+  | Duplicate email | 409, generic | ✅ 409 |
+  | List accounts | 200, no email or hash | ✅ 200 |
+  | Deactivate, then reactivate, the DOCTOR | 200 | ✅ 200 / 200 |
+  | ADMIN deactivates own account | 409 | ✅ 409 |
+  | `/admin/dashboard` and `/admin/users` with an ADMIN session | page loads | ✅ loads |
+  | `/admin/dashboard` without a session | redirect to `/login` | ✅ redirect |
+  | DOCTOR calls `GET /api/v1/admin/accounts` | 403 | ⚠️ **401** (refused) |
+  | ADMIN calls `GET /api/v1/prescriptions` | 403 | ⚠️ **401** (refused) |
+
+- **Finding (shared security code, TL-02):** in the running server a 403 becomes 401. Spring Security refuses with 403, the server re-dispatches to `/error`, and that second pass has no authentication, so `/error` is refused as anonymous. The `@WebMvcTest` tests do not take this path, which is why they see 403. Access stays denied, but the admin proxy treats 401 as an expired session and clears the login cookie, so a non-ADMIN user who hits an admin URL is logged out instead of seeing "Access denied". The likely fix is to permit `/error` in `SecurityConfig`. ADMIN code was not changed.
 - **Remaining:**
   - STOMP destination checks (no WebSocket config exists yet).
   - Log and error redaction checks across all admin operations.
-  - Frontend direct-route denial tests.
   - Evidence write-up in the TL-10 report format.
 - Depends on AD-03–05, the TL-08 test matrix and the TL-10 report format.
 
@@ -125,6 +154,15 @@ AD-06 ███░░░░░░░  In progress; role-matrix tests committed (
 | `tests/admin-accounts-route.test.ts` | New | ADMIN |
 | `lib/server-bff.ts` | Modified (allow-list for admin paths) | **TL-04, needs review** |
 
+### Frontend (uncommitted)
+| File | Type | Owner |
+|---|---|---|
+| `app/(admin)/admin/dashboard/page.tsx` | Modified | ADMIN |
+| `app/(admin)/admin/dashboard/AccountOverview.tsx` | New | ADMIN |
+| `app/(admin)/admin/users/AccountManager.tsx` | Modified (accessibility) | ADMIN |
+| `app/(admin)/admin/users/accounts.module.css` | Modified (focus and phone layout) | ADMIN |
+| `tests/admin-access-denial.test.ts` | New | ADMIN |
+
 ---
 
 ## 4. Pending Team Lead dependencies
@@ -134,6 +172,7 @@ AD-06 ███░░░░░░░  In progress; role-matrix tests committed (
 | Account API contract (fields, statuses, paging, endpoint names) | TL-01 | Approve or adjust the proposed `/api/v1/admin/accounts` endpoints |
 | `SecurityConfig.java` ADMIN rules | TL-02 | Review the edit outside ADMIN ownership (high merge-conflict risk) |
 | JWT remains valid after deactivation until it expires | TL-02 | Decide on token revocation or an active-account check |
+| A 403 turns into 401 in the running server (`/error` re-dispatch) | TL-02 | Permit `/error` so refused users get 403 and are not logged out by the frontend |
 | `UserRepository.java` finders | Shared/TL | Review the added query methods (medium merge-conflict risk) |
 | `server-bff.ts` allow-list and query support | TL-04 | Review the edit outside ADMIN ownership |
 | Self and last-ADMIN safeguards | TL-01 | Confirm these rules match the intended policy |
@@ -144,9 +183,9 @@ AD-06 ███░░░░░░░  In progress; role-matrix tests committed (
 ---
 
 ## 5. Suggested next steps
-1. Merge the latest `dev` and resolve any conflicts in `SecurityConfig` and `UserRepository`.
-2. Finish the unblocked AD-05 work: accessibility and responsive fixes on `/admin/users`, frontend direct-route denial tests, and an account-count dashboard built on the existing list endpoint.
-3. Open a PR into `dev` that flags the TL-02 and TL-04 file edits, the open TL-01 questions, and the `pom.xml` change below.
+1. Commit the uncommitted AD-05 work (dashboard, accessibility, denial tests) after a manual browser check.
+2. Merge the latest `dev` and resolve any conflicts in `SecurityConfig` and `UserRepository`.
+3. Open a PR into `dev` that flags the TL-02 and TL-04 file edits, the open TL-01 questions, the 403→401 finding, and the `pom.xml` change below.
 4. Update the AD-06 clinical-path list when the clinical modules publish their endpoints.
 
 > **Note:** commit `4a66817` also lowered `java.version` in `backend/pom.xml` from 25 to 21 to match the locally installed JDK. This affects the whole project and needs team agreement before it is merged.
