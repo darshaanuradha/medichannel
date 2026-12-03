@@ -263,7 +263,7 @@ create_active_cluster() {
   if "$PG_BIN_DIR/pg_ctl" \
       -D "$ACTIVE_DATA_DIR" \
       -l "$ACTIVE_ROOT/postgres.log" \
-      -o "-h 127.0.0.1 -p ${ACTIVE_PORT} -c listen_addresses=127.0.0.1" \
+      -o "-h 127.0.0.1 -p ${ACTIVE_PORT} -c listen_addresses=127.0.0.1 -c unix_socket_directories=${ACTIVE_ROOT}" \
       -w start; then
     :
   else
