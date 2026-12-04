@@ -1,6 +1,6 @@
 # MediChannel Technical Debt and Risks
 
-**Review date:** 1 December 2026
+**Review date:** 4 December 2026
 **Requirements authority:** The user-selected populated [assignment specification](../assignment/assignment-specification.md). The user selected Section 15 over the conflicting DEP-002 row and DOCX API-hosting target; see the [decision log](./decision-log.md).
 **Scope:** Repository/source review only by Copilot; Copilot did not access the database or live deployment. The user-supplied database evidence is described below and in the [database verification report](./database-verification-report.md).
 
@@ -8,7 +8,7 @@
 
 ### Anonymous access and missing ownership enforcement
 
-`backend/src/main/java/com/medichannel/backend/config/SecurityConfig.java` now uses stateless JWT authentication, allows login and health checks publicly, restricts the existing CRUD routes to the four canonical roles, and denies unmatched routes. CSRF, form login, and HTTP Basic are disabled. No MediChannel domain APIs or resource-ownership checks exist yet, so healthcare data workflows must not be exposed until those protections and denial tests are implemented.
+`backend/src/main/java/com/medichannel/backend/config/SecurityConfig.java` uses stateless JWT authentication, allows login, health checks, and public session discovery, restricts appointment booking/history/cancellation to CUSTOMER, and restricts doctor queue/status routes to DOCTOR. Customer appointment access is owner-scoped and doctor appointment access is session-owner-scoped, with focused tests. CSRF, form login, and HTTP Basic are disabled. Other healthcare APIs and resource-ownership checks do not exist; keep future workflows protected until their role/ownership policies and denial tests are implemented.
 
 ### No clinical privacy boundary
 
@@ -56,9 +56,19 @@ The V6 `staff_activation_rate_limits` table now backs atomic, fixed-window count
 
 Operational caveats remain: no trusted-proxy configuration was verified, so forwarded headers are ignored and requests behind a reverse proxy may be grouped by the proxy's socket IP. All app instances must use the same active rate-limit key version; a mixed-version rollout partitions counters. Coordinate any active-key rotation so all instances switch together at an hourly UTC boundary, where the 15-minute and hourly fixed windows both reset. Cleanup is callable and deletes at most 1,000 expired rows, but is deliberately unscheduled; an operator must approve/configure its invocation. Activation POST attempts are counted before request-body validation; non-POST methods are not counted.
 
-### No booking/session implementation
+### Booking stages 1-2 require schema/profile/runtime verification
 
-No appointment/session Java domain model, service, repository, or endpoint exists. A unique `(session_id, appointment_number)` constraint alone does not enforce capacity, number non-reuse, one active booking per customer/session, cutoffs, overlap prevention, or safe concurrent allocation.
+The backend maps patients, doctors, sessions, appointments, and payment transactions. It implements public session discovery, CUSTOMER booking/history/cancellation, and a DOCTOR-owned appointment queue with appointment status transitions. Booking requests a pessimistic session-row lock and computes the next number using the maximum across all statuses. Cancellation locks the owner-scoped appointment and any existing payment row, preserves the appointment number, and applies the approved pending-to-cancelled payment-transaction behavior atomically. Doctor status changes lock the appointment and verify the owning session.
+
+The customer UI now browses bookable sessions, books with confirmation, shows the returned reference/number/estimate, lists paginated owned appointments, and confirms cancellation before refreshing history. The doctor UI shows a paginated queue and offers only DEC-025 status transitions, then refreshes after a successful update. Both use the allowlisted same-origin BFF, and the doctor queue renders patient ID only. No doctor-owned session-list API exists; the UI currently accepts a session ID and relies on backend ownership checks. Customer/specialisation filter choices, live availability/now-serving updates, and browser interaction tests remain absent.
+
+The focused unit/MVC and mocked frontend test selections pass, but no PostgreSQL test verified native queries, row locks, cross-row transaction rollback, V7 constraints, or concurrent booking/cancellation/status changes. V2 alone is incompatible with the implementation's intended contract: it stores lowercase session/appointment statuses, requires `sessions.room_id`, and omits V7 constraints/indexes. V7 is present as source but was not executed or verified in this stage. Current CUSTOMER registration also creates no patient profile; booking/history/cancellation return a conflict until an independently created profile exists. No live backend or database behavior has been verified.
+
+The doctor queue returns patient ID rather than name because `patients.full_name_ciphertext` has no corresponding patient-name decryption service or approved key contract. This is a deliberate privacy boundary and leaves the assignment's doctor-name display requirement incomplete. Reception-owned check-in, session start/end/call-next, and WebSocket updates also remain unimplemented. These are explicit follow-up blockers, not evidence that the APIs work against an existing database.
+
+### Appointment and payment status fields intentionally differ on cancellation
+
+DEC-025 makes `appointments.payment_status` authoritative for unpaid cancellation eligibility. On cancellation, it remains `pending`; an optional `payments` transaction in `pending` changes to `cancelled` in the same service transaction. These values represent appointment payment eligibility versus transaction state and are not required to be textually equal. A mismatched non-pending payment transaction causes cancellation to fail without updates. The database allows zero or one payment row per appointment. No payment-recording service exists; future payment writers must lock the appointment row before changing or inserting a transaction so they serialize with cancellation. These paths are covered only by unit tests, not PostgreSQL transaction/concurrency tests.
 
 ### No STOMP/realtime implementation
 
@@ -72,7 +82,7 @@ On 28 November 2026, a prior read-only Copilot verification checked local `medic
 
 ### UI shells are not domain workflows
 
-Login/register forms and role route layouts are now connected through the Next.js BFF and locally verified. Booking, clinical, payment, notice, report, and other healthcare pages remain placeholders or static views. See [current-state.md](./current-state.md).
+Login/register forms and role route layouts are connected through the Next.js BFF. Customer booking/history/cancellation and doctor queue/status pages now have mocked API/UI coverage, but have not been tested against a live backend or in a browser. Other clinical, payment, notice, report, manager, and admin healthcare pages remain placeholders or static views. The doctor session-list API is missing; the queue screen requires manual session ID entry until an approved list contract is implemented. See [current-state.md](./current-state.md).
 
 ### Staff listing and reissue UI have mocked coverage only; public activation UI remains absent
 
@@ -84,7 +94,7 @@ Stage 3B.1 adds bounded request reads and strict retry-header validation, but br
 
 ### Test coverage does not prove assignment behavior
 
-Focused login, lockout, logout/revocation, email-HMAC, BCrypt, JWT, and ADMIN bootstrap tests exist and passed. On 28 November 2026, backend `clean verify` passed 148 tests and `BackendApplicationTests` passed with synthetic configuration; the real local BFF also passed synthetic registration/login/me/logout/revocation. Final Stage 2D regression verification passed 1 migration test, 8 activation PostgreSQL tests, and 186 focused related regression tests. Stage 2E adds 11 real-PostgreSQL tests for limiter thresholds, scopes, HMAC privacy, atomic concurrency, business rollback, endpoint behavior, and cleanup; all passed. Booking/healthcare-domain concurrency and privacy suites remain absent. On 1 December 2026, the frontend Vitest suite passed 247 tests across eight files, including mocked staff response validation and server-rendered lifecycle checks; browser interactions and live API behavior remain untested. CI config includes Maven verification, TypeScript checking, lint, and frontend build; no recent CI result was independently checked. The assignment's 30-case test evidence is still absent.
+Focused login, lockout, logout/revocation, email-HMAC, BCrypt, JWT, and ADMIN bootstrap tests exist and passed. On 28 November 2026, backend `clean verify` passed 148 tests and `BackendApplicationTests` passed with synthetic configuration; the real local BFF also passed synthetic registration/login/me/logout/revocation. Final Stage 2D regression verification passed 1 migration test, 8 activation PostgreSQL tests, and 186 focused related regression tests. Stage 2E adds 11 real-PostgreSQL tests for limiter thresholds, scopes, HMAC privacy, atomic concurrency, business rollback, endpoint behavior, and cleanup; all passed. Booking/healthcare-domain concurrency and privacy suites remain absent. The frontend Vitest suite passes 272 tests across 13 files, including booking BFF/API validation and server-rendered UI state/privacy checks; TypeScript, lint, and production build checks pass. Browser interactions and live API behavior remain untested. CI config includes Maven verification, TypeScript checking, lint, and frontend build; no recent CI result was independently checked. The assignment's 30-case test evidence is still absent.
 
 The focused frontend tests use Vitest 4.1.12. Prior `npm audit --omit=dev` reported zero production dependency vulnerabilities; the full audit reported seven moderate development-tree advisories through `typescript-eslint`/`minimatch`. No unrelated dependency upgrades were applied.
 

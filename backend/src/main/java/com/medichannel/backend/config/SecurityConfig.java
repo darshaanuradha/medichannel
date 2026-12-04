@@ -39,6 +39,22 @@ public class SecurityConfig {
                         .hasAnyRole("ADMIN", "CUSTOMER", "DOCTOR", "MANAGER")
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/logout")
                         .authenticated()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/sessions")
+                        .permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/appointments")
+                        .hasRole("CUSTOMER")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/appointments/me")
+                        .hasRole("CUSTOMER")
+                        .requestMatchers(HttpMethod.POST, "/api/v1/appointments/*/cancel")
+                        .hasRole("CUSTOMER")
+                        .requestMatchers(
+                                HttpMethod.GET,
+                                "/api/v1/doctor/sessions/*/appointments")
+                        .hasRole("DOCTOR")
+                        .requestMatchers(
+                                HttpMethod.PATCH,
+                                "/api/v1/doctor/appointments/*/status")
+                        .hasRole("DOCTOR")
                         .requestMatchers(HttpMethod.POST, "/api/v1/admin/staff-accounts")
                         .hasRole("ADMIN")
                         .requestMatchers(

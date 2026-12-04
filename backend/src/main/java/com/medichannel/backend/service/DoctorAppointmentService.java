@@ -1,0 +1,106 @@
+package com.medichannel.backend.service;
+
+import com.medichannel.backend.dto.DoctorAppointmentQueueItem;
+import com.medichannel.backend.dto.PageResponse;
+import com.medichannel.backend.dto.UpdateAppointmentStatusRequest;
+import com.medichannel.backend.entity.Appointment;
+import com.medichannel.backend.entity.Doctor;
+import com.medichannel.backend.entity.Session;
+import com.medichannel.backend.exception.AppointmentNotFoundException;
+import com.medichannel.backend.exception.BookingConflictException;
+import com.medichannel.backend.exception.DoctorProfileMissingException;
+import com.medichannel.backend.exception.SessionNotFoundException;
+import com.medichannel.backend.repository.AppointmentRepository;
+import com.medichannel.backend.repository.DoctorRepository;
+import com.medichannel.backend.repository.SessionRepository;
+import java.util.Objects;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+public class DoctorAppointmentService {
+
+    private final DoctorRepository doctorRepository;
+    private final SessionRepository sessionRepository;
+    private final AppointmentRepository appointmentRepository;
+
+    public DoctorAppointmentService(
+            DoctorRepository doctorRepository,
+            SessionRepository sessionRepository,
+            AppointmentRepository appointmentRepository) {
+        this.doctorRepository = Objects.requireNonNull(doctorRepository);
+        this.sessionRepository = Objects.requireNonNull(sessionRepository);
+        this.appointmentRepository = Objects.requireNonNull(appointmentRepository);
+    }
+
+    @Transactional(readOnly = true)
+    public PageResponse<DoctorAppointmentQueueItem> findSessionQueue(
+            Long authenticatedUserId, Long sessionId, int page, int size) {
+        Doctor doctor = findDoctor(authenticatedUserId);
+        Session session = sessionRepository.findById(sessionId)
+                .filter(row -> doctor.getId().equals(row.getDoctorId()))
+                .orElseThrow(SessionNotFoundException::new);
+
+        Page<AppointmentRepository.DoctorQueueProjection> queue =
+                appointmentRepository.findDoctorQueue(
+                        session.getId(),
+                        doctor.getId(),
+                        PageRequest.of(page, size));
+        return PageResponse.from(queue.map(DoctorAppointmentService::toQueueItem));
+    }
+
+    @Transactional
+    public void updateAppointmentStatus(
+            Long authenticatedUserId,
+            Long appointmentId,
+            UpdateAppointmentStatusRequest request) {
+        Doctor doctor = findDoctor(authenticatedUserId);
+        Appointment appointment = appointmentRepository.findByIdForUpdate(appointmentId)
+                .orElseThrow(AppointmentNotFoundException::new);
+        Session session = sessionRepository.findById(appointment.getSessionId())
+                .filter(row -> doctor.getId().equals(row.getDoctorId()))
+                .orElseThrow(AppointmentNotFoundException::new);
+
+        String currentStatus = appointment.getStatus();
+        String requestedStatus = request.status();
+        if (!isAllowedTransition(session.getSessionType(), currentStatus, requestedStatus)) {
+            throw new BookingConflictException("Invalid appointment status transition");
+        }
+
+        appointment.setStatus(requestedStatus);
+        appointmentRepository.saveAndFlush(appointment);
+    }
+
+    private Doctor findDoctor(Long authenticatedUserId) {
+        return doctorRepository.findByUserId(authenticatedUserId)
+                .orElseThrow(DoctorProfileMissingException::new);
+    }
+
+    private static boolean isAllowedTransition(
+            String sessionType, String currentStatus, String requestedStatus) {
+        if ("NO_SHOW".equals(requestedStatus)) {
+            return ("PHYSICAL".equals(sessionType)
+                            && ("BOOKED".equals(currentStatus) || "ARRIVED".equals(currentStatus)))
+                    || ("ONLINE".equals(sessionType) && "BOOKED".equals(currentStatus));
+        }
+        if ("IN_CONSULTATION".equals(requestedStatus)) {
+            return ("PHYSICAL".equals(sessionType) && "ARRIVED".equals(currentStatus))
+                    || ("ONLINE".equals(sessionType) && "BOOKED".equals(currentStatus));
+        }
+        return "COMPLETED".equals(requestedStatus)
+                && "IN_CONSULTATION".equals(currentStatus);
+    }
+
+    private static DoctorAppointmentQueueItem toQueueItem(
+            AppointmentRepository.DoctorQueueProjection row) {
+        return new DoctorAppointmentQueueItem(
+                row.getAppointmentId(),
+                row.getSessionId(),
+                row.getPatientId(),
+                row.getAppointmentNumber(),
+                row.getAppointmentStatus(),
+                row.getSessionType());
+    }
+}

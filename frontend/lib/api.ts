@@ -90,6 +90,13 @@ export function apiPut<T>(endpoint: string, data: unknown): Promise<T> {
     });
 }
 
+export function apiPatch<T>(endpoint: string, data: unknown): Promise<T> {
+    return apiRequest<T>(endpoint, {
+        method: "PATCH",
+        body: JSON.stringify(data),
+    });
+}
+
 export function apiDelete(endpoint: string): Promise<void> {
     return apiRequest<void>(endpoint, {
         method: "DELETE",

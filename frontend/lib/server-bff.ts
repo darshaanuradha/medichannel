@@ -142,7 +142,68 @@ function isAllowedBackendUrl(configuredUrl: string): boolean {
 }
 
 function isAllowedBackendPath(path: string): boolean {
-  return /^(?:auth\/(?:login|register|me|logout|activate-staff)|admin\/staff-accounts(?:\/[1-9]\d{0,18}\/activation-code)?|crud-tests(?:\/[1-9]\d{0,18})?)$/.test(path);
+  return /^(?:auth\/(?:login|register|me|logout|activate-staff)|admin\/staff-accounts(?:\/[1-9]\d{0,18}\/activation-code)?|crud-tests(?:\/[1-9]\d{0,18})?|sessions|appointments(?:\/me|\/[1-9]\d{0,18}\/cancel)?|doctor\/sessions\/[1-9]\d{0,18}\/appointments|doctor\/appointments\/[1-9]\d{0,18}\/status)$/.test(path);
+}
+
+function allowedBackendQueryKeys(path: string): Set<string> | null {
+  if (path === "admin/staff-accounts") {
+    return new Set(["page", "size", "status"]);
+  }
+  if (path === "sessions") {
+    return new Set(["doctorId", "specialisationId", "date", "type", "page", "size"]);
+  }
+  if (path === "appointments/me"
+    || /^doctor\/sessions\/[1-9]\d{0,18}\/appointments$/.test(path)) {
+    return new Set(["page", "size"]);
+  }
+  return null;
+}
+
+function isValidBookingQueryValue(key: string, value: string): boolean {
+  if (key === "page") {
+    return /^\d{1,9}$/.test(value);
+  }
+  if (key === "size") {
+    return /^[1-9]\d{0,2}$/.test(value) && Number(value) <= 100;
+  }
+  if (key === "doctorId" || key === "specialisationId") {
+    return /^[1-9]\d{0,18}$/.test(value);
+  }
+  if (key === "type") {
+    return value === "PHYSICAL" || value === "ONLINE";
+  }
+  if (key === "date") {
+    const parts = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+    if (!parts) {
+      return false;
+    }
+    const date = new Date(Date.UTC(Number(parts[1]), Number(parts[2]) - 1, Number(parts[3])));
+    return date.getUTCFullYear() === Number(parts[1])
+      && date.getUTCMonth() === Number(parts[2]) - 1
+      && date.getUTCDate() === Number(parts[3]);
+  }
+  return false;
+}
+
+export function isAllowedBackendQuery(path: string, query?: URLSearchParams): boolean {
+  if (!query || Array.from(query.keys()).length === 0) {
+    return true;
+  }
+  const allowedKeys = allowedBackendQueryKeys(path);
+  if (!allowedKeys) {
+    return false;
+  }
+  const seen = new Set<string>();
+  for (const [key, value] of query.entries()) {
+    if (!allowedKeys.has(key) || !value || seen.has(key)) {
+      return false;
+    }
+    if (path !== "admin/staff-accounts" && !isValidBookingQueryValue(key, value)) {
+      return false;
+    }
+    seen.add(key);
+  }
+  return true;
 }
 
 export async function requestBackend(
@@ -153,18 +214,10 @@ export async function requestBackend(
   let url: URL;
   try {
     url = backendUrl(path);
-    if (query) {
-      if (path !== "admin/staff-accounts") {
-        throw new BackendConfigurationError();
-      }
-      for (const [key, value] of query.entries()) {
-        if (key !== "page" && key !== "size" && key !== "status") {
-          throw new BackendConfigurationError();
-        }
-        if (value.length === 0) {
-          throw new BackendConfigurationError();
-        }
-      }
+    if (!isAllowedBackendQuery(path, query)) {
+      throw new BackendConfigurationError();
+    }
+    if (query && Array.from(query.keys()).length > 0) {
       url.search = query.toString();
     }
   } catch {

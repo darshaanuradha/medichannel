@@ -348,6 +348,245 @@ button {
     font-size: 17px;
 }
 
+/* Customer booking and doctor queue */
+
+.booking-panel {
+    display: grid;
+    gap: 18px;
+    margin-top: 20px;
+}
+
+.booking-section-heading h3,
+.booking-section-heading p {
+    margin: 0;
+}
+
+.booking-section-heading p {
+    margin-top: 6px;
+    color: var(--muted);
+    font-size: 14px;
+    line-height: 1.5;
+}
+
+.booking-filters {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+    max-width: 560px;
+}
+
+.booking-field {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: 7px;
+}
+
+.booking-field > span {
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.booking-field input,
+.booking-field select {
+    min-height: 44px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: white;
+    padding: 10px 12px;
+}
+
+.booking-field input:focus,
+.booking-field select:focus,
+.booking-button:focus,
+.booking-pagination button:focus,
+.booking-notice button:focus {
+    outline: none;
+    border-color: var(--primary);
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.16);
+}
+
+.booking-field input[aria-invalid="true"] {
+    border-color: #b91c1c;
+}
+
+.booking-list {
+    display: grid;
+    gap: 14px;
+}
+
+.booking-card {
+    display: grid;
+    gap: 14px;
+    min-width: 0;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 16px;
+}
+
+.booking-card-heading,
+.doctor-queue-heading {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 14px;
+}
+
+.booking-card-heading h4,
+.booking-card-heading p,
+.doctor-queue-heading h4 {
+    margin: 0;
+}
+
+.booking-card-heading p {
+    margin-top: 5px;
+    color: var(--muted);
+    font-size: 14px;
+}
+
+.booking-status {
+    flex-shrink: 0;
+    border-radius: 999px;
+    background: #eff6ff;
+    padding: 5px 10px;
+    color: #1d4ed8;
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.booking-details {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+    gap: 12px;
+    margin: 0;
+}
+
+.booking-details div {
+    min-width: 0;
+}
+
+.booking-details dt {
+    color: var(--muted);
+    font-size: 12px;
+}
+
+.booking-details dd {
+    overflow-wrap: anywhere;
+    margin: 4px 0 0;
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.booking-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 9px;
+}
+
+.booking-button,
+.booking-pagination button,
+.booking-notice button,
+.doctor-session-form > button {
+    min-height: 40px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: white;
+    padding: 8px 13px;
+    color: #334155;
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.booking-button-primary {
+    border-color: var(--primary);
+    background: var(--primary);
+    color: white;
+}
+
+.booking-button-danger {
+    border-color: #b91c1c;
+    color: #991b1b;
+}
+
+.booking-button:disabled,
+.booking-pagination button:disabled {
+    cursor: not-allowed;
+    opacity: 0.55;
+}
+
+.booking-notice {
+    margin: 0;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 12px;
+    font-size: 14px;
+    line-height: 1.5;
+}
+
+.booking-notice-success {
+    display: grid;
+    gap: 4px;
+    border-color: #bbf7d0;
+    background: #f0fdf4;
+    color: #166534;
+}
+
+.booking-notice-error {
+    border-color: #fecaca;
+    background: #fff1f2;
+    color: #991b1b;
+}
+
+.booking-notice-error p {
+    margin: 0 0 9px;
+}
+
+.booking-confirmation {
+    display: grid;
+    gap: 10px;
+    border-radius: 8px;
+    background: #f8fafc;
+    padding: 12px;
+}
+
+.booking-confirmation p,
+.booking-empty {
+    margin: 0;
+    color: #475569;
+    font-size: 14px;
+    line-height: 1.5;
+}
+
+.booking-pagination {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.booking-pagination span {
+    color: var(--muted);
+    font-size: 14px;
+}
+
+.doctor-session-form {
+    display: grid;
+    grid-template-columns: minmax(180px, 320px) auto;
+    align-items: end;
+    gap: 12px;
+}
+
+.booking-field-error {
+    grid-column: 1 / -1;
+    margin: 0;
+    color: #991b1b;
+    font-size: 13px;
+}
+
+.doctor-queue-heading {
+    align-items: center;
+}
+
 /* Admin staff account creation */
 
 .staff-create-section {
@@ -764,10 +1003,33 @@ button {
         width: 100%;
     }
 
+    .booking-filters,
+    .doctor-session-form {
+        grid-template-columns: 1fr;
+    }
+
+    .doctor-session-form > button {
+        width: 100%;
+    }
+
     .staff-list-header,
     .staff-pagination {
         align-items: stretch;
         flex-direction: column;
+    }
+
+    .booking-card-heading,
+    .doctor-queue-heading {
+        align-items: stretch;
+        flex-direction: column;
+    }
+
+    .booking-card-heading .booking-status {
+        align-self: flex-start;
+    }
+
+    .booking-actions > .booking-button {
+        flex: 1 1 150px;
     }
 
     .staff-list-filter {

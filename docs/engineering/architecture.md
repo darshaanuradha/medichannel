@@ -63,13 +63,13 @@ Frontend route groups retain the labels patient/staff but map them to canonical 
 
 **Assignment target:** Layered controller/service/repository/entity/DTO architecture; Bean Validation; consistent JSON errors and correct HTTP status codes; pagination for long lists; secure REST and WebSocket behavior; and health endpoint.
 
-**Current implementation:** Health, database-health, CRUD-test, authentication, and ADMIN staff-account controller/service layers exist. Spring Security uses stateless JWT authentication, restricts the staff-account routes to ADMIN, limits CRUD routes to canonical roles, and denies unmatched routes. No healthcare workflow APIs, resource-ownership policies, clinical-data authorization, or WebSocket message handlers were found. Staff provisioning is not operationally ready before the remaining security stages, including PostgreSQL rate limiting.
+**Current implementation:** Health, database-health, CRUD-test, authentication, ADMIN staff-account, and initial appointment controller/service layers exist. Public session discovery and CUSTOMER booking/history/cancellation APIs are implemented; DOCTOR queue/status APIs are scoped to the authenticated doctor's own sessions. Spring Security uses stateless JWT authentication, restricts these routes by role, and denies unmatched routes. Cancellation retains the appointment and number; an optional pending payment transaction is marked `cancelled` in the same transaction while `appointments.payment_status` remains `pending`. Doctor status transitions follow DEC-025. Queue responses expose patient ID, not encrypted full name or clinical data. Patient-name decryption, reception check-in, broader resource ownership/privacy, other healthcare workflows, and WebSocket message handlers remain incomplete. These routes require V7's schema contract, which was not applied or database-verified for this implementation.
 
 ### PostgreSQL
 
 **Assignment target:** Relational constraints and indexes, seed data containing fictional users/appointments for each role/status, history preservation, and numeric monetary values.
 
-**Current implementation:** V1 creates the CRUD-test table; V2 defines 14 MediChannel domain tables and 11 explicit indexes. V3-V5 add canonical roles, lock expiry, and JWT revocation. JPA maps the CRUD record, user, revoked-token, staff-activation-code, and audit-log entities; other domain tables remain unmapped. `database/schema.sql` remains aligned only with the V2 domain schema. Schema presence does not implement domain APIs or business rules.
+**Current implementation:** V1 creates the CRUD-test table; V2 defines 14 MediChannel domain tables and 11 explicit indexes. V3-V6 add account/authentication-related schema changes. JPA maps the CRUD record, user, revoked-token, staff-activation-code, audit-log, patient, doctor, session, appointment, and payment entities; other domain tables remain unmapped. `database/schema.sql` remains aligned only with the V2 domain schema. V7 remains source-only and no database verification was performed for this booking stage. Schema presence does not implement domain APIs or business rules.
 
 ## Authentication and cookie architecture
 
@@ -113,9 +113,13 @@ Target booking flow:
 6. Calculate estimated time as `start time + (number - 1) * minutes per patient + session delay`.
 7. Publish the availability update only after the booking commits.
 
-The exact concurrency mechanism is a design decision. It must guarantee BR-03 under simultaneous requests; a uniqueness constraint alone does not allocate numbers or prevent capacity races.
+The booking service currently locks the session row and queries the maximum appointment number without a status filter. The doctor status and customer cancellation paths lock the appointment row; cancellation also locks an existing payment row. These source-level mechanisms have focused unit tests, but their behavior has not been verified against PostgreSQL. Future payment writers must acquire the appointment lock before changing/creating its transaction record to serialize against cancellation. A uniqueness constraint alone does not allocate numbers or prevent capacity races.
 
 The required state models include session states SCHEDULED, OPEN, IN_PROGRESS, COMPLETED, CANCELLED and appointment states BOOKED, ARRIVED, IN_CONSULTATION, COMPLETED, NO_SHOW, with the physical/online transition difference in BR-08. Current migration values do not match these states. Resolve this mismatch before altering migrations.
+
+The current doctor queue is paginated by session and scoped by the authenticated doctor's database profile. It returns appointment/session IDs, patient ID, appointment number, status, and session type only. No patient ciphertext is returned. The assignment expects the doctor to see the patient's name, but there is no patient-name decryption service or approved key contract; therefore name display is a documented gap. Reception-owned BOOKED-to-ARRIVED check-in is also outside the implemented doctor endpoint.
+
+Cancellation uses `appointments.payment_status` as the eligibility authority. Per DEC-025, a pending appointment remains `pending`; an optional matching pending `payments` transaction is changed to `cancelled` in the same transaction. A mismatched transaction status aborts cancellation. V2 permits zero or one payment row per appointment and these statuses have different meanings; this is the approved application behavior, not equality between the two status columns.
 
 ## STOMP WebSocket architecture
 
