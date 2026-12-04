@@ -8,6 +8,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.Objects;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
@@ -21,6 +22,7 @@ public class SessionDiscoveryService {
     private final SessionRepository sessionRepository;
     private final Clock clock;
 
+    @Autowired
     public SessionDiscoveryService(SessionRepository sessionRepository) {
         this(sessionRepository, Clock.systemUTC());
     }

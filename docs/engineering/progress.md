@@ -20,6 +20,15 @@
 
 These are project progress statuses, not claims that assignment requirements are complete. Detailed requirement-by-requirement statuses are in [requirements-traceability.md](./requirements-traceability.md).
 
+## Spring constructor-injection correction — 4 December 2026
+
+- **Status:** PARTIALLY COMPLETED — confirmed fix and DB-free focused verification; the full backend suite was not run.
+- Scanned 52 declared Spring-managed application types: stereotype/configuration classes, the application and configuration-properties types, Spring Data repositories, and the `JwtService` factory bean. Also reviewed constructor injection, all `@Bean` methods, Lombok annotations, and test constructors.
+- Fixed `SessionDiscoveryService` by selecting its public production constructor with `@Autowired`; retained the package-private `Clock` constructor for tests. Added a Spring-context regression test that does not start the application or connect to a database. `AppointmentService` already had explicit constructor selection. Other multi-constructor services already select production constructors; `JwtService` is constructed directly by its `@Bean` method.
+- **Checks:** `git diff --check` passed. `Set-Location backend; .\mvnw.cmd clean -DskipTests compile` compiled 99 source files and passed. The DB-free selection `.\mvnw.cmd '-Dtest=SessionDiscoveryServiceTest,JwtServiceTest,AppointmentServiceTest,AuthenticationServiceTest,RevokedTokenServiceTest,StaffActivationServiceTest,AdminStaffAccountServiceTest' test` passed 91 tests (0 failures, 0 errors, 0 skipped).
+- The full `.\mvnw.cmd test` was not run: `BackendApplicationTests` loads the normal datasource/Flyway configuration, and the PostgreSQL integration/migration tests invoke Flyway. Running them could execute prohibited database/migration operations. No application startup, database connection, SQL, or migration was performed.
+- **Files modified for this task:** `SessionDiscoveryService.java`, `SessionDiscoveryServiceTest.java`, `current-state.md`, and `progress.md`.
+
 ## Stage 1 customer booking backend — 4 December 2026
 
 - **Status:** PARTIALLY COMPLETED — source and focused test scope only.
