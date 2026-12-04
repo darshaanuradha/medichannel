@@ -37,7 +37,9 @@ DO $schema_preflight$
 DECLARE
     column_definition RECORD;
     constraint_definition RECORD;
+    preserved_check RECORD;
     foreign_key_definition RECORD;
+    actual_constraint_definition TEXT;
 BEGIN
     FOR column_definition IN
         SELECT required.table_name,
@@ -83,7 +85,10 @@ BEGIN
                 ('appointments', 'cancelled_at', 'timestamp with time zone', FALSE),
                 ('payments', 'id', 'bigint', TRUE),
                 ('payments', 'appointment_id', 'bigint', TRUE),
+                ('payments', 'amount', 'numeric(12,2)', TRUE),
+                ('payments', 'payment_method', 'character varying(40)', TRUE),
                 ('payments', 'payment_status', 'character varying(30)', TRUE),
+                ('payments', 'paid_at', 'timestamp with time zone', FALSE),
                 ('payments', 'recorded_by', 'bigint', FALSE)
         ) AS required(table_name, column_name, expected_type, expected_not_null)
         LEFT JOIN pg_catalog.pg_class AS relation
@@ -147,11 +152,61 @@ BEGIN
                 AND constraint_row.conname = constraint_definition.constraint_name
                 AND constraint_row.contype::TEXT = constraint_definition.constraint_type
                 AND constraint_row.convalidated
+                AND NOT constraint_row.condeferrable
+                AND NOT constraint_row.condeferred
         ) THEN
             RAISE EXCEPTION
                 'V7 preflight failed: required validated constraint public.%.% is missing or has changed type',
                 constraint_definition.table_name,
                 constraint_definition.constraint_name;
+        END IF;
+    END LOOP;
+
+    -- Check preserved V2 CHECK definitions without case-folding string literals.
+    -- Formatting and known deparser-added casts are normalized; other differences fail closed.
+    FOR preserved_check IN
+        SELECT required.table_name,
+               required.constraint_name,
+               required.expected_definition
+        FROM (
+            VALUES
+                ('sessions', 'sessions_time_check', 'CHECKend_time>start_time'),
+                ('sessions', 'sessions_fee_check', 'CHECKfee>=0'),
+                ('sessions', 'sessions_delay_check', 'CHECKdelay_minutes>=0'),
+                ('appointments', 'appointments_number_check', 'CHECKappointment_number>0'),
+                ('appointments', 'appointments_payment_status_check',
+                    'CHECKpayment_status=ANYARRAY[''pending'',''paid'',''partially_paid'',''refunded'',''failed'']'),
+                ('payments', 'payments_amount_check', 'CHECKamount>=0'),
+                ('payments', 'payments_status_check',
+                    'CHECKpayment_status=ANYARRAY[''pending'',''paid'',''failed'',''refunded'',''cancelled'']')
+        ) AS required(table_name, constraint_name, expected_definition)
+    LOOP
+        SELECT regexp_replace(
+                   regexp_replace(
+                       pg_catalog.pg_get_constraintdef(constraint_row.oid),
+                       E'::(character varying|varchar|text|numeric|integer|bigint|smallint)(\\[\\])?',
+                       '',
+                       'g'
+                   ),
+                   '[[:space:]()]',
+                   '',
+                   'g'
+               )
+        INTO actual_constraint_definition
+        FROM pg_catalog.pg_constraint AS constraint_row
+        WHERE constraint_row.conrelid =
+                to_regclass(format('public.%I', preserved_check.table_name))
+            AND constraint_row.conname = preserved_check.constraint_name
+            AND constraint_row.contype = 'c'
+            AND constraint_row.convalidated
+            AND NOT constraint_row.condeferrable
+            AND NOT constraint_row.condeferred;
+
+        IF actual_constraint_definition IS DISTINCT FROM preserved_check.expected_definition THEN
+            RAISE EXCEPTION
+                'V7 preflight failed: preserved CHECK constraint public.%.% differs from V2',
+                preserved_check.table_name,
+                preserved_check.constraint_name;
         END IF;
     END LOOP;
 
@@ -180,6 +235,8 @@ BEGIN
                     to_regclass(format('public.%I', required.table_name))
                 AND constraint_row.contype = 'p'
                 AND constraint_row.convalidated
+                AND NOT constraint_row.condeferrable
+                AND NOT constraint_row.condeferred
                 AND constraint_row.conkey = ARRAY[attribute.attnum]
         )
     ) THEN
@@ -195,12 +252,14 @@ BEGIN
             AND constraint_row.conname = 'sessions_appointment_counter_check'
             AND constraint_row.contype = 'c'
             AND constraint_row.convalidated
+            AND NOT constraint_row.condeferrable
+            AND NOT constraint_row.condeferred
             AND regexp_replace(
-                lower(pg_catalog.pg_get_constraintdef(constraint_row.oid)),
+                pg_catalog.pg_get_constraintdef(constraint_row.oid),
                 '[[:space:]()]',
                 '',
                 'g'
-            ) = 'checknext_appointment_number>0andcurrent_appointment_number>=0andcurrent_appointment_number<=max_patients'
+            ) = 'CHECKnext_appointment_number>0ANDcurrent_appointment_number>=0ANDcurrent_appointment_number<=max_patients'
     ) THEN
         RAISE EXCEPTION
             'V7 preflight failed: sessions_appointment_counter_check does not match the V2 definition';
@@ -224,6 +283,8 @@ BEGIN
             AND constraint_row.conname = 'appointments_session_number_unique'
             AND constraint_row.contype = 'u'
             AND constraint_row.convalidated
+            AND NOT constraint_row.condeferrable
+            AND NOT constraint_row.condeferred
             AND constraint_row.conkey =
                 ARRAY[session_attribute.attnum, number_attribute.attnum]
     ) THEN
@@ -243,6 +304,8 @@ BEGIN
         WHERE constraint_row.conrelid = 'public.appointments'::regclass
             AND constraint_row.contype = 'u'
             AND constraint_row.convalidated
+            AND NOT constraint_row.condeferrable
+            AND NOT constraint_row.condeferred
             AND constraint_row.conkey = ARRAY[reference_attribute.attnum]
     ) THEN
         RAISE EXCEPTION
@@ -255,25 +318,27 @@ BEGIN
                required.local_column,
                required.referenced_table,
                required.referenced_column,
-               required.delete_action
+               required.delete_action,
+               required.update_action
         FROM (
             VALUES
-                ('patients', 'patients_user_fk', 'user_id', 'users', 'id', 'c'),
-                ('doctors', 'doctors_user_fk', 'user_id', 'users', 'id', 'c'),
-                ('doctors', 'doctors_specialisation_fk', 'specialisation_id', 'specialisations', 'id', 'r'),
-                ('sessions', 'sessions_doctor_fk', 'doctor_id', 'doctors', 'id', 'r'),
-                ('sessions', 'sessions_room_fk', 'room_id', 'rooms', 'id', 'r'),
-                ('appointments', 'appointments_patient_fk', 'patient_id', 'patients', 'id', 'r'),
-                ('appointments', 'appointments_session_fk', 'session_id', 'sessions', 'id', 'r'),
-                ('payments', 'payments_appointment_fk', 'appointment_id', 'appointments', 'id', 'r'),
-                ('payments', 'payments_recorded_by_fk', 'recorded_by', 'users', 'id', 'n')
+                ('patients', 'patients_user_fk', 'user_id', 'users', 'id', 'c', 'a'),
+                ('doctors', 'doctors_user_fk', 'user_id', 'users', 'id', 'c', 'a'),
+                ('doctors', 'doctors_specialisation_fk', 'specialisation_id', 'specialisations', 'id', 'r', 'a'),
+                ('sessions', 'sessions_doctor_fk', 'doctor_id', 'doctors', 'id', 'r', 'a'),
+                ('sessions', 'sessions_room_fk', 'room_id', 'rooms', 'id', 'r', 'a'),
+                ('appointments', 'appointments_patient_fk', 'patient_id', 'patients', 'id', 'r', 'a'),
+                ('appointments', 'appointments_session_fk', 'session_id', 'sessions', 'id', 'r', 'a'),
+                ('payments', 'payments_appointment_fk', 'appointment_id', 'appointments', 'id', 'r', 'a'),
+                ('payments', 'payments_recorded_by_fk', 'recorded_by', 'users', 'id', 'n', 'a')
         ) AS required(
             table_name,
             constraint_name,
             local_column,
             referenced_table,
             referenced_column,
-            delete_action
+            delete_action,
+            update_action
         )
     LOOP
         IF NOT EXISTS (
@@ -298,7 +363,11 @@ BEGIN
                 AND constraint_row.conkey = ARRAY[local_attribute.attnum]
                 AND constraint_row.confkey = ARRAY[referenced_attribute.attnum]
                 AND constraint_row.confdeltype::TEXT = foreign_key_definition.delete_action
+                AND constraint_row.confupdtype::TEXT = foreign_key_definition.update_action
+                AND constraint_row.confmatchtype = 's'
                 AND constraint_row.convalidated
+                AND NOT constraint_row.condeferrable
+                AND NOT constraint_row.condeferred
         ) THEN
             RAISE EXCEPTION
                 'V7 preflight failed: required validated foreign key public.%.% is missing or differs from V2',
@@ -342,6 +411,15 @@ BEGIN
 
     IF EXISTS (
         SELECT 1
+        FROM public.sessions
+        WHERE fee < 0 OR delay_minutes < 0
+    ) THEN
+        RAISE EXCEPTION
+            'V7 preflight failed: session fee and delay_minutes must be non-negative';
+    END IF;
+
+    IF EXISTS (
+        SELECT 1
         FROM public.appointments
         WHERE upper(status) NOT IN (
             'BOOKED',
@@ -364,6 +442,15 @@ BEGIN
     ) THEN
         RAISE EXCEPTION
             'V7 preflight failed: unsupported payment transaction status';
+    END IF;
+
+    IF EXISTS (
+        SELECT 1
+        FROM public.payments
+        WHERE amount < 0
+    ) THEN
+        RAISE EXCEPTION
+            'V7 preflight failed: payment amounts must be non-negative';
     END IF;
 
     IF EXISTS (
@@ -593,12 +680,14 @@ BEGIN
             AND constraint_row.conname = 'sessions_appointment_counter_check'
             AND constraint_row.contype = 'c'
             AND constraint_row.convalidated
+            AND NOT constraint_row.condeferrable
+            AND NOT constraint_row.condeferred
             AND regexp_replace(
-                lower(pg_catalog.pg_get_constraintdef(constraint_row.oid)),
+                pg_catalog.pg_get_constraintdef(constraint_row.oid),
                 '[[:space:]()]',
                 '',
                 'g'
-            ) = 'checknext_appointment_number>0andcurrent_appointment_number>=0andcurrent_appointment_number<=max_patients'
+            ) = 'CHECKnext_appointment_number>0ANDcurrent_appointment_number>=0ANDcurrent_appointment_number<=max_patients'
     ) THEN
         RAISE EXCEPTION
             'V7 postflight failed: sessions_appointment_counter_check was changed or lost';
@@ -621,6 +710,8 @@ BEGIN
             AND constraint_row.conname = 'appointments_session_number_unique'
             AND constraint_row.contype = 'u'
             AND constraint_row.convalidated
+            AND NOT constraint_row.condeferrable
+            AND NOT constraint_row.condeferred
             AND constraint_row.conkey =
                 ARRAY[session_attribute.attnum, number_attribute.attnum]
     ) THEN
@@ -639,6 +730,8 @@ BEGIN
         WHERE constraint_row.conrelid = 'public.appointments'::regclass
             AND constraint_row.contype = 'u'
             AND constraint_row.convalidated
+            AND NOT constraint_row.condeferrable
+            AND NOT constraint_row.condeferred
             AND constraint_row.conkey = ARRAY[reference_attribute.attnum]
     ) THEN
         RAISE EXCEPTION
@@ -675,12 +768,39 @@ BEGIN
         FROM pg_catalog.pg_class AS index_relation
         JOIN pg_catalog.pg_index AS index_definition
             ON index_definition.indexrelid = index_relation.oid
+        JOIN pg_catalog.pg_attribute AS patient_attribute
+            ON patient_attribute.attrelid = index_definition.indrelid
+            AND patient_attribute.attname = 'patient_id'
+            AND patient_attribute.attnum > 0
+            AND NOT patient_attribute.attisdropped
+        JOIN pg_catalog.pg_attribute AS session_attribute
+            ON session_attribute.attrelid = index_definition.indrelid
+            AND session_attribute.attname = 'session_id'
+            AND session_attribute.attnum > 0
+            AND NOT session_attribute.attisdropped
         WHERE index_relation.relnamespace = 'public'::regnamespace
             AND index_relation.relname = 'appointments_one_active_patient_per_session'
             AND index_definition.indrelid = 'public.appointments'::regclass
             AND index_definition.indisunique
             AND index_definition.indisvalid
             AND index_definition.indpred IS NOT NULL
+            AND index_definition.indnatts = 2
+            AND pg_catalog.pg_get_indexdef(index_definition.indexrelid, 1, TRUE) = 'patient_id'
+            AND pg_catalog.pg_get_indexdef(index_definition.indexrelid, 2, TRUE) = 'session_id'
+            AND regexp_replace(
+                regexp_replace(
+                    pg_catalog.pg_get_expr(
+                        index_definition.indpred,
+                        index_definition.indrelid
+                    ),
+                    E'::(character varying|varchar|text)(\\[\\])?',
+                    '',
+                    'g'
+                ),
+                '[[:space:]()]',
+                '',
+                'g'
+            ) = 'status=ANYARRAY[''BOOKED'',''ARRIVED'',''IN_CONSULTATION'']'
     ) THEN
         RAISE EXCEPTION
             'V7 postflight failed: active patient/session unique index is missing, invalid, or not partial';
