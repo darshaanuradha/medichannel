@@ -57,8 +57,9 @@ public class AdminAccountController {
 
     @PostMapping
     public ResponseEntity<AdminAccountResponse> createStaffAccount(
-            @Valid @RequestBody AdminCreateAccountRequest request) {
+            @Valid @RequestBody AdminCreateAccountRequest request, Authentication authentication) {
         AdminAccountResponse response = adminAccountService.createStaffAccount(
+                actingAdminId(authentication),
                 request.email(), request.password(), request.role());
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }

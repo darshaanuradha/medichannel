@@ -13,6 +13,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.medichannel.backend.config.SecurityConfig;
+import com.medichannel.backend.repository.UserRepository;
 import com.medichannel.backend.dto.AdminAccountPageResponse;
 import com.medichannel.backend.dto.AdminAccountResponse;
 import com.medichannel.backend.dto.AdminPasswordResetResponse;
@@ -75,13 +76,16 @@ class AdminAuthorizationMatrixTest {
     private UserDetailsService userDetailsService;
 
     @MockitoBean
+    private UserRepository userRepository;
+
+    @MockitoBean
     private StaffPasswordService staffPasswordService;
 
     @BeforeEach
     void stubAdminServiceAndTokens() throws Exception {
         when(adminAccountService.listAccounts(anyInt(), anyInt(), any(), any()))
                 .thenReturn(new AdminAccountPageResponse(List.of(), 0, 20, 0, 0));
-        when(adminAccountService.createStaffAccount(anyString(), anyString(), anyString()))
+        when(adminAccountService.createStaffAccount(any(), anyString(), anyString(), anyString()))
                 .thenReturn(new AdminAccountResponse("101", "DOCTOR", true));
         when(adminAccountService.setAccountActive(any(), anyLong(), anyBoolean()))
                 .thenReturn(new AdminAccountResponse("10", "DOCTOR", true));
@@ -223,17 +227,18 @@ class AdminAuthorizationMatrixTest {
 
     private void stubToken(String role) throws Exception {
         when(jwtService.validateToken("synthetic-" + role)).thenReturn(new JWTClaimsSet.Builder()
-                .subject("1")
+                .subject(String.valueOf(TestCallers.userIdFor(role)))
                 .jwtID("synthetic-jti-" + role)
                 .expirationTime(Date.from(TOKEN_EXPIRES_AT))
                 .claim("role", role)
                 .build());
         when(revokedTokenService.isRevoked("synthetic-jti-" + role)).thenReturn(false);
+        TestCallers.stubActiveUser(userRepository, role);
     }
 
     private void verifyServiceNeverCalled() {
         verify(adminAccountService, never()).listAccounts(anyInt(), anyInt(), any(), any());
-        verify(adminAccountService, never()).createStaffAccount(any(), any(), any());
+        verify(adminAccountService, never()).createStaffAccount(any(), any(), any(), any());
         verify(adminAccountService, never()).setAccountActive(any(), any(), anyBoolean());
         verify(staffPasswordService, never()).resetStaffPassword(any(), any());
     }

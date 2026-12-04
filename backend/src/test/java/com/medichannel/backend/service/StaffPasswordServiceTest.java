@@ -13,6 +13,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.medichannel.backend.dto.AdminPasswordResetResponse;
+import com.medichannel.backend.entity.AccountStatus;
 import com.medichannel.backend.entity.User;
 import com.medichannel.backend.exception.PasswordComplexityException;
 import com.medichannel.backend.repository.UserRepository;
@@ -45,16 +46,18 @@ class StaffPasswordServiceTest {
     private UserRepository userRepository;
     private PasswordEncoder passwordEncoder;
     private StaffPasswordService service;
+    private AdminAuditWriter auditWriter;
 
     @BeforeEach
     void setUp() {
         userRepository = mock(UserRepository.class);
+        auditWriter = mock(AdminAuditWriter.class);
         passwordEncoder = new BCryptPasswordEncoder(4);
         EmailHmacService emailHmacService = mock(EmailHmacService.class);
         when(emailHmacService.computeEmailHmac(EMAIL)).thenReturn(HMAC);
         when(userRepository.saveAndFlush(any(User.class))).thenAnswer(invocation -> invocation.getArgument(0));
         service = new StaffPasswordService(
-                userRepository, passwordEncoder, emailHmacService, new SecureRandom(),
+                userRepository, passwordEncoder, emailHmacService, auditWriter, new SecureRandom(),
                 Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
@@ -85,6 +88,7 @@ class StaffPasswordServiceTest {
         assertFalse(user.isLocked());
         assertEquals(0, user.getFailedLoginAttempts());
         assertFalse(response.toString().contains(temporary));
+        verify(auditWriter).recordUserEvent(1L, AdminAuditAction.STAFF_PASSWORD_RESET, 10L);
     }
 
     @ParameterizedTest
@@ -96,6 +100,7 @@ class StaffPasswordServiceTest {
         assertThrows(StaffPasswordService.PasswordResetNotAllowedException.class,
                 () -> service.resetStaffPassword(1L, 10L));
         verify(userRepository, never()).saveAndFlush(any());
+        verify(auditWriter, never()).recordUserEvent(any(), any(), any());
     }
 
     @Test
@@ -106,6 +111,7 @@ class StaffPasswordServiceTest {
         assertThrows(AdminAccountService.AccountNotFoundException.class,
                 () -> service.resetStaffPassword(1L, 99L));
         verify(userRepository, never()).saveAndFlush(any());
+        verify(auditWriter, never()).recordUserEvent(any(), any(), any());
     }
 
     @Test
@@ -132,6 +138,7 @@ class StaffPasswordServiceTest {
         assertFalse(user.isMustChangePassword());
         assertNull(user.getTemporaryPasswordExpiresAt());
         assertEquals(0, user.getFailedLoginAttempts());
+        verify(auditWriter).recordUserEvent(10L, AdminAuditAction.FIRST_LOGIN_PASSWORD_CHANGED, 10L);
     }
 
     @Test
@@ -149,6 +156,7 @@ class StaffPasswordServiceTest {
         assertThrows(BadCredentialsException.class,
                 () -> service.completeFirstLoginChange(EMAIL, "Synthetic-Temp-1!", NEW_PASSWORD));
         assertTrue(user.isMustChangePassword());
+        verify(auditWriter, never()).recordUserEvent(any(), any(), any());
     }
 
     @Test
@@ -158,6 +166,7 @@ class StaffPasswordServiceTest {
         assertThrows(BadCredentialsException.class,
                 () -> service.completeFirstLoginChange(EMAIL, "Synthetic-Temp-1!", NEW_PASSWORD));
         assertTrue(user.isMustChangePassword());
+        verify(auditWriter, never()).recordUserEvent(any(), any(), any());
     }
 
     @Test
@@ -178,7 +187,7 @@ class StaffPasswordServiceTest {
                 () -> service.completeFirstLoginChange(EMAIL, "Synthetic-Temp-1!", NEW_PASSWORD));
 
         User inactive = resetUser("Synthetic-Temp-1!", NOW_OFFSET.plusHours(1));
-        inactive.setActive(false);
+        inactive.setAccountStatus(AccountStatus.DEACTIVATED);
         assertThrows(BadCredentialsException.class,
                 () -> service.completeFirstLoginChange(EMAIL, "Synthetic-Temp-1!", NEW_PASSWORD));
 
@@ -199,6 +208,7 @@ class StaffPasswordServiceTest {
 
         assertEquals(hashBefore, user.getPasswordHash());
         assertTrue(user.isMustChangePassword());
+        verify(auditWriter, never()).recordUserEvent(any(), any(), any());
     }
 
     @Test
@@ -224,6 +234,7 @@ class StaffPasswordServiceTest {
     private static User user(Long id, String role) {
         User user = new User();
         user.setRole(role);
+        user.setAccountStatus(AccountStatus.ACTIVE);
         try {
             Field field = User.class.getDeclaredField("id");
             field.setAccessible(true);

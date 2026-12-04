@@ -2,6 +2,7 @@ package com.medichannel.backend.service;
 
 import com.medichannel.backend.dto.AdminAccountPageResponse;
 import com.medichannel.backend.dto.AdminAccountResponse;
+import com.medichannel.backend.entity.AccountStatus;
 import com.medichannel.backend.entity.User;
 import com.medichannel.backend.repository.UserRepository;
 import java.util.Objects;
@@ -34,24 +35,32 @@ public class AdminAccountService {
     private final UserCreationService userCreationService;
     private final UserRepository userRepository;
     private final JdbcTemplate jdbcTemplate;
+    private final AdminAuditWriter auditWriter;
 
     public AdminAccountService(
             UserCreationService userCreationService,
             UserRepository userRepository,
-            JdbcTemplate jdbcTemplate) {
+            JdbcTemplate jdbcTemplate,
+            AdminAuditWriter auditWriter) {
         this.userCreationService = Objects.requireNonNull(userCreationService);
         this.userRepository = Objects.requireNonNull(userRepository);
         this.jdbcTemplate = Objects.requireNonNull(jdbcTemplate);
+        this.auditWriter = Objects.requireNonNull(auditWriter);
     }
 
     // ---- AD-01 ----
 
-    public AdminAccountResponse createStaffAccount(String email, String password, String role) {
+    @Transactional
+    public AdminAccountResponse createStaffAccount(
+            Long actingAdminId, String email, String password, String role) {
+        Objects.requireNonNull(actingAdminId, "Acting admin id must not be null");
         if (role == null || !PROVISIONABLE_ROLES.contains(role)) {
             throw new InvalidStaffRoleException();
         }
 
         User user = userCreationService.createUser(email, password, role);
+        // AD-04: the event commits or rolls back with the new account.
+        auditWriter.recordUserEvent(actingAdminId, AdminAuditAction.STAFF_ACCOUNT_CREATED, user.getId());
         return toResponse(user);
     }
 
@@ -69,11 +78,15 @@ public class AdminAccountService {
         Pageable pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.ASC, "id"));
         Page<User> result;
         if (role != null && active != null) {
-            result = userRepository.findByRoleAndActive(role, active, pageable);
+            result = active
+                    ? userRepository.findByRoleAndAccountStatus(role, AccountStatus.ACTIVE, pageable)
+                    : userRepository.findByRoleAndAccountStatusNot(role, AccountStatus.ACTIVE, pageable);
         } else if (role != null) {
             result = userRepository.findByRole(role, pageable);
         } else if (active != null) {
-            result = userRepository.findByActive(active, pageable);
+            result = active
+                    ? userRepository.findByAccountStatus(AccountStatus.ACTIVE, pageable)
+                    : userRepository.findByAccountStatusNot(AccountStatus.ACTIVE, pageable);
         } else {
             result = userRepository.findAll(pageable);
         }
@@ -97,26 +110,40 @@ public class AdminAccountService {
         User user = userRepository.findByIdForUpdate(targetUserId)
                 .orElseThrow(AccountNotFoundException::new);
 
+        // A staff account still waiting for its activation code must finish that flow; ADMIN
+        // cannot switch it on (or off) here.
+        if (user.getAccountStatus() == AccountStatus.PENDING_ACTIVATION) {
+            throw new AccountStatusChangeNotAllowedException();
+        }
         if (!active) {
             if (actingAdminId.equals(targetUserId)) {
                 throw new AccountStatusChangeNotAllowedException();
             }
             if (ADMIN_ROLE.equals(user.getRole())
-                    && user.isActive()
-                    && userRepository.countByRoleAndActive(ADMIN_ROLE, true) <= 1) {
+                    && isActive(user)
+                    && userRepository.countByRoleAndAccountStatus(ADMIN_ROLE, AccountStatus.ACTIVE) <= 1) {
                 throw new AccountStatusChangeNotAllowedException();
             }
         }
 
-        if (user.isActive() != active) {
-            user.setActive(active);
+        if (isActive(user) != active) {
+            user.setAccountStatus(active ? AccountStatus.ACTIVE : AccountStatus.DEACTIVATED);
             user = userRepository.saveAndFlush(user);
+            // AD-04: only a real change is recorded; repeating the same request writes nothing.
+            auditWriter.recordUserEvent(
+                    actingAdminId,
+                    active ? AdminAuditAction.ACCOUNT_ACTIVATED : AdminAuditAction.ACCOUNT_DEACTIVATED,
+                    user.getId());
         }
         return toResponse(user);
     }
 
     private static AdminAccountResponse toResponse(User user) {
-        return new AdminAccountResponse(String.valueOf(user.getId()), user.getRole(), user.isActive());
+        return new AdminAccountResponse(String.valueOf(user.getId()), user.getRole(), isActive(user));
+    }
+
+    private static boolean isActive(User user) {
+        return user.getAccountStatus() == AccountStatus.ACTIVE;
     }
 
     public static final class InvalidStaffRoleException extends RuntimeException {

@@ -6,6 +6,7 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import java.time.OffsetDateTime;
 
 @Entity
 @Table(name = "audit_logs", schema = "public")
@@ -15,17 +16,21 @@ public class AuditLog {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(name = "user_id")
+    @Column(name = "user_id", updatable = false)
     private Long userId;
 
-    @Column(name = "action", nullable = false, length = 100)
+    @Column(name = "action", nullable = false, length = 100, updatable = false)
     private String action;
 
-    @Column(name = "entity_type", length = 100)
+    @Column(name = "entity_type", length = 100, updatable = false)
     private String entityType;
 
-    @Column(name = "entity_id")
+    @Column(name = "entity_id", updatable = false)
     private Long entityId;
+
+    // Set by the database default; V11 makes rows append-only.
+    @Column(name = "created_at", insertable = false, updatable = false)
+    private OffsetDateTime createdAt;
 
     public Long getId() {
         return id;
@@ -61,5 +66,9 @@ public class AuditLog {
 
     public void setEntityId(Long entityId) {
         this.entityId = entityId;
+    }
+
+    public OffsetDateTime getCreatedAt() {
+        return createdAt;
     }
 }

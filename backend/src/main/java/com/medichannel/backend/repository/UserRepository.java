@@ -3,6 +3,8 @@ package com.medichannel.backend.repository;
 import com.medichannel.backend.entity.AccountStatus;
 import com.medichannel.backend.entity.User;
 import jakarta.persistence.LockModeType;
+import java.util.Collection;
+import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -50,11 +52,16 @@ public interface UserRepository extends JpaRepository<User, Long> {
     // AD-02 (proposed — pending TL-01 approval): ADMIN account listing and lifecycle.
     Page<User> findByRole(String role, Pageable pageable);
 
-    Page<User> findByActive(boolean active, Pageable pageable);
+    // `active` was replaced by accountStatus in 1271476; "inactive" means any status other than ACTIVE.
+    Page<User> findByAccountStatus(AccountStatus accountStatus, Pageable pageable);
 
-    Page<User> findByRoleAndActive(String role, boolean active, Pageable pageable);
+    Page<User> findByAccountStatusNot(AccountStatus accountStatus, Pageable pageable);
 
-    long countByRoleAndActive(String role, boolean active);
+    Page<User> findByRoleAndAccountStatus(String role, AccountStatus accountStatus, Pageable pageable);
+
+    Page<User> findByRoleAndAccountStatusNot(String role, AccountStatus accountStatus, Pageable pageable);
+
+    long countByRoleAndAccountStatus(String role, AccountStatus accountStatus);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select user from User user where user.id = :id")

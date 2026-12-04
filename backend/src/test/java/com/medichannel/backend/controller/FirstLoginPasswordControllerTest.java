@@ -13,6 +13,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.medichannel.backend.config.SecurityConfig;
+import com.medichannel.backend.repository.UserRepository;
 import com.medichannel.backend.dto.LoginRequest;
 import com.medichannel.backend.exception.PasswordComplexityException;
 import com.medichannel.backend.service.AuthenticationService;
@@ -68,6 +69,9 @@ class FirstLoginPasswordControllerTest {
 
     @MockitoBean
     private UserDetailsService userDetailsService;
+
+    @MockitoBean
+    private UserRepository userRepository;
 
     @Test
     void anonymousCanChangeTemporaryPassword(CapturedOutput output) throws Exception {

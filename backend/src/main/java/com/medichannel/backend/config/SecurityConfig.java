@@ -66,6 +66,12 @@ public class SecurityConfig {
                                 "/api/v1/admin/accounts/*/deactivate",
                                 "/api/v1/admin/accounts/*/reset-password")
                         .hasRole("ADMIN")
+                        // AD-04 (proposed — pending TL-01/TL-02 review): read-only ADMIN audit and overview.
+                        .requestMatchers(
+                                HttpMethod.GET,
+                                "/api/v1/admin/audit-events",
+                                "/api/v1/admin/system-overview")
+                        .hasRole("ADMIN")
                         .anyRequest().denyAll())
                 .formLogin(form -> form.disable())
                 .httpBasic(basic -> basic.disable())

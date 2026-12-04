@@ -203,7 +203,9 @@ class RateLimitPostgresIntegrationTest {
                 .apply(springSecurity())
                 .build();
         jdbcTemplate.update("DELETE FROM public.staff_activation_rate_limits");
-        jdbcTemplate.update("DELETE FROM public.audit_logs");
+        // V11 makes audit_logs append-only; the purge flag allows cleanup of this disposable database.
+        jdbcTemplate.execute("DO $$ BEGIN PERFORM set_config('medichannel.audit_purge', 'on', true); "
+                + "DELETE FROM public.audit_logs; END $$");
         jdbcTemplate.update("DELETE FROM public.staff_activation_codes");
         jdbcTemplate.update("DELETE FROM public.users");
     }

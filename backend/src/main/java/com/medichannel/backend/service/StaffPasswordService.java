@@ -1,6 +1,7 @@
 package com.medichannel.backend.service;
 
 import com.medichannel.backend.dto.AdminPasswordResetResponse;
+import com.medichannel.backend.entity.AccountStatus;
 import com.medichannel.backend.entity.User;
 import com.medichannel.backend.repository.UserRepository;
 import java.security.SecureRandom;
@@ -45,6 +46,7 @@ public class StaffPasswordService {
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final EmailHmacService emailHmacService;
+    private final AdminAuditWriter auditWriter;
     private final SecureRandom secureRandom;
     private final Clock clock;
     private final String dummyPasswordHash;
@@ -53,19 +55,23 @@ public class StaffPasswordService {
     public StaffPasswordService(
             UserRepository userRepository,
             PasswordEncoder passwordEncoder,
-            EmailHmacService emailHmacService) {
-        this(userRepository, passwordEncoder, emailHmacService, new SecureRandom(), Clock.systemUTC());
+            EmailHmacService emailHmacService,
+            AdminAuditWriter auditWriter) {
+        this(userRepository, passwordEncoder, emailHmacService, auditWriter,
+                new SecureRandom(), Clock.systemUTC());
     }
 
     StaffPasswordService(
             UserRepository userRepository,
             PasswordEncoder passwordEncoder,
             EmailHmacService emailHmacService,
+            AdminAuditWriter auditWriter,
             SecureRandom secureRandom,
             Clock clock) {
         this.userRepository = Objects.requireNonNull(userRepository);
         this.passwordEncoder = Objects.requireNonNull(passwordEncoder);
         this.emailHmacService = Objects.requireNonNull(emailHmacService);
+        this.auditWriter = Objects.requireNonNull(auditWriter);
         this.secureRandom = Objects.requireNonNull(secureRandom);
         this.clock = Objects.requireNonNull(clock);
         this.dummyPasswordHash = passwordEncoder.encode(UUID.randomUUID().toString());
@@ -96,6 +102,7 @@ public class StaffPasswordService {
         user.setTemporaryPasswordExpiresAt(expiresAt);
         resetLockout(user);
         userRepository.saveAndFlush(user);
+        auditWriter.recordUserEvent(actingAdminId, AdminAuditAction.STAFF_PASSWORD_RESET, user.getId());
 
         return new AdminPasswordResetResponse(
                 String.valueOf(user.getId()), user.getRole(), temporaryPassword, expiresAt);
@@ -122,7 +129,7 @@ public class StaffPasswordService {
         User user = userResult.get();
         OffsetDateTime now = OffsetDateTime.now(clock);
 
-        if (!user.isActive() || !user.isMustChangePassword()) {
+        if (user.getAccountStatus() != AccountStatus.ACTIVE || !user.isMustChangePassword()) {
             throw new BadCredentialsException("Invalid email or password");
         }
         if (user.isLocked()) {
@@ -155,6 +162,9 @@ public class StaffPasswordService {
         user.setTemporaryPasswordExpiresAt(null);
         resetLockout(user);
         userRepository.saveAndFlush(user);
+        // The staff member is both actor and target. Failed attempts are not recorded here (TL-02).
+        auditWriter.recordUserEvent(
+                user.getId(), AdminAuditAction.FIRST_LOGIN_PASSWORD_CHANGED, user.getId());
     }
 
     /** Used by login: a temporary password past its expiry is no longer accepted. */

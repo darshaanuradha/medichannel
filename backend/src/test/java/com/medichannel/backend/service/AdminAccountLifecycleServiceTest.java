@@ -14,6 +14,7 @@ import static org.mockito.Mockito.when;
 
 import com.medichannel.backend.dto.AdminAccountPageResponse;
 import com.medichannel.backend.dto.AdminAccountResponse;
+import com.medichannel.backend.entity.AccountStatus;
 import com.medichannel.backend.entity.User;
 import com.medichannel.backend.repository.UserRepository;
 import java.lang.reflect.Field;
@@ -28,6 +29,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -40,12 +42,15 @@ class AdminAccountLifecycleServiceTest {
     private UserRepository userRepository;
     private JdbcTemplate jdbcTemplate;
     private AdminAccountService service;
+    private AdminAuditWriter auditWriter;
 
     @BeforeEach
     void setUp() {
         userRepository = mock(UserRepository.class);
         jdbcTemplate = mock(JdbcTemplate.class);
-        service = new AdminAccountService(mock(UserCreationService.class), userRepository, jdbcTemplate);
+        auditWriter = mock(AdminAuditWriter.class);
+        service = new AdminAccountService(
+                mock(UserCreationService.class), userRepository, jdbcTemplate, auditWriter);
         when(userRepository.saveAndFlush(any(User.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
     }
@@ -83,18 +88,28 @@ class AdminAccountLifecycleServiceTest {
 
     @Test
     void roleAndActiveFiltersUseMatchingQuery() {
-        when(userRepository.findByRoleAndActive(anyString(), any(Boolean.class), any(Pageable.class)))
+        when(userRepository.findByRoleAndAccountStatusNot(anyString(), any(), any(Pageable.class)))
+                .thenReturn(Page.empty());
+        when(userRepository.findByRoleAndAccountStatus(anyString(), any(), any(Pageable.class)))
                 .thenReturn(Page.empty());
         when(userRepository.findByRole(anyString(), any(Pageable.class))).thenReturn(Page.empty());
-        when(userRepository.findByActive(any(Boolean.class), any(Pageable.class))).thenReturn(Page.empty());
+        when(userRepository.findByAccountStatus(any(), any(Pageable.class))).thenReturn(Page.empty());
+        when(userRepository.findByAccountStatusNot(any(), any(Pageable.class))).thenReturn(Page.empty());
 
         service.listAccounts(0, 20, "MANAGER", false);
+        service.listAccounts(0, 20, "MANAGER", true);
         service.listAccounts(0, 20, "DOCTOR", null);
         service.listAccounts(0, 20, null, true);
+        service.listAccounts(0, 20, null, false);
 
-        verify(userRepository).findByRoleAndActive(any(), any(Boolean.class), any(Pageable.class));
+        // "inactive" covers both DEACTIVATED and PENDING_ACTIVATION accounts.
+        verify(userRepository).findByRoleAndAccountStatusNot(
+                "MANAGER", AccountStatus.ACTIVE, PageRequest.of(0, 20, Sort.by("id")));
+        verify(userRepository).findByRoleAndAccountStatus(
+                "MANAGER", AccountStatus.ACTIVE, PageRequest.of(0, 20, Sort.by("id")));
         verify(userRepository).findByRole(any(), any(Pageable.class));
-        verify(userRepository).findByActive(any(Boolean.class), any(Pageable.class));
+        verify(userRepository).findByAccountStatus(AccountStatus.ACTIVE, PageRequest.of(0, 20, Sort.by("id")));
+        verify(userRepository).findByAccountStatusNot(AccountStatus.ACTIVE, PageRequest.of(0, 20, Sort.by("id")));
         verify(userRepository, never()).findAll(any(Pageable.class));
     }
 
@@ -124,8 +139,9 @@ class AdminAccountLifecycleServiceTest {
         AdminAccountResponse response = service.setAccountActive(ACTING_ADMIN_ID, 10L, false);
 
         assertFalse(response.active());
-        assertFalse(doctor.isActive());
+        assertEquals(AccountStatus.DEACTIVATED, doctor.getAccountStatus());
         verify(userRepository).saveAndFlush(doctor);
+        verify(auditWriter).recordUserEvent(ACTING_ADMIN_ID, AdminAuditAction.ACCOUNT_DEACTIVATED, 10L);
     }
 
     @Test
@@ -137,6 +153,7 @@ class AdminAccountLifecycleServiceTest {
 
         assertTrue(response.active());
         verify(userRepository).saveAndFlush(manager);
+        verify(auditWriter).recordUserEvent(ACTING_ADMIN_ID, AdminAuditAction.ACCOUNT_ACTIVATED, 11L);
     }
 
     @Test
@@ -147,40 +164,59 @@ class AdminAccountLifecycleServiceTest {
         assertTrue(service.setAccountActive(ACTING_ADMIN_ID, 10L, true).active());
 
         verify(userRepository, never()).saveAndFlush(any(User.class));
+        verify(auditWriter, never()).recordUserEvent(any(), any(), any());
     }
 
     @Test
     void adminCannotDeactivateOwnAccount() {
         when(userRepository.findByIdForUpdate(ACTING_ADMIN_ID))
                 .thenReturn(Optional.of(user(ACTING_ADMIN_ID, "ADMIN", true)));
-        when(userRepository.countByRoleAndActive("ADMIN", true)).thenReturn(5L);
+        when(userRepository.countByRoleAndAccountStatus("ADMIN", AccountStatus.ACTIVE)).thenReturn(5L);
 
         assertThrows(
                 AdminAccountService.AccountStatusChangeNotAllowedException.class,
                 () -> service.setAccountActive(ACTING_ADMIN_ID, ACTING_ADMIN_ID, false));
 
         verify(userRepository, never()).saveAndFlush(any(User.class));
+        verify(auditWriter, never()).recordUserEvent(any(), any(), any());
     }
 
     @Test
     void lastActiveAdminCannotBeDeactivated() {
         when(userRepository.findByIdForUpdate(2L)).thenReturn(Optional.of(user(2L, "ADMIN", true)));
-        when(userRepository.countByRoleAndActive("ADMIN", true)).thenReturn(1L);
+        when(userRepository.countByRoleAndAccountStatus("ADMIN", AccountStatus.ACTIVE)).thenReturn(1L);
 
         assertThrows(
                 AdminAccountService.AccountStatusChangeNotAllowedException.class,
                 () -> service.setAccountActive(ACTING_ADMIN_ID, 2L, false));
 
         verify(userRepository, never()).saveAndFlush(any(User.class));
+        verify(auditWriter, never()).recordUserEvent(any(), any(), any());
     }
 
     @Test
     void anotherAdminCanBeDeactivatedWhenOthersRemain() {
         User otherAdmin = user(2L, "ADMIN", true);
         when(userRepository.findByIdForUpdate(2L)).thenReturn(Optional.of(otherAdmin));
-        when(userRepository.countByRoleAndActive("ADMIN", true)).thenReturn(2L);
+        when(userRepository.countByRoleAndAccountStatus("ADMIN", AccountStatus.ACTIVE)).thenReturn(2L);
 
         assertFalse(service.setAccountActive(ACTING_ADMIN_ID, 2L, false).active());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void pendingActivationAccountCannotBeSwitchedByAdmin(boolean active) {
+        User pending = user(12L, "DOCTOR", false);
+        pending.setAccountStatus(AccountStatus.PENDING_ACTIVATION);
+        when(userRepository.findByIdForUpdate(12L)).thenReturn(Optional.of(pending));
+
+        assertThrows(
+                AdminAccountService.AccountStatusChangeNotAllowedException.class,
+                () -> service.setAccountActive(ACTING_ADMIN_ID, 12L, active));
+
+        assertEquals(AccountStatus.PENDING_ACTIVATION, pending.getAccountStatus());
+        verify(userRepository, never()).saveAndFlush(any(User.class));
+        verify(auditWriter, never()).recordUserEvent(any(), any(), any());
     }
 
     @Test
@@ -208,7 +244,7 @@ class AdminAccountLifecycleServiceTest {
     private static User user(Long id, String role, boolean active) {
         User user = new User();
         user.setRole(role);
-        user.setActive(active);
+        user.setAccountStatus(active ? AccountStatus.ACTIVE : AccountStatus.DEACTIVATED);
         try {
             Field field = User.class.getDeclaredField("id");
             field.setAccessible(true);

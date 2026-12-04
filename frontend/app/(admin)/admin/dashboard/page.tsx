@@ -1,5 +1,6 @@
 import PageHeader from "@/components/common/PageHeader";
 import AccountOverview from "./AccountOverview";
+import SystemOverview from "./SystemOverview";
 
 export default function AdminDashboardPage() {
     return (
@@ -9,6 +10,7 @@ export default function AdminDashboardPage() {
                 description="Monitor and manage the MediChannel system."
             />
             <AccountOverview />
+            <SystemOverview />
         </>
     );
 }

@@ -17,6 +17,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.medichannel.backend.config.SecurityConfig;
+import com.medichannel.backend.repository.UserRepository;
 import com.medichannel.backend.dto.AdminAccountPageResponse;
 import com.medichannel.backend.dto.AdminAccountResponse;
 import com.medichannel.backend.exception.PasswordComplexityException;
@@ -71,6 +72,9 @@ class AdminAccountControllerSecurityTest {
     private UserDetailsService userDetailsService;
 
     @MockitoBean
+    private UserRepository userRepository;
+
+    @MockitoBean
     private StaffPasswordService staffPasswordService;
 
     @Test
@@ -78,7 +82,7 @@ class AdminAccountControllerSecurityTest {
         mockMvc.perform(post(URL).contentType(APPLICATION_JSON).content(body("DOCTOR")))
                 .andExpect(status().isUnauthorized());
 
-        verify(adminAccountService, never()).createStaffAccount(any(), any(), any());
+        verify(adminAccountService, never()).createStaffAccount(any(), any(), any(), any());
     }
 
     @ParameterizedTest
@@ -90,7 +94,7 @@ class AdminAccountControllerSecurityTest {
                         .content(body("DOCTOR")))
                 .andExpect(status().isForbidden());
 
-        verify(adminAccountService, never()).createStaffAccount(any(), any(), any());
+        verify(adminAccountService, never()).createStaffAccount(any(), any(), any(), any());
     }
 
     @Test
@@ -223,7 +227,7 @@ class AdminAccountControllerSecurityTest {
     @ValueSource(strings = {"DOCTOR", "MANAGER"})
     void adminCreatesStaffAccountAndResponseExposesNoSensitiveData(String role, CapturedOutput output)
             throws Exception {
-        when(adminAccountService.createStaffAccount(EMAIL, PASSWORD, role))
+        when(adminAccountService.createStaffAccount(1L, EMAIL, PASSWORD, role))
                 .thenReturn(new AdminAccountResponse("101", role, true));
 
         String response = mockMvc.perform(post(URL)
@@ -238,12 +242,12 @@ class AdminAccountControllerSecurityTest {
 
         assertNoSensitiveData(response);
         assertFalse(output.getAll().contains(PASSWORD));
-        verify(adminAccountService).createStaffAccount(EMAIL, PASSWORD, role);
+        verify(adminAccountService).createStaffAccount(1L, EMAIL, PASSWORD, role);
     }
 
     @Test
     void invalidRoleReturnsGenericBadRequest(CapturedOutput output) throws Exception {
-        when(adminAccountService.createStaffAccount(EMAIL, PASSWORD, "ADMIN"))
+        when(adminAccountService.createStaffAccount(1L, EMAIL, PASSWORD, "ADMIN"))
                 .thenThrow(new AdminAccountService.InvalidStaffRoleException());
 
         String response = mockMvc.perform(post(URL)
@@ -260,7 +264,7 @@ class AdminAccountControllerSecurityTest {
 
     @Test
     void duplicateIdentityReturnsGenericConflict() throws Exception {
-        when(adminAccountService.createStaffAccount(EMAIL, PASSWORD, "DOCTOR"))
+        when(adminAccountService.createStaffAccount(1L, EMAIL, PASSWORD, "DOCTOR"))
                 .thenThrow(new UserCreationService.DuplicateEmailException());
 
         String response = mockMvc.perform(post(URL)
@@ -276,7 +280,7 @@ class AdminAccountControllerSecurityTest {
 
     @Test
     void weakPasswordReturnsGenericBadRequest() throws Exception {
-        when(adminAccountService.createStaffAccount(EMAIL, "weak", "DOCTOR"))
+        when(adminAccountService.createStaffAccount(1L, EMAIL, "weak", "DOCTOR"))
                 .thenThrow(new PasswordComplexityException());
 
         String response = mockMvc.perform(post(URL)
@@ -310,12 +314,12 @@ class AdminAccountControllerSecurityTest {
 
         assertFalse(response.contains(PASSWORD));
         assertFalse(response.contains("not-an-email"));
-        verify(adminAccountService, never()).createStaffAccount(any(), any(), any());
+        verify(adminAccountService, never()).createStaffAccount(any(), any(), any(), any());
     }
 
     @Test
     void unexpectedFailureDoesNotExposeInternalDetails() throws Exception {
-        when(adminAccountService.createStaffAccount(EMAIL, PASSWORD, "DOCTOR"))
+        when(adminAccountService.createStaffAccount(1L, EMAIL, PASSWORD, "DOCTOR"))
                 .thenThrow(new IllegalStateException("private database detail"));
 
         String response = mockMvc.perform(post(URL)
@@ -384,12 +388,13 @@ class AdminAccountControllerSecurityTest {
     private String token(String role) throws Exception {
         String token = "synthetic-" + role;
         when(jwtService.validateToken(token)).thenReturn(new JWTClaimsSet.Builder()
-                .subject("1")
+                .subject(String.valueOf(TestCallers.userIdFor(role)))
                 .jwtID("synthetic-jti-" + role)
                 .expirationTime(Date.from(TOKEN_EXPIRES_AT))
                 .claim("role", role)
                 .build());
         when(revokedTokenService.isRevoked("synthetic-jti-" + role)).thenReturn(false);
+        TestCallers.stubActiveUser(userRepository, role);
         return token;
     }
 
