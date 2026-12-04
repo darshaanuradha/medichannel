@@ -21,9 +21,11 @@ import com.medichannel.backend.controller.CrudTestController;
 import com.medichannel.backend.controller.HealthController;
 import com.medichannel.backend.dto.AuthenticationResult;
 import com.medichannel.backend.dto.LoginRequest;
+import com.medichannel.backend.dto.RegistrationRequest;
 import com.medichannel.backend.exception.PasswordComplexityException;
 import com.medichannel.backend.service.AuthenticationService;
 import com.medichannel.backend.service.CrudTestService;
+import com.medichannel.backend.service.CustomerRegistrationService;
 import com.medichannel.backend.service.JwtService;
 import com.medichannel.backend.service.RevokedTokenService;
 import com.medichannel.backend.service.UserCreationService;
@@ -63,7 +65,7 @@ class SecurityConfigAuthorizationTest {
     private AuthenticationService authenticationService;
 
     @MockitoBean
-    private UserCreationService userCreationService;
+    private CustomerRegistrationService customerRegistrationService;
 
     @MockitoBean
     private RevokedTokenService revokedTokenService;
@@ -130,9 +132,7 @@ class SecurityConfigAuthorizationTest {
 
         String response = mockMvc.perform(post("/api/v1/auth/register")
                         .contentType(APPLICATION_JSON)
-                        .content("""
-                                {"email":"synthetic.customer@example.invalid","password":"Synthetic-Password1"}
-                                """))
+                        .content(validRegistrationJson()))
                 .andExpect(status().isCreated())
                 .andReturn()
                 .getResponse()
@@ -140,39 +140,136 @@ class SecurityConfigAuthorizationTest {
 
         assertFalse(response.contains(email));
         assertFalse(response.contains(password));
+        assertFalse(response.contains("912345678V"));
+        assertFalse(response.contains("0771234567"));
+        assertFalse(response.contains("Synthetic Patient"));
         assertFalse(response.contains("passwordHash"));
         assertFalse(response.contains("emailCiphertext"));
         assertFalse(response.contains("emailHmac"));
-        verify(userCreationService).createUser(email, password, "CUSTOMER");
+        assertFalse(response.contains("nicHmac"));
+        verify(customerRegistrationService).registerCustomer(validRegistrationRequest());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"912345678V", "912345678v", "912345678X", "912345678x", "199123456789"})
+    void validSriLankanNicFormatsAreAccepted(String nic) throws Exception {
+        mockMvc.perform(post("/api/v1/auth/register")
+                        .contentType(APPLICATION_JSON)
+                        .content(validRegistrationJsonWithOverrides("nic", nic)))
+                .andExpect(status().isCreated());
+
+        verify(customerRegistrationService).registerCustomer(any(RegistrationRequest.class));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "12345678V",
+        "912345678Z",
+        "12345678901",
+        "1234567890123",
+        "12345678901V",
+        "ABCDEFGHI"
+    })
+    void invalidSriLankanNicFormatsReturnFieldErrorWithoutCallingService(String nic) throws Exception {
+        String response = mockMvc.perform(post("/api/v1/auth/register")
+                        .contentType(APPLICATION_JSON)
+                        .content(validRegistrationJsonWithOverrides("nic", nic)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors.nic")
+                        .value("NIC must be 9 digits followed by V or X, or 12 digits"))
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+
+        assertFalse(response.contains(nic));
+        verify(customerRegistrationService, never()).registerCustomer(any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"0701234567", "0712345678", "0779876543", "0780000000"})
+    void validPhoneFormatsAreAccepted(String phone) throws Exception {
+        mockMvc.perform(post("/api/v1/auth/register")
+                        .contentType(APPLICATION_JSON)
+                        .content(validRegistrationJsonWithOverrides("phone", phone)))
+                .andExpect(status().isCreated());
+
+        verify(customerRegistrationService).registerCustomer(any(RegistrationRequest.class));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "0112345678",
+        "071234567",
+        "07123456789",
+        "+94771234567",
+        "07A1234567"
+    })
+    void invalidPhoneFormatsReturnFieldErrorWithoutCallingService(String phone) throws Exception {
+        String response = mockMvc.perform(post("/api/v1/auth/register")
+                        .contentType(APPLICATION_JSON)
+                        .content(validRegistrationJsonWithOverrides("phone", phone)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors.phone")
+                        .value("Phone number must be in the format 07XXXXXXXX"))
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+
+        assertFalse(response.contains(phone));
+        verify(customerRegistrationService, never()).registerCustomer(any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"2024-02-30", "2099-01-01", "1899-12-31", "14-05-1991", "not-a-date"})
+    void invalidDateOfBirthReturnsFieldErrorWithoutCallingService(String dateOfBirth) throws Exception {
+        String response = mockMvc.perform(post("/api/v1/auth/register")
+                        .contentType(APPLICATION_JSON)
+                        .content(validRegistrationJsonWithOverrides("dateOfBirth", dateOfBirth)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors.dateOfBirth").exists())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+
+        assertFalse(response.contains(dateOfBirth));
+        verify(customerRegistrationService, never()).registerCustomer(any());
+    }
+
+    @Test
+    void invalidGenderReturnsFieldErrorWithoutCallingService() throws Exception {
+        mockMvc.perform(post("/api/v1/auth/register")
+                        .contentType(APPLICATION_JSON)
+                        .content(validRegistrationJsonWithOverrides("gender", "UNKNOWN")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors.gender")
+                        .value("Gender must be MALE, FEMALE, or OTHER"));
+
+        verify(customerRegistrationService, never()).registerCustomer(any());
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"ADMIN", "DOCTOR", "MANAGER"})
     void suppliedPrivilegedRoleIsIgnoredAndAccountIsAlwaysCustomer(String role) throws Exception {
+        String jsonWithRole = validRegistrationJson().replace(
+                "}",
+                ",\"role\":\"%s\"}".formatted(role));
+
         mockMvc.perform(post("/api/v1/auth/register")
                         .contentType(APPLICATION_JSON)
-                        .content("""
-                                {"email":"synthetic.customer@example.invalid","password":"Synthetic-Password1","role":"%s"}
-                                """.formatted(role)))
+                        .content(jsonWithRole))
                 .andExpect(status().isCreated());
 
-        verify(userCreationService)
-                .createUser("synthetic.customer@example.invalid", "Synthetic-Password1", "CUSTOMER");
+        verify(customerRegistrationService).registerCustomer(validRegistrationRequest());
     }
 
     @Test
     void duplicateEmailReturnsGenericConflict() throws Exception {
-        when(userCreationService.createUser(
-                        "synthetic.customer@example.invalid",
-                        "Synthetic-Password1",
-                        "CUSTOMER"))
+        when(customerRegistrationService.registerCustomer(any(RegistrationRequest.class)))
                 .thenThrow(new UserCreationService.DuplicateEmailException());
 
         String response = mockMvc.perform(post("/api/v1/auth/register")
                         .contentType(APPLICATION_JSON)
-                        .content("""
-                                {"email":"synthetic.customer@example.invalid","password":"Synthetic-Password1"}
-                                """))
+                        .content(validRegistrationJson()))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.error").value("Registration could not be completed"))
                 .andReturn()
@@ -181,23 +278,38 @@ class SecurityConfigAuthorizationTest {
 
         assertFalse(response.contains("synthetic.customer@example.invalid"));
         assertFalse(response.contains("Synthetic-Password1"));
+        assertFalse(response.contains("912345678V"));
     }
 
     @Test
-    void invalidPasswordReturnsGenericValidationError() throws Exception {
-        when(userCreationService.createUser(
-                        "synthetic.customer@example.invalid",
-                        "weak",
-                        "CUSTOMER"))
+    void duplicateNicReturnsSameGenericConflict() throws Exception {
+        when(customerRegistrationService.registerCustomer(any(RegistrationRequest.class)))
+                .thenThrow(new CustomerRegistrationService.DuplicateNicException());
+
+        String response = mockMvc.perform(post("/api/v1/auth/register")
+                        .contentType(APPLICATION_JSON)
+                        .content(validRegistrationJson()))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error").value("Registration could not be completed"))
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+
+        assertFalse(response.contains("912345678V"));
+        assertFalse(response.contains("NIC"));
+    }
+
+    @Test
+    void invalidPasswordReturnsGenericValidationErrorWithPasswordFieldError() throws Exception {
+        when(customerRegistrationService.registerCustomer(any(RegistrationRequest.class)))
                 .thenThrow(new PasswordComplexityException());
 
         String response = mockMvc.perform(post("/api/v1/auth/register")
                         .contentType(APPLICATION_JSON)
-                        .content("""
-                                {"email":"synthetic.customer@example.invalid","password":"weak"}
-                                """))
+                        .content(validRegistrationJsonWithOverrides("password", "weak")))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value("Invalid registration request"))
+                .andExpect(jsonPath("$.fieldErrors.password").exists())
                 .andReturn()
                 .getResponse()
                 .getContentAsString();
@@ -205,41 +317,42 @@ class SecurityConfigAuthorizationTest {
         assertFalse(response.contains("weak"));
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {
-        "{}",
-        "{\"email\":\"synthetic.customer@example.invalid\"}",
-        "{\"password\":\"Synthetic-Password1\"}"
-    })
-    void missingRegistrationFieldsReturnValidationErrorsWithoutCallingService(String request)
-            throws Exception {
+    @Test
+    void missingRegistrationFieldsReturnAllFieldErrorsWithoutCallingService() throws Exception {
         String response = mockMvc.perform(post("/api/v1/auth/register")
                         .contentType(APPLICATION_JSON)
-                        .content(request))
+                        .content("{}"))
                 .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors.fullName").value("Full name is required"))
+                .andExpect(jsonPath("$.fieldErrors.nic").value("NIC is required"))
+                .andExpect(jsonPath("$.fieldErrors.dateOfBirth").value("Date of birth is required"))
+                .andExpect(jsonPath("$.fieldErrors.gender").value("Gender is required"))
+                .andExpect(jsonPath("$.fieldErrors.phone").value("Phone number is required"))
+                .andExpect(jsonPath("$.fieldErrors.email").value("Email is required"))
+                .andExpect(jsonPath("$.fieldErrors.address").value("Address is required"))
+                .andExpect(jsonPath("$.fieldErrors.password").value("Password is required"))
                 .andReturn()
                 .getResponse()
                 .getContentAsString();
 
         assertFalse(response.contains("Synthetic-Password1"));
-        verify(userCreationService, never()).createUser(any(), any(), any());
+        verify(customerRegistrationService, never()).registerCustomer(any());
     }
 
     @Test
-    void invalidEmailReturnsValidationErrorWithoutCallingService() throws Exception {
+    void invalidEmailReturnsFieldErrorWithoutCallingService() throws Exception {
         String response = mockMvc.perform(post("/api/v1/auth/register")
                         .contentType(APPLICATION_JSON)
-                        .content("""
-                                {"email":"not-an-email","password":"Synthetic-Password1"}
-                                """))
+                        .content(validRegistrationJsonWithOverrides("email", "not-an-email")))
                 .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors.email").value("Email must be valid"))
                 .andReturn()
                 .getResponse()
                 .getContentAsString();
 
         assertFalse(response.contains("not-an-email"));
         assertFalse(response.contains("Synthetic-Password1"));
-        verify(userCreationService, never()).createUser(any(), any(), any());
+        verify(customerRegistrationService, never()).registerCustomer(any());
     }
 
     @Test
@@ -465,5 +578,38 @@ class SecurityConfigAuthorizationTest {
                 .expirationTime(Date.from(TOKEN_EXPIRES_AT))
                 .claim("role", role)
                 .build();
+    }
+
+    private static RegistrationRequest validRegistrationRequest() {
+        return new RegistrationRequest(
+                "Synthetic Patient",
+                "912345678V",
+                "1991-05-14",
+                "FEMALE",
+                "0771234567",
+                "synthetic.customer@example.invalid",
+                "123 Synthetic Road, Colombo",
+                "Synthetic-Password1");
+    }
+
+    private static String validRegistrationJson() {
+        return """
+                {"fullName":"Synthetic Patient","nic":"912345678V","dateOfBirth":"1991-05-14","gender":"FEMALE","phone":"0771234567","email":"synthetic.customer@example.invalid","address":"123 Synthetic Road, Colombo","password":"Synthetic-Password1"}
+                """.trim();
+    }
+
+    private static String validRegistrationJsonWithOverrides(String field, String value) {
+        String fullName = "fullName".equals(field) ? value : "Synthetic Patient";
+        String nic = "nic".equals(field) ? value : "912345678V";
+        String dateOfBirth = "dateOfBirth".equals(field) ? value : "1991-05-14";
+        String gender = "gender".equals(field) ? value : "FEMALE";
+        String phone = "phone".equals(field) ? value : "0771234567";
+        String email = "email".equals(field) ? value : "synthetic.customer@example.invalid";
+        String address = "address".equals(field) ? value : "123 Synthetic Road, Colombo";
+        String password = "password".equals(field) ? value : "Synthetic-Password1";
+
+        return """
+                {"fullName":"%s","nic":"%s","dateOfBirth":"%s","gender":"%s","phone":"%s","email":"%s","address":"%s","password":"%s"}
+                """.formatted(fullName, nic, dateOfBirth, gender, phone, email, address, password).trim();
     }
 }

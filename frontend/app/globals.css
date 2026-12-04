@@ -601,7 +601,7 @@ button {
 
 .auth-card {
     width: 100%;
-    max-width: 440px;
+    max-width: 520px;
     background: white;
     border: 1px solid var(--border);
     border-radius: 15px;
@@ -626,21 +626,52 @@ button {
     gap: 12px;
 }
 
+.auth-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+}
+
+.auth-field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
 .auth-form label {
     font-size: 13px;
     font-weight: 600;
 }
 
-.auth-form input {
-    padding: 13px;
+.auth-form input,
+.auth-form select,
+.auth-form textarea {
+    width: 100%;
+    padding: 12px 13px;
     border: 1px solid var(--border);
     border-radius: 8px;
     outline: none;
+    background: #ffffff;
+    color: var(--text);
+}
+
+.auth-form > input {
     margin-bottom: 8px;
 }
 
-.auth-form input:focus {
+.auth-form textarea {
+    resize: vertical;
+    min-height: 70px;
+}
+
+.auth-form input:focus,
+.auth-form select:focus,
+.auth-form textarea:focus {
     border-color: var(--primary);
+}
+
+.auth-form .input-invalid {
+    border-color: #b91c1c;
 }
 
 .auth-form button:disabled {
@@ -649,13 +680,20 @@ button {
 }
 
 .auth-error,
+.auth-field-error,
 .auth-success,
 .auth-hint {
     font-size: 13px;
+    margin: 0;
 }
 
-.auth-error {
+.auth-error,
+.auth-field-error {
     color: #b91c1c;
+}
+
+.auth-field-error {
+    font-size: 12px;
 }
 
 .auth-success {
@@ -669,7 +707,6 @@ button {
 
 .auth-hint {
     color: var(--muted);
-    margin-top: -8px;
 }
 
 .auth-switch {
@@ -711,5 +748,13 @@ button {
 
     .public-header .primary-button {
         padding: 9px 12px;
+    }
+
+    .auth-row {
+        grid-template-columns: 1fr;
+    }
+
+    .auth-card {
+        padding: 24px 20px;
     }
 }

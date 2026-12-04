@@ -193,17 +193,111 @@ describe("authentication routes", () => {
     const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status: 201 }));
     vi.stubGlobal("fetch", fetchMock);
 
+    const payload = {
+      fullName: "Synthetic Patient",
+      nic: "912345678v",
+      dateOfBirth: "1991-05-14",
+      gender: "female",
+      phone: "0771234567",
+      email: "test@example.invalid",
+      address: "123 Synthetic Road, Colombo",
+      password: "Synthetic-Password1",
+      role: "ADMIN",
+    };
+
     const response = await routes.register.POST(validPost(
       "/api/v1/auth/register",
-      JSON.stringify({ email: "test@example.invalid", password: "synthetic" }),
+      JSON.stringify(payload),
     ));
 
     expect(response.status).toBe(201);
     expect(await response.json()).toMatchObject({ message: "Account created. Sign in to continue." });
+    expect(response.headers.get("cache-control")).toBe("no-store");
     expect(fetchMock).toHaveBeenCalledOnce();
     expect(String(fetchMock.mock.calls[0][0]))
       .toBe(`${LOCAL_BACKEND_URL}/auth/register`);
+    const forwardedBody = JSON.parse(String(fetchMock.mock.calls[0][1]?.body)) as Record<string, string>;
+    expect(forwardedBody).toEqual({
+      fullName: "Synthetic Patient",
+      nic: "912345678V",
+      dateOfBirth: "1991-05-14",
+      gender: "FEMALE",
+      phone: "0771234567",
+      email: "test@example.invalid",
+      address: "123 Synthetic Road, Colombo",
+      password: "Synthetic-Password1",
+    });
+    expect(forwardedBody).not.toHaveProperty("role");
     expect(responseCookies(response)).toEqual([]);
+  });
+
+  it("rejects invalid registration fields in the BFF with field-level errors before forwarding", async () => {
+    const routes = await loadRoutes();
+    const fetchMock = vi.fn<typeof fetch>();
+    vi.stubGlobal("fetch", fetchMock);
+
+    const response = await routes.register.POST(validPost(
+      "/api/v1/auth/register",
+      JSON.stringify({
+        fullName: "A",
+        nic: "12345",
+        dateOfBirth: "2099-01-01",
+        gender: "UNKNOWN",
+        phone: "0112345678",
+        email: "invalid-email",
+        address: "123",
+        password: "weak",
+      }),
+    ));
+    const body = await response.json() as { error: string; fieldErrors: Record<string, string> };
+
+    expect(response.status).toBe(400);
+    expect(body.error).toBe("Invalid registration request");
+    expect(body.fieldErrors).toMatchObject({
+      fullName: expect.any(String),
+      nic: expect.any(String),
+      dateOfBirth: expect.any(String),
+      gender: expect.any(String),
+      phone: expect.any(String),
+      email: expect.any(String),
+      address: expect.any(String),
+      password: expect.any(String),
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("forwards sanitized backend field errors on 400 and generic conflict on 409", async () => {
+    const routes = await loadRoutes();
+    const validPayload = JSON.stringify({
+      fullName: "Synthetic Patient",
+      nic: "199123456789",
+      dateOfBirth: "1991-05-14",
+      gender: "MALE",
+      phone: "0771234567",
+      email: "test@example.invalid",
+      address: "123 Synthetic Road, Colombo",
+      password: "Synthetic-Password1",
+    });
+    const fetchMock = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(responseWithJson({
+        error: "Invalid registration request",
+        fieldErrors: { nic: "NIC must be valid", internalField: "should-be-stripped" },
+      }, 400))
+      .mockResolvedValueOnce(responseWithJson({ error: "Registration could not be completed" }, 409));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const badRequest = await routes.register.POST(validPost("/api/v1/auth/register", validPayload));
+    const conflict = await routes.register.POST(validPost("/api/v1/auth/register", validPayload));
+
+    expect(badRequest.status).toBe(400);
+    expect(await badRequest.json()).toEqual({
+      error: "Invalid registration request",
+      fieldErrors: { nic: "NIC must be valid" },
+    });
+    expect(conflict.status).toBe(409);
+    expect(await conflict.json()).toEqual({
+      error: "Registration could not be completed",
+    });
   });
 
   it("logs in with a bounded session cookie and server-side token validation", async () => {
