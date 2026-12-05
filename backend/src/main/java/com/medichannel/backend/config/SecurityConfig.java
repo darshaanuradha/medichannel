@@ -37,6 +37,12 @@ public class SecurityConfig {
                         .authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/v1/health", "/api/v1/db-health")
                         .permitAll()
+                        .requestMatchers(
+                                HttpMethod.GET,
+                                "/api/v1/public/specialisations",
+                                "/api/v1/public/doctors",
+                                "/api/v1/public/sessions/*")
+                        .permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/customers/me/profile")
                         .hasRole("CUSTOMER")
                         .requestMatchers(HttpMethod.PUT, "/api/v1/customers/me/profile")

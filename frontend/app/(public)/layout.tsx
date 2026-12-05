@@ -19,6 +19,7 @@ export default function PublicLayout({
 
                 <nav>
                     <Link href="/">Home</Link>
+                    <a href="#find-doctors">Find Doctors</a>
                     <Link href="/login">Login</Link>
 
                     <Link href="/register" className="primary-button">

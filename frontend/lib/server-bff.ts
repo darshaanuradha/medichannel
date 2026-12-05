@@ -142,18 +142,23 @@ function isAllowedBackendUrl(configuredUrl: string): boolean {
 }
 
 function isAllowedBackendPath(path: string): boolean {
-  return /^(?:auth\/(?:login|register|me|logout)|customers\/me\/profile|crud-tests(?:\/[1-9]\d{0,18})?)$/.test(path);
+  return /^(?:auth\/(?:login|register|me|logout)|customers\/me\/profile|public\/(?:doctors|specialisations|sessions\/[1-9]\d{0,18})|crud-tests(?:\/[1-9]\d{0,18})?)$/.test(path);
 }
 
 export async function requestBackend(
   path: string,
   init: RequestInit = {},
+  query?: URLSearchParams,
 ): Promise<Response> {
   let url: URL;
   try {
     url = backendUrl(path);
   } catch {
     throw new BackendConfigurationError();
+  }
+
+  if (query && query.size > 0) {
+    url.search = query.toString();
   }
 
   try {

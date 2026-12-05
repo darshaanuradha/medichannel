@@ -20,10 +20,16 @@ import com.medichannel.backend.controller.AuthenticationController;
 import com.medichannel.backend.controller.CrudTestController;
 import com.medichannel.backend.controller.CustomerProfileController;
 import com.medichannel.backend.controller.HealthController;
+import com.medichannel.backend.controller.PublicDiscoveryController;
 import com.medichannel.backend.dto.AuthenticationResult;
 import com.medichannel.backend.dto.CustomerProfileResponse;
 import com.medichannel.backend.dto.CustomerProfileUpdateRequest;
 import com.medichannel.backend.dto.LoginRequest;
+import com.medichannel.backend.dto.PublicDoctorDiscoveryItemResponse;
+import com.medichannel.backend.dto.PublicDoctorSearchResponse;
+import com.medichannel.backend.dto.PublicSessionDetailResponse;
+import com.medichannel.backend.dto.PublicSessionSummaryResponse;
+import com.medichannel.backend.dto.PublicSpecialisationResponse;
 import com.medichannel.backend.dto.RegistrationRequest;
 import com.medichannel.backend.exception.PasswordComplexityException;
 import com.medichannel.backend.service.AuthenticationService;
@@ -31,6 +37,7 @@ import com.medichannel.backend.service.CrudTestService;
 import com.medichannel.backend.service.CustomerProfileService;
 import com.medichannel.backend.service.CustomerRegistrationService;
 import com.medichannel.backend.service.JwtService;
+import com.medichannel.backend.service.PublicDiscoveryService;
 import com.medichannel.backend.service.RevokedTokenService;
 import com.medichannel.backend.service.UserCreationService;
 import com.nimbusds.jwt.JWTClaimsSet;
@@ -52,6 +59,7 @@ import org.springframework.test.web.servlet.MockMvc;
 @WebMvcTest(controllers = {
         AuthenticationController.class,
         CustomerProfileController.class,
+        PublicDiscoveryController.class,
         HealthController.class,
         CrudTestController.class
 })
@@ -74,6 +82,9 @@ class SecurityConfigAuthorizationTest {
 
     @MockitoBean
     private CustomerProfileService customerProfileService;
+
+    @MockitoBean
+    private PublicDiscoveryService publicDiscoveryService;
 
     @MockitoBean
     private RevokedTokenService revokedTokenService;
@@ -745,6 +756,125 @@ class SecurityConfigAuthorizationTest {
 
         assertFalse(conflictResponse.contains("912345678V"));
         assertFalse(conflictResponse.contains("synthetic.customer@example.invalid"));
+    }
+
+    @Test
+    void publicDiscoveryEndpointsAreAccessibleAnonymouslyAndOmitRoomForOnlineSessions()
+            throws Exception {
+        when(publicDiscoveryService.listActiveSpecialisations()).thenReturn(List.of(
+                new PublicSpecialisationResponse(1L, "Cardiology", "Heart care")));
+
+        PublicSessionSummaryResponse onlineSummary = new PublicSessionSummaryResponse(
+                20L,
+                java.time.LocalDate.of(2026, 12, 12),
+                java.time.LocalTime.of(18, 0),
+                java.time.LocalTime.of(20, 0),
+                "ONLINE",
+                null,
+                null,
+                new java.math.BigDecimal("4000.00"),
+                "OPEN",
+                12,
+                10,
+                0,
+                10,
+                true,
+                java.time.OffsetDateTime.parse("2026-12-12T17:30:00+05:30"));
+
+        when(publicDiscoveryService.searchDoctors(
+                        "Perera", "Cardiology", "2026-12-12", "ONLINE", 0, 10, "name_asc"))
+                .thenReturn(new PublicDoctorSearchResponse(
+                        List.of(new PublicDoctorDiscoveryItemResponse(
+                                10L,
+                                "Dr. Nimal Perera",
+                                "SLMC-SYN-1001",
+                                1L,
+                                "Cardiology",
+                                "MBBS, MD",
+                                new java.math.BigDecimal("4500.00"),
+                                "Fictional bio",
+                                List.of(onlineSummary))),
+                        0,
+                        10,
+                        1,
+                        1,
+                        false,
+                        false));
+
+        when(publicDiscoveryService.getPublicSession(20L))
+                .thenReturn(new PublicSessionDetailResponse(
+                        20L,
+                        10L,
+                        "Dr. Nimal Perera",
+                        "SLMC-SYN-1001",
+                        1L,
+                        "Cardiology",
+                        "MBBS, MD",
+                        java.time.LocalDate.of(2026, 12, 12),
+                        java.time.LocalTime.of(18, 0),
+                        java.time.LocalTime.of(20, 0),
+                        "ONLINE",
+                        null,
+                        null,
+                        new java.math.BigDecimal("4000.00"),
+                        "OPEN",
+                        12,
+                        10,
+                        0,
+                        10,
+                        true,
+                        java.time.OffsetDateTime.parse("2026-12-12T17:30:00+05:30")));
+
+        mockMvc.perform(get("/api/v1/public/specialisations"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].name").value("Cardiology"));
+
+        String doctorsResponse = mockMvc.perform(get("/api/v1/public/doctors")
+                        .param("name", "Perera")
+                        .param("specialisation", "Cardiology")
+                        .param("date", "2026-12-12")
+                        .param("sessionType", "ONLINE")
+                        .param("page", "0")
+                        .param("size", "10")
+                        .param("sort", "name_asc"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].displayName").value("Dr. Nimal Perera"))
+                .andExpect(jsonPath("$.items[0].sessions[0].roomNumber").doesNotExist())
+                .andExpect(jsonPath("$.items[0].sessions[0].numbersRemaining").value(10))
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+
+        assertFalse(doctorsResponse.contains("passwordHash"));
+        assertFalse(doctorsResponse.contains("email"));
+        assertFalse(doctorsResponse.contains("nic"));
+
+        mockMvc.perform(get("/api/v1/public/sessions/20"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.sessionType").value("ONLINE"))
+                .andExpect(jsonPath("$.roomNumber").doesNotExist())
+                .andExpect(jsonPath("$.numbersRemaining").value(10));
+    }
+
+    @Test
+    void publicDiscoveryReturnsBadRequestForInvalidFiltersAndNotFoundForMissingSession()
+            throws Exception {
+        when(publicDiscoveryService.searchDoctors(any(), any(), any(), any(), any(), any(), any()))
+                .thenThrow(new PublicDiscoveryService.InvalidDiscoveryFilterException(
+                        "Session type must be PHYSICAL or ONLINE"));
+        when(publicDiscoveryService.getPublicSession(999L))
+                .thenThrow(new PublicDiscoveryService.SessionNotFoundException());
+
+        mockMvc.perform(get("/api/v1/public/doctors").param("sessionType", "INVALID"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("Session type must be PHYSICAL or ONLINE"));
+
+        mockMvc.perform(get("/api/v1/public/sessions/999"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error").value("Session was not found"));
+
+        mockMvc.perform(get("/api/v1/public/sessions/not-a-number"))
+                .andExpect(status().isBadRequest());
     }
 
     private static CustomerProfileResponse sampleProfileResponse() {

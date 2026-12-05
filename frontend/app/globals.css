@@ -776,6 +776,376 @@ button {
     opacity: 0.6;
 }
 
+/* Public Doctor & Session Discovery */
+
+.discovery-section {
+    max-width: 1200px;
+    margin: 0 auto 60px;
+    padding: 0 5%;
+}
+
+.discovery-header h2 {
+    font-size: 28px;
+    margin: 0 0 8px;
+}
+
+.discovery-header p {
+    color: var(--muted);
+    margin: 0 0 24px;
+    font-size: 15px;
+}
+
+.discovery-filters {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr)) auto;
+    gap: 12px;
+    align-items: end;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 15px;
+    padding: 20px;
+    margin-bottom: 24px;
+    box-shadow: 0 8px 24px rgba(15, 23, 42, 0.04);
+}
+
+.discovery-filter-field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.discovery-filter-field label {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--muted);
+}
+
+.discovery-filter-field input,
+.discovery-filter-field select {
+    width: 100%;
+    padding: 10px 12px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: #ffffff;
+    color: var(--text);
+    font-size: 14px;
+}
+
+.discovery-filter-field input:focus,
+.discovery-filter-field select:focus {
+    outline: none;
+    border-color: var(--primary);
+}
+
+.discovery-filter-actions {
+    display: flex;
+    gap: 8px;
+}
+
+.discovery-count {
+    font-size: 13px;
+    color: var(--muted);
+    margin: 0 0 16px;
+}
+
+.discovery-status {
+    color: var(--muted);
+    font-size: 14px;
+    margin: 0;
+}
+
+.discovery-state-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 15px;
+    padding: 32px;
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+}
+
+.doctor-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px;
+}
+
+.doctor-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    box-shadow: 0 8px 24px rgba(15, 23, 42, 0.04);
+}
+
+.doctor-card-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 12px;
+}
+
+.doctor-card-header h3 {
+    margin: 0 0 4px;
+    font-size: 19px;
+}
+
+.doctor-meta {
+    margin: 0;
+    color: var(--muted);
+    font-size: 13px;
+}
+
+.doctor-bio {
+    margin: 0;
+    font-size: 14px;
+    line-height: 1.5;
+    color: var(--text);
+}
+
+.doctor-fee {
+    margin: 0;
+    font-size: 14px;
+}
+
+.spec-badge {
+    display: inline-block;
+    padding: 5px 10px;
+    border-radius: 999px;
+    background: #eaf1ff;
+    color: var(--primary);
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.doctor-sessions h4 {
+    margin: 4px 0 10px;
+    font-size: 13px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: var(--muted);
+}
+
+.session-list {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.session-item {
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px 14px;
+    background: #f8fafc;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.session-item-top,
+.session-item-footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.session-date {
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.session-item-meta {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    flex-wrap: wrap;
+    font-size: 13px;
+    color: var(--muted);
+}
+
+.type-badge,
+.availability-badge {
+    display: inline-block;
+    padding: 3px 8px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 700;
+}
+
+.type-physical {
+    background: #e0f2fe;
+    color: #0369a1;
+}
+
+.type-online {
+    background: #ede9fe;
+    color: #6d28d9;
+}
+
+.availability-open {
+    background: #dcfce7;
+    color: #166534;
+}
+
+.availability-full {
+    background: #fee2e2;
+    color: #991b1b;
+}
+
+.session-status-text {
+    font-size: 12px;
+    color: var(--muted);
+}
+
+.link-button {
+    background: none;
+    border: none;
+    padding: 0;
+    color: var(--primary);
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.link-button:hover {
+    text-decoration: underline;
+}
+
+.discovery-pagination {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 16px;
+    margin-top: 28px;
+}
+
+.pagination-label {
+    font-size: 14px;
+    color: var(--muted);
+}
+
+.modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.45);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    z-index: 100;
+}
+
+.modal-card {
+    width: 100%;
+    max-width: 540px;
+    background: var(--surface);
+    border-radius: 16px;
+    padding: 24px 28px;
+    box-shadow: 0 20px 50px rgba(15, 23, 42, 0.2);
+}
+
+.modal-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 16px;
+}
+
+.modal-header h3 {
+    margin: 0;
+    font-size: 20px;
+}
+
+.modal-close {
+    background: transparent;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    width: 32px;
+    height: 32px;
+    color: var(--muted);
+}
+
+.session-detail-body {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.session-detail-heading {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+}
+
+.session-detail-heading h4 {
+    margin: 0;
+    font-size: 18px;
+}
+
+.detail-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    margin: 8px 0;
+    padding: 14px;
+    border-radius: 12px;
+    background: #f8fafc;
+    border: 1px solid var(--border);
+}
+
+.detail-grid dt {
+    font-size: 11px;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 4px;
+}
+
+.detail-grid dd {
+    margin: 0;
+    font-size: 14px;
+}
+
+.booking-status-note {
+    margin: 4px 0 8px;
+    font-size: 13px;
+    color: var(--muted);
+}
+
+.modal-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+    margin-top: 8px;
+}
+
+@media (max-width: 1024px) {
+    .discovery-filters {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .doctor-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media (max-width: 640px) {
+    .discovery-filters,
+    .detail-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
 @media (max-width: 768px) {
     .hero {
         grid-template-columns: 1fr;
