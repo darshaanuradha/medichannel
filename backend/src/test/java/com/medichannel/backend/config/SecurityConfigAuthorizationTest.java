@@ -18,13 +18,17 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.medichannel.backend.controller.AuthenticationController;
 import com.medichannel.backend.controller.CrudTestController;
+import com.medichannel.backend.controller.CustomerProfileController;
 import com.medichannel.backend.controller.HealthController;
 import com.medichannel.backend.dto.AuthenticationResult;
+import com.medichannel.backend.dto.CustomerProfileResponse;
+import com.medichannel.backend.dto.CustomerProfileUpdateRequest;
 import com.medichannel.backend.dto.LoginRequest;
 import com.medichannel.backend.dto.RegistrationRequest;
 import com.medichannel.backend.exception.PasswordComplexityException;
 import com.medichannel.backend.service.AuthenticationService;
 import com.medichannel.backend.service.CrudTestService;
+import com.medichannel.backend.service.CustomerProfileService;
 import com.medichannel.backend.service.CustomerRegistrationService;
 import com.medichannel.backend.service.JwtService;
 import com.medichannel.backend.service.RevokedTokenService;
@@ -47,6 +51,7 @@ import org.springframework.test.web.servlet.MockMvc;
 
 @WebMvcTest(controllers = {
         AuthenticationController.class,
+        CustomerProfileController.class,
         HealthController.class,
         CrudTestController.class
 })
@@ -66,6 +71,9 @@ class SecurityConfigAuthorizationTest {
 
     @MockitoBean
     private CustomerRegistrationService customerRegistrationService;
+
+    @MockitoBean
+    private CustomerProfileService customerProfileService;
 
     @MockitoBean
     private RevokedTokenService revokedTokenService;
@@ -569,6 +577,191 @@ class SecurityConfigAuthorizationTest {
         mockMvc.perform(get("/api/v1/not-mapped")
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void customerProfileRequiresAuthentication() throws Exception {
+        mockMvc.perform(get("/api/v1/customers/me/profile"))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(put("/api/v1/customers/me/profile")
+                        .contentType(APPLICATION_JSON)
+                        .content(validProfileUpdateJson()))
+                .andExpect(status().isUnauthorized());
+
+        verify(customerProfileService, never()).getProfile(any());
+        verify(customerProfileService, never()).updateProfile(any(), any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"ADMIN", "DOCTOR", "MANAGER"})
+    void nonCustomerRolesAreDeniedAccessToCustomerProfile(String role) throws Exception {
+        String token = "synthetic-" + role;
+        when(jwtService.validateToken(token)).thenReturn(claims(role));
+        when(revokedTokenService.isRevoked("synthetic-jti")).thenReturn(false);
+
+        mockMvc.perform(get("/api/v1/customers/me/profile")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(put("/api/v1/customers/me/profile")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(APPLICATION_JSON)
+                        .content(validProfileUpdateJson()))
+                .andExpect(status().isForbidden());
+
+        verify(customerProfileService, never()).getProfile(any());
+        verify(customerProfileService, never()).updateProfile(any(), any());
+    }
+
+    @Test
+    void crossUserProfileRouteIsDeniedEvenForAuthenticatedCustomer() throws Exception {
+        String token = "synthetic-customer";
+        when(jwtService.validateToken(token)).thenReturn(claims("CUSTOMER"));
+        when(revokedTokenService.isRevoked("synthetic-jti")).thenReturn(false);
+
+        mockMvc.perform(get("/api/v1/customers/99/profile")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(put("/api/v1/customers/99/profile")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(APPLICATION_JSON)
+                        .content(validProfileUpdateJson()))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void authenticatedCustomerReadsOwnProfileWithNoStoreHeader() throws Exception {
+        String token = "synthetic-customer";
+        when(jwtService.validateToken(token)).thenReturn(claims("CUSTOMER"));
+        when(revokedTokenService.isRevoked("synthetic-jti")).thenReturn(false);
+        when(customerProfileService.getProfile(42L)).thenReturn(sampleProfileResponse());
+
+        String response = mockMvc.perform(get("/api/v1/customers/me/profile")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header()
+                        .string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.fullName").value("Synthetic Patient"))
+                .andExpect(jsonPath("$.nic").value("912345678V"))
+                .andExpect(jsonPath("$.dateOfBirth").value("1991-05-14"))
+                .andExpect(jsonPath("$.gender").value("FEMALE"))
+                .andExpect(jsonPath("$.phone").value("0771234567"))
+                .andExpect(jsonPath("$.email").value("synthetic.customer@example.invalid"))
+                .andExpect(jsonPath("$.address").value("123 Synthetic Road, Colombo"))
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+
+        assertFalse(response.contains("passwordHash"));
+        assertFalse(response.contains("Ciphertext"));
+        assertFalse(response.contains("Hmac"));
+        verify(customerProfileService).getProfile(42L);
+    }
+
+    @Test
+    void authenticatedCustomerUpdatesOwnProfileIgnoringSuppliedUserIdOrRole() throws Exception {
+        String token = "synthetic-customer";
+        when(jwtService.validateToken(token)).thenReturn(claims("CUSTOMER"));
+        when(revokedTokenService.isRevoked("synthetic-jti")).thenReturn(false);
+        CustomerProfileUpdateRequest expected = new CustomerProfileUpdateRequest(
+                "Synthetic Patient",
+                "912345678V",
+                "1991-05-14",
+                "FEMALE",
+                "0771234567",
+                "synthetic.customer@example.invalid",
+                "123 Synthetic Road, Colombo");
+        when(customerProfileService.updateProfile(42L, expected))
+                .thenReturn(sampleProfileResponse());
+
+        String bodyWithSpoofedId = validProfileUpdateJson().replace(
+                "}",
+                ",\"userId\":999,\"customerId\":999,\"role\":\"ADMIN\"}");
+
+        mockMvc.perform(put("/api/v1/customers/me/profile")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(APPLICATION_JSON)
+                        .content(bodyWithSpoofedId))
+                .andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header()
+                        .string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.fullName").value("Synthetic Patient"));
+
+        verify(customerProfileService).updateProfile(42L, expected);
+    }
+
+    @Test
+    void invalidProfileUpdateReturnsFieldErrorsWithoutCallingService() throws Exception {
+        String token = "synthetic-customer";
+        when(jwtService.validateToken(token)).thenReturn(claims("CUSTOMER"));
+        when(revokedTokenService.isRevoked("synthetic-jti")).thenReturn(false);
+
+        String response = mockMvc.perform(put("/api/v1/customers/me/profile")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {"fullName":"A","nic":"bad-nic","dateOfBirth":"2099-01-01","gender":"INVALID","phone":"0112345678","email":"bad-email","address":"123"}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors.fullName").exists())
+                .andExpect(jsonPath("$.fieldErrors.nic").exists())
+                .andExpect(jsonPath("$.fieldErrors.dateOfBirth").exists())
+                .andExpect(jsonPath("$.fieldErrors.gender").exists())
+                .andExpect(jsonPath("$.fieldErrors.phone").exists())
+                .andExpect(jsonPath("$.fieldErrors.email").exists())
+                .andExpect(jsonPath("$.fieldErrors.address").exists())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+
+        assertFalse(response.contains("bad-nic"));
+        assertFalse(response.contains("bad-email"));
+        verify(customerProfileService, never()).updateProfile(any(), any());
+    }
+
+    @Test
+    void profileNotFoundAndConflictReturnSafeGenericErrors() throws Exception {
+        String token = "synthetic-customer";
+        when(jwtService.validateToken(token)).thenReturn(claims("CUSTOMER"));
+        when(revokedTokenService.isRevoked("synthetic-jti")).thenReturn(false);
+        when(customerProfileService.getProfile(42L))
+                .thenThrow(new CustomerProfileService.ProfileNotFoundException());
+        when(customerProfileService.updateProfile(any(), any()))
+                .thenThrow(new CustomerProfileService.ProfileConflictException());
+
+        mockMvc.perform(get("/api/v1/customers/me/profile")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error").value("Customer profile was not found"));
+
+        String conflictResponse = mockMvc.perform(put("/api/v1/customers/me/profile")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(APPLICATION_JSON)
+                        .content(validProfileUpdateJson()))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error").value("Profile could not be updated"))
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+
+        assertFalse(conflictResponse.contains("912345678V"));
+        assertFalse(conflictResponse.contains("synthetic.customer@example.invalid"));
+    }
+
+    private static CustomerProfileResponse sampleProfileResponse() {
+        return new CustomerProfileResponse(
+                "Synthetic Patient",
+                "912345678V",
+                "1991-05-14",
+                "FEMALE",
+                "0771234567",
+                "synthetic.customer@example.invalid",
+                "123 Synthetic Road, Colombo");
+    }
+
+    private static String validProfileUpdateJson() {
+        return """
+                {"fullName":"Synthetic Patient","nic":"912345678V","dateOfBirth":"1991-05-14","gender":"FEMALE","phone":"0771234567","email":"synthetic.customer@example.invalid","address":"123 Synthetic Road, Colombo"}
+                """.trim();
     }
 
     private static JWTClaimsSet claims(String role) {

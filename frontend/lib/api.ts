@@ -1,5 +1,20 @@
-
 const API_URL = "/api/v1";
+
+export class ApiRequestError extends Error {
+    readonly status: number;
+    readonly fieldErrors?: Record<string, string>;
+
+    constructor(
+        message: string,
+        status: number,
+        fieldErrors?: Record<string, string>,
+    ) {
+        super(message);
+        this.name = "ApiRequestError";
+        this.status = status;
+        this.fieldErrors = fieldErrors;
+    }
+}
 
 async function apiRequest<T>(
     endpoint: string,
@@ -14,7 +29,10 @@ async function apiRequest<T>(
         });
         const csrfBody: unknown = await csrf.json().catch(() => null);
         if (!csrf.ok || !isCsrfResponse(csrfBody)) {
-            throw new Error("Unable to start a secure request. Please try again.");
+            throw new ApiRequestError(
+                "Unable to start a secure request. Please try again.",
+                csrf.status || 500,
+            );
         }
         headers.set("X-CSRF-Token", csrfBody.csrfToken);
     }
@@ -31,15 +49,21 @@ async function apiRequest<T>(
 
     if (!response.ok) {
         let message = `API Error: ${response.status}`;
+        let fieldErrors: Record<string, string> | undefined;
 
         try {
-            const errorData = await response.json();
-            message = errorData.error || message;
+            const errorData: unknown = await response.json();
+            if (errorData && typeof errorData === "object") {
+                if ("error" in errorData && typeof errorData.error === "string" && errorData.error) {
+                    message = errorData.error;
+                }
+                fieldErrors = extractFieldErrors(errorData);
+            }
         } catch {
             // Keep the default error message.
         }
 
-        throw new Error(message);
+        throw new ApiRequestError(message, response.status, fieldErrors);
     }
 
     if (response.status === 204) {
@@ -79,4 +103,24 @@ function isCsrfResponse(value: unknown): value is { csrfToken: string } {
         && "csrfToken" in value
         && typeof value.csrfToken === "string"
         && value.csrfToken.length > 0;
+}
+
+function extractFieldErrors(value: unknown): Record<string, string> | undefined {
+    if (!value || typeof value !== "object" || !("fieldErrors" in value)) {
+        return undefined;
+    }
+    const raw = (value as { fieldErrors: unknown }).fieldErrors;
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+        return undefined;
+    }
+
+    const result: Record<string, string> = {};
+    let hasEntries = false;
+    for (const [key, entry] of Object.entries(raw as Record<string, unknown>)) {
+        if (typeof entry === "string" && entry.trim().length > 0) {
+            result[key] = entry.trim();
+            hasEntries = true;
+        }
+    }
+    return hasEntries ? result : undefined;
 }
