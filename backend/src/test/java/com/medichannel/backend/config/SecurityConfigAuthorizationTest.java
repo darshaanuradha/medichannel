@@ -25,6 +25,9 @@ import com.medichannel.backend.controller.PublicDiscoveryController;
 import com.medichannel.backend.dto.AppointmentBookingRequest;
 import com.medichannel.backend.dto.AppointmentBookingResponse;
 import com.medichannel.backend.dto.AuthenticationResult;
+import com.medichannel.backend.dto.CustomerAppointmentDetailResponse;
+import com.medichannel.backend.dto.CustomerAppointmentPageResponse;
+import com.medichannel.backend.dto.CustomerAppointmentSummaryResponse;
 import com.medichannel.backend.dto.CustomerProfileResponse;
 import com.medichannel.backend.dto.CustomerProfileUpdateRequest;
 import com.medichannel.backend.dto.LoginRequest;
@@ -38,6 +41,7 @@ import com.medichannel.backend.exception.PasswordComplexityException;
 import com.medichannel.backend.service.AppointmentBookingService;
 import com.medichannel.backend.service.AuthenticationService;
 import com.medichannel.backend.service.CrudTestService;
+import com.medichannel.backend.service.CustomerAppointmentQueryService;
 import com.medichannel.backend.service.CustomerProfileService;
 import com.medichannel.backend.service.CustomerRegistrationService;
 import com.medichannel.backend.service.JwtService;
@@ -93,6 +97,9 @@ class SecurityConfigAuthorizationTest {
 
     @MockitoBean
     private AppointmentBookingService appointmentBookingService;
+
+    @MockitoBean
+    private CustomerAppointmentQueryService customerAppointmentQueryService;
 
     @MockitoBean
     private RevokedTokenService revokedTokenService;
@@ -997,6 +1004,120 @@ class SecurityConfigAuthorizationTest {
                                 """))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.error").value("This session is full"));
+    }
+
+    @Test
+    void customerAppointmentHistoryRequiresCustomerRoleAndEnforcesOwnership() throws Exception {
+        mockMvc.perform(get("/api/v1/appointments/me"))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/v1/appointments/me/501"))
+                .andExpect(status().isUnauthorized());
+
+        String managerToken = "synthetic-manager";
+        when(jwtService.validateToken(managerToken)).thenReturn(claims("MANAGER"));
+        when(revokedTokenService.isRevoked("synthetic-jti")).thenReturn(false);
+
+        mockMvc.perform(get("/api/v1/appointments/me")
+                        .header("Authorization", "Bearer " + managerToken))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/v1/appointments/me/501")
+                        .header("Authorization", "Bearer " + managerToken))
+                .andExpect(status().isForbidden());
+
+        verify(customerAppointmentQueryService, never()).listMyAppointments(any(), any(), any(), any());
+        verify(customerAppointmentQueryService, never()).getMyAppointmentDetail(any(), any());
+    }
+
+    @Test
+    void authenticatedCustomerReadsOwnAppointmentHistoryQueueAndDetail() throws Exception {
+        String token = "synthetic-customer";
+        when(jwtService.validateToken(token)).thenReturn(claims("CUSTOMER"));
+        when(revokedTokenService.isRevoked("synthetic-jti")).thenReturn(false);
+
+        CustomerAppointmentSummaryResponse item = new CustomerAppointmentSummaryResponse(
+                501L,
+                "MC-20261210-20-04-ABC123",
+                20L,
+                10L,
+                "Dr. Nimal Perera",
+                "Cardiology",
+                java.time.LocalDate.of(2026, 12, 10),
+                java.time.LocalTime.of(10, 0),
+                java.time.LocalTime.of(12, 0),
+                "PHYSICAL",
+                "C-204",
+                "2nd Floor",
+                4,
+                java.time.LocalTime.of(10, 30),
+                java.time.OffsetDateTime.parse("2026-12-10T10:30:00+05:30"),
+                new java.math.BigDecimal("4500.00"),
+                "BOOKED",
+                "PENDING",
+                "IN_PROGRESS",
+                0,
+                2,
+                1,
+                java.time.OffsetDateTime.parse("2026-12-09T08:00:00+05:30"),
+                null);
+
+        when(customerAppointmentQueryService.listMyAppointments(42L, "upcoming", 0, 10))
+                .thenReturn(new CustomerAppointmentPageResponse(
+                        List.of(item), "upcoming", 0, 10, 1, 1, false, false, 3, 1, 2, 2));
+
+        when(customerAppointmentQueryService.getMyAppointmentDetail(42L, 501L))
+                .thenReturn(new CustomerAppointmentDetailResponse(
+                        501L,
+                        "MC-20261210-20-04-ABC123",
+                        20L,
+                        10L,
+                        "Dr. Nimal Perera",
+                        "SLMC-SYN-1001",
+                        "Cardiology",
+                        "MBBS, MD",
+                        java.time.LocalDate.of(2026, 12, 10),
+                        java.time.LocalTime.of(10, 0),
+                        java.time.LocalTime.of(12, 0),
+                        "PHYSICAL",
+                        "C-204",
+                        "2nd Floor",
+                        4,
+                        java.time.LocalTime.of(10, 30),
+                        java.time.OffsetDateTime.parse("2026-12-10T10:30:00+05:30"),
+                        new java.math.BigDecimal("4500.00"),
+                        "BOOKED",
+                        "PENDING",
+                        "IN_PROGRESS",
+                        0,
+                        2,
+                        1,
+                        "Synthetic own reason",
+                        java.time.OffsetDateTime.parse("2026-12-09T08:00:00+05:30"),
+                        null));
+
+        when(customerAppointmentQueryService.getMyAppointmentDetail(42L, 999L))
+                .thenThrow(new CustomerAppointmentQueryService.AppointmentNotFoundException());
+
+        mockMvc.perform(get("/api/v1/appointments/me")
+                        .header("Authorization", "Bearer " + token)
+                        .param("view", "upcoming")
+                        .param("page", "0")
+                        .param("size", "10"))
+                .andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header()
+                        .string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.items[0].nowServingNumber").value(2))
+                .andExpect(jsonPath("$.items[0].patientsAhead").value(1))
+                .andExpect(jsonPath("$.upcomingCount").value(1));
+
+        mockMvc.perform(get("/api/v1/appointments/me/501")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.reason").value("Synthetic own reason"));
+
+        mockMvc.perform(get("/api/v1/appointments/me/999")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error").value("Appointment was not found"));
     }
 
     private static CustomerProfileResponse sampleProfileResponse() {

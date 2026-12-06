@@ -29,10 +29,12 @@ interface SelectedSessionContext {
 
 interface BookAppointmentFlowProps {
   initialSessionId?: number | null;
+  onBooked?: () => void;
 }
 
 export default function BookAppointmentFlow({
   initialSessionId = null,
+  onBooked,
 }: BookAppointmentFlowProps) {
   const [specialisations, setSpecialisations] = useState<PublicSpecialisation[]>([]);
   const [nameFilter, setNameFilter] = useState("");
@@ -180,6 +182,7 @@ export default function BookAppointmentFlow({
       setSelected(null);
       setLoading(true);
       setRefreshNonce((current) => current + 1);
+      onBooked?.();
     } catch (requestError) {
       if (requestError instanceof ApiRequestError) {
         const serverFieldErrors = sanitizeBookingFieldErrors(requestError.fieldErrors);
