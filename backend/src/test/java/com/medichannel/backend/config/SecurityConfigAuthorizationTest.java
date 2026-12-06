@@ -19,7 +19,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.medichannel.backend.controller.AppointmentController;
 import com.medichannel.backend.controller.AuthenticationController;
 import com.medichannel.backend.controller.ConsultationController;
+import com.medichannel.backend.controller.ConsultationSummaryController;
 import com.medichannel.backend.controller.CrudTestController;
+import com.medichannel.backend.controller.CustomerFeedbackController;
 import com.medichannel.backend.controller.CustomerProfileController;
 import com.medichannel.backend.controller.HealthController;
 import com.medichannel.backend.controller.PublicDiscoveryController;
@@ -32,6 +34,8 @@ import com.medichannel.backend.dto.CustomerAppointmentDetailResponse;
 import com.medichannel.backend.dto.CustomerAppointmentPageResponse;
 import com.medichannel.backend.dto.CustomerAppointmentSummaryResponse;
 import com.medichannel.backend.dto.CustomerConsultationRoomResponse;
+import com.medichannel.backend.dto.CustomerConsultationSummaryResponse;
+import com.medichannel.backend.dto.CustomerFeedbackResponse;
 import com.medichannel.backend.dto.CustomerProfileResponse;
 import com.medichannel.backend.dto.CustomerProfileUpdateRequest;
 import com.medichannel.backend.dto.LoginRequest;
@@ -46,6 +50,8 @@ import com.medichannel.backend.service.AppointmentBookingService;
 import com.medichannel.backend.service.AppointmentCancellationService;
 import com.medichannel.backend.service.AuthenticationService;
 import com.medichannel.backend.service.ConsultationRoomService;
+import com.medichannel.backend.service.ConsultationSummaryService;
+import com.medichannel.backend.service.CustomerFeedbackService;
 import com.medichannel.backend.service.CrudTestService;
 import com.medichannel.backend.service.CustomerAppointmentQueryService;
 import com.medichannel.backend.service.CustomerProfileService;
@@ -74,6 +80,8 @@ import org.springframework.test.web.servlet.MockMvc;
         AppointmentController.class,
         AuthenticationController.class,
         ConsultationController.class,
+        ConsultationSummaryController.class,
+        CustomerFeedbackController.class,
         CustomerProfileController.class,
         PublicDiscoveryController.class,
         HealthController.class,
@@ -113,6 +121,12 @@ class SecurityConfigAuthorizationTest {
 
     @MockitoBean
     private ConsultationRoomService consultationRoomService;
+
+    @MockitoBean
+    private ConsultationSummaryService consultationSummaryService;
+
+    @MockitoBean
+    private CustomerFeedbackService customerFeedbackService;
 
     @MockitoBean
     private RevokedTokenService revokedTokenService;
@@ -1357,6 +1371,195 @@ class SecurityConfigAuthorizationTest {
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.error").value("Access denied"));
+    }
+
+    @Test
+    void consultationSummaryAndFeedbackEndpointsRequireAuthentication() throws Exception {
+        mockMvc.perform(get("/api/v1/appointments/me/501/consultation/summary"))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/v1/appointments/me/501/feedback"))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(post("/api/v1/appointments/me/501/feedback")
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {"rating":5,"comment":"Helpful visit"}
+                                """))
+                .andExpect(status().isUnauthorized());
+
+        verify(consultationSummaryService, never())
+                .getConsultationSummary(any(), any(), any(), any());
+        verify(customerFeedbackService, never()).getMyFeedback(any(), any());
+        verify(customerFeedbackService, never()).submitMyFeedback(any(), any(), any(), any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"ADMIN", "DOCTOR", "MANAGER"})
+    void nonCustomerRolesAreDeniedCustomerSummaryAndFeedbackEndpoints(String role)
+            throws Exception {
+        String token = "synthetic-" + role;
+        when(jwtService.validateToken(token)).thenReturn(claims(role));
+        when(revokedTokenService.isRevoked("synthetic-jti")).thenReturn(false);
+
+        mockMvc.perform(get("/api/v1/appointments/me/501/consultation/summary")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/v1/appointments/me/501/feedback")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/v1/appointments/me/501/feedback")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {"rating":5,"comment":"Helpful visit"}
+                                """))
+                .andExpect(status().isForbidden());
+
+        verify(consultationSummaryService, never())
+                .getConsultationSummary(any(), any(), any(), any());
+        verify(customerFeedbackService, never()).getMyFeedback(any(), any());
+        verify(customerFeedbackService, never()).submitMyFeedback(any(), any(), any(), any());
+    }
+
+    @Test
+    void authenticatedCustomerReadsSummaryAndSubmitsSingleValidatedFeedbackWithNoStore()
+            throws Exception {
+        String token = "synthetic-customer";
+        when(jwtService.validateToken(token)).thenReturn(claims("CUSTOMER"));
+        when(revokedTokenService.isRevoked("synthetic-jti")).thenReturn(false);
+
+        CustomerConsultationSummaryResponse summary = new CustomerConsultationSummaryResponse(
+                501L,
+                "MC-20261212-20-04-SYNTH",
+                4,
+                "Synthetic Patient",
+                "Dr. Synthetic Specialist",
+                "SLMC-99881",
+                "Cardiology",
+                java.time.LocalDate.of(2026, 12, 12),
+                java.time.LocalTime.of(18, 0),
+                java.time.LocalTime.of(20, 0),
+                "PHYSICAL",
+                "COMPLETED",
+                java.time.OffsetDateTime.parse("2026-12-12T18:10:00+05:30"),
+                java.time.OffsetDateTime.parse("2026-12-12T18:25:00+05:30"),
+                "Mild seasonal rhinitis",
+                "Stay hydrated",
+                "Cetirizine 10mg nightly",
+                false);
+        CustomerFeedbackResponse emptyFeedback = new CustomerFeedbackResponse(
+                501L, "Dr. Synthetic Specialist", false, null, null, null, null, null);
+        CustomerFeedbackResponse createdFeedback = new CustomerFeedbackResponse(
+                501L,
+                "Dr. Synthetic Specialist",
+                true,
+                701L,
+                5,
+                "Very attentive doctor",
+                "PENDING",
+                java.time.OffsetDateTime.parse("2026-12-12T19:30:00+05:30"));
+
+        when(consultationSummaryService.getConsultationSummary(
+                org.mockito.ArgumentMatchers.eq(42L),
+                org.mockito.ArgumentMatchers.eq("CUSTOMER"),
+                org.mockito.ArgumentMatchers.eq(501L),
+                any()))
+                .thenReturn(summary);
+        when(customerFeedbackService.getMyFeedback(42L, 501L)).thenReturn(emptyFeedback);
+        when(customerFeedbackService.submitMyFeedback(42L, 501L, 5, "Very attentive doctor"))
+                .thenReturn(createdFeedback);
+
+        String summaryBody = mockMvc.perform(get("/api/v1/appointments/me/501/consultation/summary")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header()
+                        .string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.diagnosis").value("Mild seasonal rhinitis"))
+                .andExpect(jsonPath("$.prescription").value("Cetirizine 10mg nightly"))
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        assertFalse(summaryBody.contains("Ciphertext"));
+
+        mockMvc.perform(get("/api/v1/appointments/me/501/feedback")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header()
+                        .string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.submitted").value(false));
+
+        mockMvc.perform(post("/api/v1/appointments/me/501/feedback")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {"rating":5,"comment":"  Very attentive doctor  ","doctorId":99,"status":"approved"}
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header()
+                        .string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.feedbackId").value(701))
+                .andExpect(jsonPath("$.status").value("PENDING"));
+
+        verify(customerFeedbackService).submitMyFeedback(42L, 501L, 5, "Very attentive doctor");
+    }
+
+    @Test
+    void customerSummaryAndFeedbackRejectInvalidRatingsOverLengthCommentsAndConflicts()
+            throws Exception {
+        String token = "synthetic-customer";
+        when(jwtService.validateToken(token)).thenReturn(claims("CUSTOMER"));
+        when(revokedTokenService.isRevoked("synthetic-jti")).thenReturn(false);
+
+        String overLimit = "f".repeat(1001);
+        mockMvc.perform(post("/api/v1/appointments/me/501/feedback")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {"rating":0,"comment":"Bad rating"}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors.rating").exists());
+
+        String longCommentResponse = mockMvc.perform(post("/api/v1/appointments/me/501/feedback")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(APPLICATION_JSON)
+                        .content("{\"rating\":5,\"comment\":\"" + overLimit + "\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors.comment").exists())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        assertFalse(longCommentResponse.contains(overLimit));
+
+        verify(customerFeedbackService, never()).submitMyFeedback(any(), any(), any(), any());
+
+        when(consultationSummaryService.getConsultationSummary(
+                org.mockito.ArgumentMatchers.eq(42L),
+                org.mockito.ArgumentMatchers.eq("CUSTOMER"),
+                org.mockito.ArgumentMatchers.eq(502L),
+                any()))
+                .thenThrow(new ConsultationSummaryService.ConsultationNotCompletedException());
+        when(customerFeedbackService.submitMyFeedback(42L, 501L, 5, null))
+                .thenThrow(new CustomerFeedbackService.DuplicateFeedbackException());
+
+        mockMvc.perform(get("/api/v1/appointments/me/502/consultation/summary")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isConflict())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header()
+                        .string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.error")
+                        .value("Consultation summary is available only after the appointment is completed"));
+
+        mockMvc.perform(post("/api/v1/appointments/me/501/feedback")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {"rating":5}
+                                """))
+                .andExpect(status().isConflict())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header()
+                        .string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.error")
+                        .value("Feedback has already been submitted for this appointment"));
     }
 
     private static CustomerProfileResponse sampleProfileResponse() {

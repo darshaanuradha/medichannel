@@ -1634,6 +1634,202 @@ button {
     border: 0;
 }
 
+/* Post-Visit Consultation Summary, Prescription & Feedback */
+
+.summary-page-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+    max-width: 880px;
+}
+
+.summary-top-actions {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+
+.visit-summary-sheet,
+.feedback-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 28px;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    box-shadow: 0 8px 24px rgba(15, 23, 42, 0.04);
+}
+
+.visit-summary-header,
+.feedback-card-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 16px;
+    flex-wrap: wrap;
+    padding-bottom: 16px;
+    border-bottom: 1px solid var(--border);
+}
+
+.visit-summary-header h2,
+.feedback-card-header h3 {
+    margin: 4px 0;
+}
+
+.clinical-sections {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.clinical-section {
+    padding: 16px 18px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: #f8fafc;
+}
+
+.clinical-section h3 {
+    margin: 0 0 8px;
+    font-size: 13px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: var(--muted);
+}
+
+.prescription-box {
+    background: #eff6ff;
+    border-color: #bfdbfe;
+}
+
+.clinical-text {
+    margin: 0;
+    font-size: 14px;
+    line-height: 1.6;
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+
+.visit-summary-footer {
+    padding-top: 12px;
+    border-top: 1px solid var(--border);
+    font-size: 12px;
+    color: var(--muted);
+}
+
+.feedback-form {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.rating-fieldset {
+    border: none;
+    padding: 0;
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.rating-fieldset legend {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text);
+}
+
+.rating-group {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.rating-option {
+    padding: 10px 16px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: #ffffff;
+    color: var(--text);
+    font-weight: 600;
+    transition: 0.15s;
+}
+
+.rating-option:hover:not(:disabled) {
+    border-color: var(--primary);
+    color: var(--primary);
+}
+
+.rating-option-active {
+    background: var(--primary);
+    border-color: var(--primary);
+    color: #ffffff;
+}
+
+.feedback-form textarea {
+    width: 100%;
+    padding: 12px 14px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: #ffffff;
+    color: var(--text);
+    resize: vertical;
+}
+
+.feedback-form textarea:focus {
+    outline: none;
+    border-color: var(--primary);
+}
+
+.feedback-readonly {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 16px 18px;
+    border-radius: 12px;
+    background: #f8fafc;
+    border: 1px solid var(--border);
+}
+
+.feedback-stars {
+    margin: 0;
+    font-size: 18px;
+    color: #d97706;
+}
+
+@media print {
+    .sidebar,
+    .dashboard-header,
+    .public-header,
+    .no-print {
+        display: none !important;
+    }
+
+    body,
+    .dashboard-layout,
+    .dashboard-main,
+    .dashboard-content {
+        background: #ffffff !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        display: block !important;
+    }
+
+    .visit-summary-sheet {
+        border: none !important;
+        box-shadow: none !important;
+        padding: 0 !important;
+        max-width: 100% !important;
+    }
+
+    .clinical-section,
+    .prescription-box {
+        break-inside: avoid;
+        background: #ffffff !important;
+        border: 1px solid #cbd5e1 !important;
+    }
+}
+
 @media (max-width: 768px) {
     .hero {
         grid-template-columns: 1fr;

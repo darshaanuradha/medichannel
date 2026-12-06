@@ -328,6 +328,14 @@ function AppointmentCard({
       <div className="session-item-footer">
         <span className="session-status-text">Session: {appointment.sessionStatus}</span>
         <div className="appointment-card-actions">
+          {appointment.status === "COMPLETED" && (
+            <Link
+              href={`/patient/appointments/${appointment.appointmentId}/summary`}
+              className="link-button"
+            >
+              Summary &amp; Feedback
+            </Link>
+          )}
           {isOnlineConsultation && (
             <Link
               href={`/patient/appointments/${appointment.appointmentId}/consultation`}
