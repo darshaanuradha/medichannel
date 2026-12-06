@@ -16,11 +16,14 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.medichannel.backend.controller.AppointmentController;
 import com.medichannel.backend.controller.AuthenticationController;
 import com.medichannel.backend.controller.CrudTestController;
 import com.medichannel.backend.controller.CustomerProfileController;
 import com.medichannel.backend.controller.HealthController;
 import com.medichannel.backend.controller.PublicDiscoveryController;
+import com.medichannel.backend.dto.AppointmentBookingRequest;
+import com.medichannel.backend.dto.AppointmentBookingResponse;
 import com.medichannel.backend.dto.AuthenticationResult;
 import com.medichannel.backend.dto.CustomerProfileResponse;
 import com.medichannel.backend.dto.CustomerProfileUpdateRequest;
@@ -32,6 +35,7 @@ import com.medichannel.backend.dto.PublicSessionSummaryResponse;
 import com.medichannel.backend.dto.PublicSpecialisationResponse;
 import com.medichannel.backend.dto.RegistrationRequest;
 import com.medichannel.backend.exception.PasswordComplexityException;
+import com.medichannel.backend.service.AppointmentBookingService;
 import com.medichannel.backend.service.AuthenticationService;
 import com.medichannel.backend.service.CrudTestService;
 import com.medichannel.backend.service.CustomerProfileService;
@@ -57,6 +61,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 @WebMvcTest(controllers = {
+        AppointmentController.class,
         AuthenticationController.class,
         CustomerProfileController.class,
         PublicDiscoveryController.class,
@@ -85,6 +90,9 @@ class SecurityConfigAuthorizationTest {
 
     @MockitoBean
     private PublicDiscoveryService publicDiscoveryService;
+
+    @MockitoBean
+    private AppointmentBookingService appointmentBookingService;
 
     @MockitoBean
     private RevokedTokenService revokedTokenService;
@@ -875,6 +883,120 @@ class SecurityConfigAuthorizationTest {
 
         mockMvc.perform(get("/api/v1/public/sessions/not-a-number"))
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void appointmentBookingRequiresAuthenticatedCustomerRole() throws Exception {
+        mockMvc.perform(post("/api/v1/appointments")
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {"sessionId":20,"reason":"Synthetic visit reason"}
+                                """))
+                .andExpect(status().isUnauthorized());
+
+        verify(appointmentBookingService, never()).bookAppointment(any(), any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"ADMIN", "DOCTOR", "MANAGER"})
+    void nonCustomerRolesAreDeniedAppointmentBooking(String role) throws Exception {
+        String token = "synthetic-" + role;
+        when(jwtService.validateToken(token)).thenReturn(claims(role));
+        when(revokedTokenService.isRevoked("synthetic-jti")).thenReturn(false);
+
+        mockMvc.perform(post("/api/v1/appointments")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {"sessionId":20,"reason":"Synthetic visit reason"}
+                                """))
+                .andExpect(status().isForbidden());
+
+        verify(appointmentBookingService, never()).bookAppointment(any(), any());
+    }
+
+    @Test
+    void authenticatedCustomerBooksAppointmentIgnoringSpoofedPatientIdAndNotEchoingReason()
+            throws Exception {
+        String token = "synthetic-customer";
+        when(jwtService.validateToken(token)).thenReturn(claims("CUSTOMER"));
+        when(revokedTokenService.isRevoked("synthetic-jti")).thenReturn(false);
+
+        AppointmentBookingRequest expectedRequest =
+                new AppointmentBookingRequest(20L, "Synthetic private symptom note");
+        when(appointmentBookingService.bookAppointment(42L, expectedRequest))
+                .thenReturn(new AppointmentBookingResponse(
+                        501L,
+                        "MC-20261210-20-04-ABC123",
+                        20L,
+                        10L,
+                        "Dr. Nimal Perera",
+                        "Cardiology",
+                        java.time.LocalDate.of(2026, 12, 10),
+                        java.time.LocalTime.of(10, 0),
+                        java.time.LocalTime.of(12, 0),
+                        "PHYSICAL",
+                        "C-204",
+                        "2nd Floor",
+                        4,
+                        java.time.LocalTime.of(10, 30),
+                        java.time.OffsetDateTime.parse("2026-12-10T10:30:00+05:30"),
+                        new java.math.BigDecimal("4500.00"),
+                        "BOOKED",
+                        "PENDING",
+                        java.time.OffsetDateTime.parse("2026-12-10T08:00:00+05:30")));
+
+        String response = mockMvc.perform(post("/api/v1/appointments")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {"sessionId":20,"reason":"Synthetic private symptom note","patientId":999,"userId":999,"appointmentNumber":1,"status":"PAID"}
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header()
+                        .string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.appointmentId").value(501))
+                .andExpect(jsonPath("$.bookingReference").value("MC-20261210-20-04-ABC123"))
+                .andExpect(jsonPath("$.appointmentNumber").value(4))
+                .andExpect(jsonPath("$.roomNumber").value("C-204"))
+                .andExpect(jsonPath("$.status").value("BOOKED"))
+                .andExpect(jsonPath("$.paymentStatus").value("PENDING"))
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+
+        assertFalse(response.contains("Synthetic private symptom note"));
+        assertFalse(response.contains("reasonCiphertext"));
+        verify(appointmentBookingService).bookAppointment(42L, expectedRequest);
+    }
+
+    @Test
+    void invalidBookingPayloadAndConflictsReturnExpectedStatusCodes() throws Exception {
+        String token = "synthetic-customer";
+        when(jwtService.validateToken(token)).thenReturn(claims("CUSTOMER"));
+        when(revokedTokenService.isRevoked("synthetic-jti")).thenReturn(false);
+
+        mockMvc.perform(post("/api/v1/appointments")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {"sessionId":0,"reason":"ab"}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors.sessionId").exists())
+                .andExpect(jsonPath("$.fieldErrors.reason").exists());
+
+        when(appointmentBookingService.bookAppointment(any(), any()))
+                .thenThrow(new AppointmentBookingService.SessionFullException());
+
+        mockMvc.perform(post("/api/v1/appointments")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {"sessionId":20,"reason":"Valid synthetic reason"}
+                                """))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error").value("This session is full"));
     }
 
     private static CustomerProfileResponse sampleProfileResponse() {

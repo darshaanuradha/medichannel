@@ -1146,6 +1146,140 @@ button {
     }
 }
 
+/* Appointment Booking */
+
+.booking-page-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+}
+
+.booking-confirmation {
+    background: #f0fdf4;
+    border: 1px solid #bbf7d0;
+    border-radius: 16px;
+    padding: 24px 28px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.booking-confirmation-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 16px;
+    flex-wrap: wrap;
+}
+
+.booking-confirmation-header h3 {
+    margin: 8px 0 4px;
+    font-size: 20px;
+}
+
+.booking-ref-box {
+    background: #ffffff;
+    border: 1px solid #bbf7d0;
+    border-radius: 10px;
+    padding: 10px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.booking-ref-box span {
+    font-size: 11px;
+    text-transform: uppercase;
+    color: var(--muted);
+}
+
+.booking-ref-box strong {
+    font-size: 15px;
+    color: #166534;
+}
+
+.booking-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+    gap: 24px;
+    align-items: start;
+}
+
+.booking-sessions-panel,
+.booking-form-panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    box-shadow: 0 8px 24px rgba(15, 23, 42, 0.04);
+}
+
+.booking-sessions-panel h3,
+.booking-form-panel h3 {
+    margin: 0;
+    font-size: 18px;
+}
+
+.booking-filter-bar {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+}
+
+.booking-filter-bar input,
+.booking-filter-bar select {
+    padding: 10px 12px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: #ffffff;
+    color: var(--text);
+    font-size: 14px;
+}
+
+.booking-doctor-list {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.booking-doctor-group {
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.booking-doctor-group h4 {
+    margin: 0 0 2px;
+    font-size: 16px;
+}
+
+.session-item-selected {
+    border-color: var(--primary);
+    background: #eff6ff;
+}
+
+.selected-session-summary {
+    border: 1px solid #bfdbfe;
+    background: #eff6ff;
+    border-radius: 12px;
+    padding: 14px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+@media (max-width: 1024px) {
+    .booking-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
 @media (max-width: 768px) {
     .hero {
         grid-template-columns: 1fr;

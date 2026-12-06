@@ -1,15 +1,21 @@
 package com.medichannel.backend.repository;
 
 import com.medichannel.backend.entity.Session;
+import jakarta.persistence.LockModeType;
 import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface SessionRepository extends JpaRepository<Session, Long> {
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT s FROM Session s WHERE s.id = :sessionId")
+    Optional<Session> findByIdForUpdate(@Param("sessionId") Long sessionId);
 
     @Query("""
             SELECT s FROM Session s

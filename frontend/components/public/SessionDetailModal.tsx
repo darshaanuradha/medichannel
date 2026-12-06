@@ -169,8 +169,11 @@ export default function SessionDetailModal({
 
             <div className="modal-actions">
               {detail.bookingOpen && (
-                <Link href="/login" className="primary-button">
-                  Sign In to Book
+                <Link
+                  href={`/patient/appointments?sessionId=${detail.id}`}
+                  className="primary-button"
+                >
+                  Book This Session
                 </Link>
               )}
               <button type="button" className="secondary-button" onClick={onClose}>
