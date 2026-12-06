@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import AppointmentDetailModal from "@/components/patient/AppointmentDetailModal";
 import CancelAppointmentDialog from "@/components/patient/CancelAppointmentDialog";
@@ -252,6 +253,10 @@ function AppointmentCard({
     appointment.status === "BOOKED"
     && appointment.paymentStatus === "PENDING"
     && (appointment.sessionStatus === "SCHEDULED" || appointment.sessionStatus === "OPEN");
+  const isOnlineConsultation =
+    appointment.sessionType === "ONLINE"
+    && appointment.status !== "CANCELLED"
+    && appointment.status !== "NO_SHOW";
   return (
     <article className="appointment-card">
       <div className="appointment-card-header">
@@ -323,6 +328,14 @@ function AppointmentCard({
       <div className="session-item-footer">
         <span className="session-status-text">Session: {appointment.sessionStatus}</span>
         <div className="appointment-card-actions">
+          {isOnlineConsultation && (
+            <Link
+              href={`/patient/appointments/${appointment.appointmentId}/consultation`}
+              className="link-button"
+            >
+              {appointment.status === "COMPLETED" ? "View Consultation Chat" : "Join Consultation"}
+            </Link>
+          )}
           {canAttemptCancel && (
             <button
               type="button"

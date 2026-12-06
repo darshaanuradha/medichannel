@@ -18,6 +18,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.medichannel.backend.controller.AppointmentController;
 import com.medichannel.backend.controller.AuthenticationController;
+import com.medichannel.backend.controller.ConsultationController;
 import com.medichannel.backend.controller.CrudTestController;
 import com.medichannel.backend.controller.CustomerProfileController;
 import com.medichannel.backend.controller.HealthController;
@@ -26,9 +27,11 @@ import com.medichannel.backend.dto.AppointmentBookingRequest;
 import com.medichannel.backend.dto.AppointmentBookingResponse;
 import com.medichannel.backend.dto.AppointmentCancellationResponse;
 import com.medichannel.backend.dto.AuthenticationResult;
+import com.medichannel.backend.dto.ConsultationChatMessageResponse;
 import com.medichannel.backend.dto.CustomerAppointmentDetailResponse;
 import com.medichannel.backend.dto.CustomerAppointmentPageResponse;
 import com.medichannel.backend.dto.CustomerAppointmentSummaryResponse;
+import com.medichannel.backend.dto.CustomerConsultationRoomResponse;
 import com.medichannel.backend.dto.CustomerProfileResponse;
 import com.medichannel.backend.dto.CustomerProfileUpdateRequest;
 import com.medichannel.backend.dto.LoginRequest;
@@ -42,6 +45,7 @@ import com.medichannel.backend.exception.PasswordComplexityException;
 import com.medichannel.backend.service.AppointmentBookingService;
 import com.medichannel.backend.service.AppointmentCancellationService;
 import com.medichannel.backend.service.AuthenticationService;
+import com.medichannel.backend.service.ConsultationRoomService;
 import com.medichannel.backend.service.CrudTestService;
 import com.medichannel.backend.service.CustomerAppointmentQueryService;
 import com.medichannel.backend.service.CustomerProfileService;
@@ -69,6 +73,7 @@ import org.springframework.test.web.servlet.MockMvc;
 @WebMvcTest(controllers = {
         AppointmentController.class,
         AuthenticationController.class,
+        ConsultationController.class,
         CustomerProfileController.class,
         PublicDiscoveryController.class,
         HealthController.class,
@@ -105,6 +110,9 @@ class SecurityConfigAuthorizationTest {
 
     @MockitoBean
     private AppointmentCancellationService appointmentCancellationService;
+
+    @MockitoBean
+    private ConsultationRoomService consultationRoomService;
 
     @MockitoBean
     private RevokedTokenService revokedTokenService;
@@ -1179,6 +1187,176 @@ class SecurityConfigAuthorizationTest {
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.error").value("Appointment was not found"));
+    }
+
+    @Test
+    void customerConsultationEndpointsRequireAuthentication() throws Exception {
+        mockMvc.perform(get("/api/v1/appointments/me/501/consultation"))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(post("/api/v1/appointments/me/501/consultation/messages")
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {"content":"Hello doctor"}
+                                """))
+                .andExpect(status().isUnauthorized());
+
+        verify(consultationRoomService, never()).getCustomerConsultationRoom(any(), any());
+        verify(consultationRoomService, never()).sendConsultationMessage(any(), any(), any(), any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"ADMIN", "DOCTOR", "MANAGER"})
+    void nonCustomerRolesAreDeniedCustomerConsultationEndpoints(String role) throws Exception {
+        String token = "synthetic-" + role;
+        when(jwtService.validateToken(token)).thenReturn(claims(role));
+        when(revokedTokenService.isRevoked("synthetic-jti")).thenReturn(false);
+
+        mockMvc.perform(get("/api/v1/appointments/me/501/consultation")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/v1/appointments/me/501/consultation/messages")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {"content":"Hello doctor"}
+                                """))
+                .andExpect(status().isForbidden());
+
+        verify(consultationRoomService, never()).getCustomerConsultationRoom(any(), any());
+        verify(consultationRoomService, never()).sendConsultationMessage(any(), any(), any(), any());
+    }
+
+    @Test
+    void authenticatedCustomerReadsConsultationRoomAndSendsValidatedMessageWithNoStore()
+            throws Exception {
+        String token = "synthetic-customer";
+        when(jwtService.validateToken(token)).thenReturn(claims("CUSTOMER"));
+        when(revokedTokenService.isRevoked("synthetic-jti")).thenReturn(false);
+
+        ConsultationChatMessageResponse existingMessage = new ConsultationChatMessageResponse(
+                801L,
+                501L,
+                "DOCTOR",
+                "Dr. Synthetic Specialist",
+                false,
+                "Good evening, how can I help?",
+                java.time.OffsetDateTime.parse("2026-12-12T18:06:00+05:30"));
+        CustomerConsultationRoomResponse room = new CustomerConsultationRoomResponse(
+                501L,
+                "MC-20261212-20-01-SYNTH",
+                "Dr. Synthetic Specialist",
+                "Cardiology",
+                java.time.LocalDate.of(2026, 12, 12),
+                java.time.LocalTime.of(18, 0),
+                java.time.LocalTime.of(20, 0),
+                "ONLINE",
+                "IN_PROGRESS",
+                "OPEN",
+                true,
+                true,
+                java.time.OffsetDateTime.parse("2026-12-12T18:05:00+05:30"),
+                null,
+                List.of(existingMessage));
+        ConsultationChatMessageResponse createdMessage = new ConsultationChatMessageResponse(
+                901L,
+                501L,
+                "CUSTOMER",
+                "You",
+                true,
+                "Mild cough for two days.",
+                java.time.OffsetDateTime.parse("2026-12-12T18:10:00+05:30"));
+
+        when(consultationRoomService.getCustomerConsultationRoom(42L, 501L)).thenReturn(room);
+        when(consultationRoomService.sendConsultationMessage(
+                42L, "CUSTOMER", 501L, "Mild cough for two days."))
+                .thenReturn(createdMessage);
+
+        String roomBody = mockMvc.perform(get("/api/v1/appointments/me/501/consultation")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header()
+                        .string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.roomStatus").value("OPEN"))
+                .andExpect(jsonPath("$.canSendMessages").value(true))
+                .andExpect(jsonPath("$.messages[0].content").value("Good evening, how can I help?"))
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        assertFalse(roomBody.contains("Ciphertext"));
+
+        mockMvc.perform(post("/api/v1/appointments/me/501/consultation/messages")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {"content":"  Mild cough for two days.  ","senderUserId":999,"role":"DOCTOR"}
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header()
+                        .string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.messageId").value(901))
+                .andExpect(jsonPath("$.content").value("Mild cough for two days."));
+
+        verify(consultationRoomService).sendConsultationMessage(
+                42L, "CUSTOMER", 501L, "Mild cough for two days.");
+    }
+
+    @Test
+    void customerConsultationHandlesValidationErrorsAndRoomStateConflictsSafely()
+            throws Exception {
+        String token = "synthetic-customer";
+        when(jwtService.validateToken(token)).thenReturn(claims("CUSTOMER"));
+        when(revokedTokenService.isRevoked("synthetic-jti")).thenReturn(false);
+
+        String overLimit = "s".repeat(1001);
+        String overLimitResponse = mockMvc.perform(post("/api/v1/appointments/me/501/consultation/messages")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(APPLICATION_JSON)
+                        .content("{\"content\":\"" + overLimit + "\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors.content").exists())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        assertFalse(overLimitResponse.contains(overLimit));
+
+        mockMvc.perform(post("/api/v1/appointments/me/501/consultation/messages")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {"content":"   "}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors.content").exists());
+
+        verify(consultationRoomService, never()).sendConsultationMessage(any(), any(), any(), any());
+
+        when(consultationRoomService.sendConsultationMessage(42L, "CUSTOMER", 502L, "Hello"))
+                .thenThrow(new ConsultationRoomService.ConsultationEndedException());
+        when(consultationRoomService.getCustomerConsultationRoom(42L, 999L))
+                .thenThrow(new ConsultationRoomService.AppointmentNotFoundException());
+        when(consultationRoomService.getCustomerConsultationRoom(42L, 503L))
+                .thenThrow(new org.springframework.security.access.AccessDeniedException("Access denied"));
+
+        mockMvc.perform(post("/api/v1/appointments/me/502/consultation/messages")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {"content":"Hello"}
+                                """))
+                .andExpect(status().isConflict())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header()
+                        .string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.error").value("This consultation has ended and is now read-only"));
+
+        mockMvc.perform(get("/api/v1/appointments/me/999/consultation")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error").value("Appointment was not found"));
+
+        mockMvc.perform(get("/api/v1/appointments/me/503/consultation")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error").value("Access denied"));
     }
 
     private static CustomerProfileResponse sampleProfileResponse() {

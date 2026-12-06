@@ -54,6 +54,19 @@ public interface AppointmentRepository extends JpaRepository<Appointment, Long> 
             @Param("userId") Long userId);
 
     @Query("""
+            SELECT a FROM Appointment a
+            JOIN FETCH a.patient p
+            JOIN FETCH p.user pu
+            JOIN FETCH a.session s
+            JOIN FETCH s.doctor d
+            JOIN FETCH d.user du
+            JOIN FETCH d.specialisation sp
+            WHERE a.id = :appointmentId
+            """)
+    Optional<Appointment> findConsultationParticipantsByAppointmentId(
+            @Param("appointmentId") Long appointmentId);
+
+    @Query("""
             SELECT COUNT(a) FROM Appointment a
             WHERE a.session.id = :sessionId
               AND a.status IN :waitingStatuses
