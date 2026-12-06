@@ -2,10 +2,12 @@ package com.medichannel.backend.controller;
 
 import com.medichannel.backend.dto.AppointmentBookingRequest;
 import com.medichannel.backend.dto.AppointmentBookingResponse;
+import com.medichannel.backend.dto.AppointmentCancellationResponse;
 import com.medichannel.backend.dto.CustomerAppointmentDetailResponse;
 import com.medichannel.backend.dto.CustomerAppointmentPageResponse;
 import com.medichannel.backend.security.JwtAuthenticationDetails;
 import com.medichannel.backend.service.AppointmentBookingService;
+import com.medichannel.backend.service.AppointmentCancellationService;
 import com.medichannel.backend.service.CustomerAppointmentQueryService;
 import jakarta.validation.Valid;
 import java.util.Map;
@@ -32,12 +34,15 @@ public class AppointmentController {
 
     private final AppointmentBookingService appointmentBookingService;
     private final CustomerAppointmentQueryService customerAppointmentQueryService;
+    private final AppointmentCancellationService appointmentCancellationService;
 
     public AppointmentController(
             AppointmentBookingService appointmentBookingService,
-            CustomerAppointmentQueryService customerAppointmentQueryService) {
+            CustomerAppointmentQueryService customerAppointmentQueryService,
+            AppointmentCancellationService appointmentCancellationService) {
         this.appointmentBookingService = Objects.requireNonNull(appointmentBookingService);
         this.customerAppointmentQueryService = Objects.requireNonNull(customerAppointmentQueryService);
+        this.appointmentCancellationService = Objects.requireNonNull(appointmentCancellationService);
     }
 
     @PostMapping
@@ -90,6 +95,22 @@ public class AppointmentController {
                 .body(response);
     }
 
+    @PostMapping("/me/{appointmentId}/cancel")
+    public ResponseEntity<AppointmentCancellationResponse> cancelMyAppointment(
+            Authentication authentication,
+            @PathVariable Long appointmentId) {
+        Long userId = extractAuthenticatedCustomerId(authentication);
+        if (userId == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        }
+
+        AppointmentCancellationResponse response =
+                appointmentCancellationService.cancelMyAppointment(userId, appointmentId);
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .body(response);
+    }
+
     private static Long extractAuthenticatedCustomerId(Authentication authentication) {
         if (authentication == null
                 || !authentication.isAuthenticated()
@@ -109,7 +130,8 @@ public class AppointmentController {
     @ExceptionHandler({
         AppointmentBookingService.PatientProfileNotFoundException.class,
         AppointmentBookingService.SessionNotFoundException.class,
-        CustomerAppointmentQueryService.AppointmentNotFoundException.class
+        CustomerAppointmentQueryService.AppointmentNotFoundException.class,
+        AppointmentCancellationService.AppointmentNotFoundException.class
     })
     ResponseEntity<Map<String, String>> handleNotFound(RuntimeException exception) {
         return ResponseEntity.status(HttpStatus.NOT_FOUND)
@@ -121,7 +143,10 @@ public class AppointmentController {
         AppointmentBookingService.BookingNotAllowedException.class,
         AppointmentBookingService.BookingClosedException.class,
         AppointmentBookingService.SessionFullException.class,
-        AppointmentBookingService.DuplicateActiveBookingException.class
+        AppointmentBookingService.DuplicateActiveBookingException.class,
+        AppointmentCancellationService.PaidAppointmentCancellationException.class,
+        AppointmentCancellationService.CancellationWindowClosedException.class,
+        AppointmentCancellationService.CancellationNotAllowedException.class
     })
     ResponseEntity<Map<String, String>> handleBookingConflict(RuntimeException exception) {
         return ResponseEntity.status(HttpStatus.CONFLICT)

@@ -1,10 +1,12 @@
 package com.medichannel.backend.repository;
 
 import com.medichannel.backend.entity.Appointment;
+import jakarta.persistence.LockModeType;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -16,6 +18,16 @@ public interface AppointmentRepository extends JpaRepository<Appointment, Long> 
             Collection<String> statuses);
 
     Optional<Appointment> findByIdAndPatientUserId(Long id, Long userId);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            SELECT a FROM Appointment a
+            WHERE a.id = :appointmentId
+              AND a.patient.user.id = :userId
+            """)
+    Optional<Appointment> findByIdAndPatientUserIdForUpdate(
+            @Param("appointmentId") Long appointmentId,
+            @Param("userId") Long userId);
 
     @Query("""
             SELECT a FROM Appointment a

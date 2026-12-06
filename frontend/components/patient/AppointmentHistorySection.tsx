@@ -2,8 +2,10 @@
 
 import { useEffect, useState } from "react";
 import AppointmentDetailModal from "@/components/patient/AppointmentDetailModal";
+import CancelAppointmentDialog from "@/components/patient/CancelAppointmentDialog";
 import { apiGet } from "@/lib/api";
 import type {
+  AppointmentCancellationResponse,
   CustomerAppointmentPage,
   CustomerAppointmentSummary,
 } from "@/lib/customer-appointments";
@@ -25,6 +27,9 @@ export default function AppointmentHistorySection({
   const [error, setError] = useState("");
   const [manualRefresh, setManualRefresh] = useState(0);
   const [selectedAppointmentId, setSelectedAppointmentId] = useState<number | null>(null);
+  const [cancellingAppointment, setCancellingAppointment] =
+    useState<CustomerAppointmentSummary | null>(null);
+  const [cancelBanner, setCancelBanner] = useState("");
 
   useEffect(() => {
     let cancelled = false;
@@ -95,6 +100,16 @@ export default function AppointmentHistorySection({
     setPage(nextPage);
   }
 
+  function handleCancelled(result: AppointmentCancellationResponse) {
+    setCancellingAppointment(null);
+    setCancelBanner(
+      `Appointment #${result.appointmentNumber} (${result.bookingReference}) has been cancelled and retained in your Past history.`,
+    );
+    setLoading(true);
+    setError("");
+    setManualRefresh((current) => current + 1);
+  }
+
   return (
     <section className="appointments-history-card" aria-label="My appointments and live queue">
       <div className="appointments-toolbar">
@@ -131,6 +146,12 @@ export default function AppointmentHistorySection({
         </div>
       </div>
 
+      {cancelBanner && (
+        <p className="auth-success" role="status">
+          {cancelBanner}
+        </p>
+      )}
+
       {loading ? (
         <p className="discovery-status" role="status">
           Loading your {view} appointments...
@@ -150,6 +171,10 @@ export default function AppointmentHistorySection({
                 key={appointment.appointmentId}
                 appointment={appointment}
                 onSelect={() => setSelectedAppointmentId(appointment.appointmentId)}
+                onRequestCancel={() => {
+                  setCancelBanner("");
+                  setCancellingAppointment(appointment);
+                }}
               />
             ))}
           </div>
@@ -201,6 +226,15 @@ export default function AppointmentHistorySection({
           onClose={() => setSelectedAppointmentId(null)}
         />
       )}
+
+      {cancellingAppointment !== null && (
+        <CancelAppointmentDialog
+          key={cancellingAppointment.appointmentId}
+          appointment={cancellingAppointment}
+          onCancelled={handleCancelled}
+          onClose={() => setCancellingAppointment(null)}
+        />
+      )}
     </section>
   );
 }
@@ -208,10 +242,16 @@ export default function AppointmentHistorySection({
 function AppointmentCard({
   appointment,
   onSelect,
+  onRequestCancel,
 }: {
   appointment: CustomerAppointmentSummary;
   onSelect: () => void;
+  onRequestCancel: () => void;
 }) {
+  const canAttemptCancel =
+    appointment.status === "BOOKED"
+    && appointment.paymentStatus === "PENDING"
+    && (appointment.sessionStatus === "SCHEDULED" || appointment.sessionStatus === "OPEN");
   return (
     <article className="appointment-card">
       <div className="appointment-card-header">
@@ -282,9 +322,20 @@ function AppointmentCard({
 
       <div className="session-item-footer">
         <span className="session-status-text">Session: {appointment.sessionStatus}</span>
-        <button type="button" className="link-button" onClick={onSelect}>
-          View Details
-        </button>
+        <div className="appointment-card-actions">
+          {canAttemptCancel && (
+            <button
+              type="button"
+              className="danger-link-button"
+              onClick={onRequestCancel}
+            >
+              Cancel Appointment
+            </button>
+          )}
+          <button type="button" className="link-button" onClick={onSelect}>
+            View Details
+          </button>
+        </div>
       </div>
     </article>
   );

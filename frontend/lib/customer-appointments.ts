@@ -46,6 +46,16 @@ export interface CustomerAppointmentDetail extends CustomerAppointmentSummary {
   reason: string;
 }
 
+export interface AppointmentCancellationResponse {
+  appointmentId: number;
+  bookingReference: string;
+  sessionId: number;
+  appointmentNumber: number;
+  status: string;
+  paymentStatus: string;
+  cancelledAt: string;
+}
+
 const ALLOWED_VIEWS = new Set(["upcoming", "past", "all"]);
 
 export function sanitizeAppointmentHistoryQuery(

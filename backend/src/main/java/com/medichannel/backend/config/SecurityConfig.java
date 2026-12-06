@@ -54,6 +54,8 @@ public class SecurityConfig {
                                 "/api/v1/appointments/me",
                                 "/api/v1/appointments/me/*")
                         .hasRole("CUSTOMER")
+                        .requestMatchers(HttpMethod.POST, "/api/v1/appointments/me/*/cancel")
+                        .hasRole("CUSTOMER")
                         .requestMatchers("/api/v1/crud-tests", "/api/v1/crud-tests/**")
                         .hasAnyRole("ADMIN", "CUSTOMER", "DOCTOR", "MANAGER")
                         .anyRequest().denyAll())

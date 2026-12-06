@@ -77,10 +77,10 @@ export function apiGet<T>(endpoint: string): Promise<T> {
     return apiRequest<T>(endpoint);
 }
 
-export function apiPost<T>(endpoint: string, data: unknown): Promise<T> {
+export function apiPost<T>(endpoint: string, data?: unknown): Promise<T> {
     return apiRequest<T>(endpoint, {
         method: "POST",
-        body: JSON.stringify(data),
+        ...(data !== undefined ? { body: JSON.stringify(data) } : {}),
     });
 }
 

@@ -24,6 +24,7 @@ import com.medichannel.backend.controller.HealthController;
 import com.medichannel.backend.controller.PublicDiscoveryController;
 import com.medichannel.backend.dto.AppointmentBookingRequest;
 import com.medichannel.backend.dto.AppointmentBookingResponse;
+import com.medichannel.backend.dto.AppointmentCancellationResponse;
 import com.medichannel.backend.dto.AuthenticationResult;
 import com.medichannel.backend.dto.CustomerAppointmentDetailResponse;
 import com.medichannel.backend.dto.CustomerAppointmentPageResponse;
@@ -39,6 +40,7 @@ import com.medichannel.backend.dto.PublicSpecialisationResponse;
 import com.medichannel.backend.dto.RegistrationRequest;
 import com.medichannel.backend.exception.PasswordComplexityException;
 import com.medichannel.backend.service.AppointmentBookingService;
+import com.medichannel.backend.service.AppointmentCancellationService;
 import com.medichannel.backend.service.AuthenticationService;
 import com.medichannel.backend.service.CrudTestService;
 import com.medichannel.backend.service.CustomerAppointmentQueryService;
@@ -100,6 +102,9 @@ class SecurityConfigAuthorizationTest {
 
     @MockitoBean
     private CustomerAppointmentQueryService customerAppointmentQueryService;
+
+    @MockitoBean
+    private AppointmentCancellationService appointmentCancellationService;
 
     @MockitoBean
     private RevokedTokenService revokedTokenService;
@@ -1115,6 +1120,62 @@ class SecurityConfigAuthorizationTest {
                 .andExpect(jsonPath("$.reason").value("Synthetic own reason"));
 
         mockMvc.perform(get("/api/v1/appointments/me/999")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error").value("Appointment was not found"));
+    }
+
+    @Test
+    void appointmentCancellationRequiresAuthenticatedCustomerRole() throws Exception {
+        mockMvc.perform(post("/api/v1/appointments/me/501/cancel"))
+                .andExpect(status().isUnauthorized());
+
+        String doctorToken = "synthetic-doctor";
+        when(jwtService.validateToken(doctorToken)).thenReturn(claims("DOCTOR"));
+        when(revokedTokenService.isRevoked("synthetic-jti")).thenReturn(false);
+
+        mockMvc.perform(post("/api/v1/appointments/me/501/cancel")
+                        .header("Authorization", "Bearer " + doctorToken))
+                .andExpect(status().isForbidden());
+
+        verify(appointmentCancellationService, never()).cancelMyAppointment(any(), any());
+    }
+
+    @Test
+    void authenticatedCustomerCancelsOwnAppointmentAndReceivesConflictOrNotFoundAppropriately()
+            throws Exception {
+        String token = "synthetic-customer";
+        when(jwtService.validateToken(token)).thenReturn(claims("CUSTOMER"));
+        when(revokedTokenService.isRevoked("synthetic-jti")).thenReturn(false);
+
+        when(appointmentCancellationService.cancelMyAppointment(42L, 501L))
+                .thenReturn(new AppointmentCancellationResponse(
+                        501L,
+                        "MC-20261210-20-04-ABC123",
+                        20L,
+                        4,
+                        "CANCELLED",
+                        "PENDING",
+                        java.time.OffsetDateTime.parse("2026-12-10T06:30:00+05:30")));
+        when(appointmentCancellationService.cancelMyAppointment(42L, 502L))
+                .thenThrow(new AppointmentCancellationService.PaidAppointmentCancellationException());
+        when(appointmentCancellationService.cancelMyAppointment(42L, 999L))
+                .thenThrow(new AppointmentCancellationService.AppointmentNotFoundException());
+
+        mockMvc.perform(post("/api/v1/appointments/me/501/cancel")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header()
+                        .string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.status").value("CANCELLED"))
+                .andExpect(jsonPath("$.appointmentNumber").value(4));
+
+        mockMvc.perform(post("/api/v1/appointments/me/502/cancel")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error").value("Paid appointments cannot be cancelled online"));
+
+        mockMvc.perform(post("/api/v1/appointments/me/999/cancel")
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.error").value("Appointment was not found"));
