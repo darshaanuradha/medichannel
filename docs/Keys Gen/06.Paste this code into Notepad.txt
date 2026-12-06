@@ -1,0 +1,47 @@
+
+$ErrorActionPreference = "Stop"
+
+$SecretDir = Join-Path $env:LOCALAPPDATA "MediChannel\dev-secrets"
+
+$names = @(
+    "staff-activation-hmac",
+    "staff-display-name-encryption",
+    "rate-limit-scope-hmac"
+)
+
+if (-not (Test-Path $SecretDir)) {
+    throw "Secret directory does not exist."
+}
+
+foreach ($name in $names) {
+    $key = Join-Path $SecretDir "$name-v1.key"
+    $version = Join-Path $SecretDir "$name.active-version"
+
+    if ((Test-Path $key) -or (Test-Path $version)) {
+        throw "Existing file detected for $name. No keys generated."
+    }
+}
+
+foreach ($name in $names) {
+    $bytes = New-Object byte[] 32
+    $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+
+    try {
+        $rng.GetBytes($bytes)
+        $encoded = [Convert]::ToBase64String($bytes)
+    }
+    finally {
+        $rng.Dispose()
+        [Array]::Clear($bytes, 0, $bytes.Length)
+    }
+
+    $keyPath = Join-Path $SecretDir "$name-v1.key"
+    $versionPath = Join-Path $SecretDir "$name.active-version"
+
+    [System.IO.File]::WriteAllText($keyPath, $encoded)
+    [System.IO.File]::WriteAllText($versionPath, "1")
+
+    Write-Host "Created: $name"
+}
+
+Write-Host "Generation complete."

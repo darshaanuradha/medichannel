@@ -204,7 +204,23 @@ Open the frontend at `http://localhost:3000`. Use `/register` to create a fictio
 
 ## 7. Database and migration behavior
 
-The application uses Hibernate `ddl-auto=validate` and Flyway at `classpath:db/migration`, with migrations V1-V5 in the repository. The local launcher can run pending migrations when Spring starts. This guide does not instruct developers to run migrations against existing/shared/production databases.
+The application uses Hibernate `ddl-auto=validate` and Flyway at `classpath:db/migration`, with migrations `V1`–`V7` in the repository. The local launcher can run pending migrations when Spring starts. This guide does not instruct developers to run migrations against existing/shared/production databases.
+
+### Flyway Migration & CI Merge Safeguards (Preventing Merge-to-Main CI Failures)
+
+1. **Pin `.target(...)` in stage-specific Flyway migration tests:**
+   When a test verifies an intermediate migration step (for example, `StaffActivationPostgresMigrationTest.flywayBackfillsLegacyRowsBeforeApplyingV6` migrating from `V5` to `V6`), always configure an explicit `.target(MigrationVersion.fromVersion("6"))` on the intermediate `Flyway` builder. Without `.target(...)`, adding `V7`, `V8`, or later migrations in another branch causes the intermediate test to execute all newer migrations too and fail CI when merging to `develop` or `main` (`expected: <1> but was: <2>`).
+2. **Never modify already-applied migration files (`V1`–`V7`):**
+   Flyway validates script checksums at startup (`FlywayValidateException: Migration checksum mismatch`). Any schema adjustment for future work must be added as a new monotonically numbered forward migration (`V8__...sql`, `V9__...sql`, etc.), leaving `V1`–`V7` untouched.
+3. **Do not introduce unconfigured required Spring startup properties:**
+   Keep `.github/workflows/ci.yml` and server runtime configuration working when merging features. Do not add new required environment-backed Spring properties that throw on blank values during `BackendApplicationTests` / CI unless `.github/workflows/ci.yml` and deployment configuration explicitly supply them; derive or reuse existing configured keys (for example, via `EmailEncryptionService` / `EmailHmacProperties`) when appropriate.
+4. **Reproduce the Linux CI PostgreSQL stages locally before merging to `main`:**
+   On Windows with PostgreSQL 18 on `PATH`, run both stage scripts mirroring `backend/scripts/test-postgres-ci.sh`:
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File backend\scripts\test-stage2d-postgres.ps1
+   powershell -ExecutionPolicy Bypass -File backend\scripts\test-stage2e-postgres.ps1
+   ```
+   Then run the remaining backend test suite against a disposable PostgreSQL 18 database and verify frontend checks (`npm test`, `npx tsc --noEmit`, `npm run lint`, `npm run build`).
 
 ## 8. Request and WebSocket flow
 
@@ -234,7 +250,7 @@ No working STOMP endpoint, broker configuration, message handler, destination co
 3. Create a focused branch.
 4. Implement only the approved scope.
 5. Add focused unit/integration tests.
-6. Run the smallest relevant test set, then build/type/lint checks as appropriate.
+6. Run the smallest relevant test set, then build/type/lint checks as appropriate — including `backend\scripts\test-stage2d-postgres.ps1` and `backend\scripts\test-stage2e-postgres.ps1` when touching database entities, repositories, security, or Flyway tests.
 7. Update maintained documentation and traceability for real implementation evidence.
 8. Run `git diff --check`.
 9. Open a pull request against the maintainer-confirmed integration branch; `dev` versus the CI `develop` trigger mismatch remains unresolved.
