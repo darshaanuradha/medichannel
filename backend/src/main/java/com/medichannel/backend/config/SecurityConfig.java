@@ -41,11 +41,39 @@ public class SecurityConfig {
                         .authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/v1/sessions")
                         .permitAll()
+                        .requestMatchers(
+                                HttpMethod.GET,
+                                "/api/v1/public/specialisations",
+                                "/api/v1/public/doctors",
+                                "/api/v1/public/sessions/*",
+                                "/api/v1/public/notices")
+                        .permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/appointments")
                         .hasRole("CUSTOMER")
                         .requestMatchers(HttpMethod.GET, "/api/v1/appointments/me")
                         .hasRole("CUSTOMER")
                         .requestMatchers(HttpMethod.POST, "/api/v1/appointments/*/cancel")
+                        .hasRole("CUSTOMER")
+                        .requestMatchers(
+                                HttpMethod.GET,
+                                "/api/v1/appointments/*/consultation",
+                                "/api/v1/appointments/*/messages",
+                                "/api/v1/appointments/*/feedback")
+                        .hasRole("CUSTOMER")
+                        .requestMatchers(
+                                HttpMethod.POST,
+                                "/api/v1/appointments/*/messages",
+                                "/api/v1/appointments/*/feedback")
+                        .hasRole("CUSTOMER")
+                        .requestMatchers("/ws", "/ws/**")
+                        .permitAll()
+                        .requestMatchers(
+                                HttpMethod.GET,
+                                "/api/v1/customers/me/profile")
+                        .hasRole("CUSTOMER")
+                        .requestMatchers(
+                                HttpMethod.PUT,
+                                "/api/v1/customers/me/profile")
                         .hasRole("CUSTOMER")
                         .requestMatchers(
                                 HttpMethod.GET,

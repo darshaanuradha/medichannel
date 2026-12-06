@@ -1,8 +1,9 @@
 package com.medichannel.backend.config;
 
-import com.medichannel.backend.dto.RegistrationRequest;
 import com.medichannel.backend.service.AdminBootstrapService;
 import jakarta.validation.Validator;
+import jakarta.validation.constraints.Email;
+import jakarta.validation.constraints.NotBlank;
 import java.util.Map;
 import java.util.Objects;
 import org.springframework.boot.ApplicationArguments;
@@ -51,10 +52,15 @@ public class AdminBootstrapRunner implements ApplicationRunner {
                     "When ADMIN bootstrap is enabled, set "
                             + EMAIL_VARIABLE + " and " + PASSWORD_VARIABLE);
         }
-        if (!validator.validate(new RegistrationRequest(email, password)).isEmpty()) {
+        if (!validator.validate(new BootstrapCredentials(email.trim(), password)).isEmpty()) {
             throw new IllegalStateException("Configured ADMIN bootstrap credentials are invalid");
         }
 
         adminBootstrapService.createFirstAdmin(email, password);
+    }
+
+    private record BootstrapCredentials(
+            @NotBlank @Email String email,
+            @NotBlank String password) {
     }
 }

@@ -3,6 +3,9 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import PageHeader from "@/components/common/PageHeader";
+import AppointmentConsultationPanels, {
+    type AppointmentModalPanel,
+} from "@/components/appointments/AppointmentConsultationPanels";
 import { ApiError } from "@/lib/api";
 import {
     cancelAppointment,
@@ -31,6 +34,8 @@ interface CustomerAppointmentsViewProps {
     bookingInFlightId: number | null;
     bookingError: string;
     bookingSuccess: CustomerAppointment | null;
+    bookingReason?: string;
+    onBookingReasonChange?: (value: string) => void;
     onRequestBooking: (sessionId: number) => void;
     onCancelBooking: () => void;
     onConfirmBooking: (sessionId: number) => void;
@@ -48,6 +53,7 @@ interface CustomerAppointmentsViewProps {
     onRequestCancellation: (appointmentId: number) => void;
     onCancelCancellation: () => void;
     onConfirmCancellation: (appointmentId: number) => void;
+    onOpenPanel?: (panel: AppointmentModalPanel) => void;
 }
 
 function formatTime(value: string): string {
@@ -113,6 +119,8 @@ export function CustomerAppointmentsView({
     bookingInFlightId,
     bookingError,
     bookingSuccess,
+    bookingReason = "",
+    onBookingReasonChange,
     onRequestBooking,
     onCancelBooking,
     onConfirmBooking,
@@ -130,6 +138,7 @@ export function CustomerAppointmentsView({
     onRequestCancellation,
     onCancelCancellation,
     onConfirmCancellation,
+    onOpenPanel,
 }: CustomerAppointmentsViewProps) {
     return (
         <>
@@ -225,6 +234,16 @@ export function CustomerAppointmentsView({
                                 {bookingConfirmationId === session.sessionId ? (
                                     <div className="booking-confirmation">
                                         <p>Confirm booking with Dr. {session.doctorName}?</p>
+                                        <label className="booking-field">
+                                            <span>Reason for visit</span>
+                                            <textarea
+                                                rows={2}
+                                                maxLength={500}
+                                                placeholder="Briefly describe your symptoms or reason for consultation"
+                                                value={bookingReason}
+                                                onChange={(event) => onBookingReasonChange?.(event.target.value)}
+                                            />
+                                        </label>
                                         <div className="booking-actions">
                                             <button
                                                 type="button"
@@ -320,6 +339,25 @@ export function CustomerAppointmentsView({
                                         <dd>{appointment.estimatedTime.replace("T", " ")}</dd>
                                     </div>
                                     <div><dt>Booking reference</dt><dd>{appointment.bookingReference}</dd></div>
+                                    {appointment.reason && (
+                                        <div><dt>Reason for visit</dt><dd>{appointment.reason}</dd></div>
+                                    )}
+                                    {(appointment.sessionStatus === "IN_PROGRESS" || appointment.nowServing != null) && (
+                                        <div>
+                                            <dt>Now serving</dt>
+                                            <dd>
+                                                {appointment.nowServing != null
+                                                    ? `#${appointment.nowServing}`
+                                                    : "Waiting to call first patient"}
+                                            </dd>
+                                        </div>
+                                    )}
+                                    {appointment.patientsAhead != null && (
+                                        <div>
+                                            <dt>Patients ahead</dt>
+                                            <dd>{appointment.patientsAhead}</dd>
+                                        </div>
+                                    )}
                                     {appointment.sessionType === "PHYSICAL" && appointment.roomNumber && (
                                         <div>
                                             <dt>Room</dt>
@@ -352,16 +390,50 @@ export function CustomerAppointmentsView({
                                             </button>
                                         </div>
                                     </div>
-                                ) : canCancel(appointment) ? (
-                                    <button
-                                        type="button"
-                                        className="booking-button booking-button-danger"
-                                        disabled={cancellationInFlightId !== null}
-                                        onClick={() => onRequestCancellation(appointment.appointmentId)}
-                                    >
-                                        Cancel appointment
-                                    </button>
-                                ) : null}
+                                ) : (
+                                    <div className="booking-actions">
+                                        {canCancel(appointment) && (
+                                            <button
+                                                type="button"
+                                                className="booking-button booking-button-danger"
+                                                disabled={cancellationInFlightId !== null}
+                                                onClick={() => onRequestCancellation(appointment.appointmentId)}
+                                            >
+                                                Cancel appointment
+                                            </button>
+                                        )}
+                                        {appointment.sessionType === "ONLINE"
+                                            && (appointment.status === "IN_CONSULTATION" || appointment.status === "COMPLETED") && (
+                                            <button
+                                                type="button"
+                                                className="booking-button booking-button-primary"
+                                                onClick={() => onOpenPanel?.({ kind: "chat", appointment })}
+                                            >
+                                                {appointment.status === "IN_CONSULTATION"
+                                                    ? "Join consultation chat"
+                                                    : "View chat history"}
+                                            </button>
+                                        )}
+                                        {(appointment.status === "IN_CONSULTATION" || appointment.status === "COMPLETED") && (
+                                            <button
+                                                type="button"
+                                                className="booking-button"
+                                                onClick={() => onOpenPanel?.({ kind: "summary", appointment })}
+                                            >
+                                                Summary &amp; Print
+                                            </button>
+                                        )}
+                                        {appointment.status === "COMPLETED" && (
+                                            <button
+                                                type="button"
+                                                className="booking-button"
+                                                onClick={() => onOpenPanel?.({ kind: "feedback", appointment })}
+                                            >
+                                                Leave feedback
+                                            </button>
+                                        )}
+                                    </div>
+                                )}
                             </article>
                         ))}
                     </div>
@@ -450,6 +522,7 @@ export default function CustomerAppointments() {
     const [historyLoading, setHistoryLoading] = useState(true);
     const [historyError, setHistoryError] = useState("");
     const [bookingConfirmationId, setBookingConfirmationId] = useState<number | null>(null);
+    const [bookingReason, setBookingReason] = useState("");
     const [bookingInFlightId, setBookingInFlightId] = useState<number | null>(null);
     const [bookingError, setBookingError] = useState("");
     const [bookingSuccess, setBookingSuccess] = useState<CustomerAppointment | null>(null);
@@ -457,6 +530,7 @@ export default function CustomerAppointments() {
     const [cancellationInFlightId, setCancellationInFlightId] = useState<number | null>(null);
     const [cancellationError, setCancellationError] = useState("");
     const [cancellationSuccess, setCancellationSuccess] = useState("");
+    const [activePanel, setActivePanel] = useState<AppointmentModalPanel | null>(null);
 
     useEffect(() => {
         let current = true;
@@ -511,14 +585,37 @@ export default function CustomerAppointments() {
         };
     }, [historyPage, historyRevision, router]);
 
+    useEffect(() => {
+        const hasLiveQueue = history?.content.some(
+            (item) =>
+                item.sessionStatus === "IN_PROGRESS"
+                || item.status === "IN_CONSULTATION",
+        );
+        if (!hasLiveQueue) {
+            return;
+        }
+        const intervalId = window.setInterval(() => {
+            if (typeof document === "undefined" || document.visibilityState === "visible") {
+                setHistoryRevision((current) => current + 1);
+            }
+        }, 5000);
+        return () => window.clearInterval(intervalId);
+    }, [history]);
+
     async function confirmBooking(sessionId: number) {
+        const trimmedReason = bookingReason.trim();
+        if (trimmedReason.length < 3 || trimmedReason.length > 500) {
+            setBookingError("Please enter a reason for your visit (3 to 500 characters).");
+            return;
+        }
         setBookingInFlightId(sessionId);
         setBookingError("");
         setBookingSuccess(null);
         try {
-            const result = await createAppointment(sessionId);
+            const result = await createAppointment(sessionId, trimmedReason);
             setBookingSuccess(result);
             setBookingConfirmationId(null);
+            setBookingReason("");
             setHistoryLoading(true);
             setHistoryError("");
             setHistory(null);
@@ -566,6 +663,7 @@ export default function CustomerAppointments() {
     }
 
     return (
+        <>
         <CustomerAppointmentsView
             date={date}
             type={type}
@@ -613,11 +711,22 @@ export default function CustomerAppointments() {
             bookingInFlightId={bookingInFlightId}
             bookingError={bookingError}
             bookingSuccess={bookingSuccess}
+            bookingReason={bookingReason}
+            onBookingReasonChange={(value) => {
+                setBookingReason(value);
+                if (bookingError) {
+                    setBookingError("");
+                }
+            }}
             onRequestBooking={(sessionId) => {
                 setBookingError("");
+                setBookingReason("");
                 setBookingConfirmationId(sessionId);
             }}
-            onCancelBooking={() => setBookingConfirmationId(null)}
+            onCancelBooking={() => {
+                setBookingConfirmationId(null);
+                setBookingReason("");
+            }}
             onConfirmBooking={(sessionId) => void confirmBooking(sessionId)}
             history={history}
             historyLoading={historyLoading}
@@ -653,6 +762,12 @@ export default function CustomerAppointments() {
             }}
             onCancelCancellation={() => setCancellationConfirmationId(null)}
             onConfirmCancellation={(appointmentId) => void confirmCancellation(appointmentId)}
+            onOpenPanel={(panel) => setActivePanel(panel)}
         />
+        <AppointmentConsultationPanels
+            panel={activePanel}
+            onClose={() => setActivePanel(null)}
+        />
+        </>
     );
 }

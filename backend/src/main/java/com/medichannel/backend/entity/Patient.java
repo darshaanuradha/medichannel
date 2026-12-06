@@ -65,4 +65,60 @@ public class Patient {
     public void setUserId(Long userId) {
         this.userId = userId;
     }
+
+    public String getFullNameCiphertext() {
+        return fullNameCiphertext;
+    }
+
+    public void setFullNameCiphertext(String fullNameCiphertext) {
+        this.fullNameCiphertext = fullNameCiphertext;
+    }
+
+    public String getNicCiphertext() {
+        return nicCiphertext;
+    }
+
+    public void setNicCiphertext(String nicCiphertext) {
+        this.nicCiphertext = nicCiphertext;
+    }
+
+    public String getNicHmac() {
+        return nicHmac;
+    }
+
+    public void setNicHmac(String nicHmac) {
+        this.nicHmac = nicHmac;
+    }
+
+    public String getPhoneCiphertext() {
+        return phoneCiphertext;
+    }
+
+    public void setPhoneCiphertext(String phoneCiphertext) {
+        this.phoneCiphertext = phoneCiphertext;
+    }
+
+    public String getAddressCiphertext() {
+        return addressCiphertext;
+    }
+
+    public void setAddressCiphertext(String addressCiphertext) {
+        this.addressCiphertext = addressCiphertext;
+    }
+
+    public String getDateOfBirthCiphertext() {
+        return dateOfBirthCiphertext;
+    }
+
+    public void setDateOfBirthCiphertext(String dateOfBirthCiphertext) {
+        this.dateOfBirthCiphertext = dateOfBirthCiphertext;
+    }
+
+    public String getGenderCiphertext() {
+        return genderCiphertext;
+    }
+
+    public void setGenderCiphertext(String genderCiphertext) {
+        this.genderCiphertext = genderCiphertext;
+    }
 }

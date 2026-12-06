@@ -36,6 +36,9 @@ export interface BookableSession {
     roomId: number | null;
     roomNumber: string | null;
     roomLocation: string | null;
+    reason?: string | null;
+    nowServing?: number | null;
+    patientsAhead?: number | null;
 }
 
 export interface CustomerAppointment {
@@ -59,6 +62,9 @@ export interface CustomerAppointment {
     roomId: number | null;
     roomNumber: string | null;
     roomLocation: string | null;
+    reason?: string | null;
+    nowServing?: number | null;
+    patientsAhead?: number | null;
 }
 
 export interface DoctorQueueItem {
@@ -68,6 +74,50 @@ export interface DoctorQueueItem {
     appointmentNumber: number;
     status: AppointmentStatus;
     sessionType: SessionType;
+}
+
+export interface CustomerConsultationSummary {
+    appointmentId: number;
+    bookingReference: string;
+    appointmentNumber: number;
+    appointmentStatus: AppointmentStatus;
+    sessionDate: string;
+    startTime: string;
+    endTime: string;
+    sessionType: SessionType;
+    doctorName: string;
+    specialisationName: string;
+    reason: string | null;
+    consultationRecorded: boolean;
+    diagnosis: string | null;
+    advice: string | null;
+    prescription: string | null;
+    startedAt: string | null;
+    endedAt: string | null;
+}
+
+export interface CustomerChatMessage {
+    id: number;
+    senderRole: "CUSTOMER" | "DOCTOR";
+    ownMessage: boolean;
+    message: string;
+    sentAt: string;
+}
+
+export interface CustomerChatHistory {
+    appointmentId: number;
+    appointmentStatus: AppointmentStatus;
+    canSendMessages: boolean;
+    messages: CustomerChatMessage[];
+}
+
+export interface CustomerFeedback {
+    id: number;
+    appointmentId: number;
+    rating: number;
+    comment: string | null;
+    status: string;
+    createdAt: string;
 }
 
 export const BOOKING_PAGE_SIZE = 20;
@@ -174,6 +224,9 @@ export function isBookableSession(value: unknown): value is BookableSession {
         && isNullablePositiveSafeInteger(value.roomId)
         && isNullableString(value.roomNumber)
         && isNullableString(value.roomLocation)
+        && (value.reason === undefined || value.reason === null || typeof value.reason === "string")
+        && (value.nowServing === undefined || isNullablePositiveSafeInteger(value.nowServing))
+        && (value.patientsAhead === undefined || value.patientsAhead === null || isNonNegativeSafeInteger(value.patientsAhead))
         && (value.sessionType !== "PHYSICAL" || value.roomId !== null);
 }
 
@@ -199,6 +252,9 @@ export function isCustomerAppointment(value: unknown): value is CustomerAppointm
         && isNullablePositiveSafeInteger(value.roomId)
         && isNullableString(value.roomNumber)
         && isNullableString(value.roomLocation)
+        && (value.reason === undefined || value.reason === null || typeof value.reason === "string")
+        && (value.nowServing === undefined || isNullablePositiveSafeInteger(value.nowServing))
+        && (value.patientsAhead === undefined || value.patientsAhead === null || isNonNegativeSafeInteger(value.patientsAhead))
         && (value.sessionType !== "PHYSICAL" || value.roomId !== null);
 }
 
@@ -304,11 +360,18 @@ export async function fetchAppointmentHistory(
     return result;
 }
 
-export async function createAppointment(sessionId: number): Promise<CustomerAppointment> {
+export async function createAppointment(sessionId: number, reason: string): Promise<CustomerAppointment> {
     if (!isPositiveSafeInteger(sessionId)) {
         throw new Error("Invalid session ID");
     }
-    const result = await apiPost<unknown>("/appointments", { sessionId });
+    const trimmedReason = reason.trim();
+    if (trimmedReason.length < 3 || trimmedReason.length > 500) {
+        throw new Error("Reason for visit must be between 3 and 500 characters");
+    }
+    const result = await apiPost<unknown>("/appointments", {
+        sessionId,
+        reason: trimmedReason,
+    });
     if (!isCustomerAppointment(result)) {
         throw new ApiError(502, "Invalid booking response");
     }
@@ -346,4 +409,72 @@ export async function updateDoctorAppointmentStatus(
 
 export function normalizePage(page: number): number {
     return Number.isSafeInteger(page) && page >= 0 ? page : 0;
+}
+
+export async function fetchConsultationSummary(
+    appointmentId: number,
+): Promise<CustomerConsultationSummary> {
+    if (!isPositiveSafeInteger(appointmentId)) {
+        throw new Error("Invalid appointment ID");
+    }
+    return apiGet<CustomerConsultationSummary>(`/appointments/${appointmentId}/consultation`);
+}
+
+export async function fetchChatMessages(
+    appointmentId: number,
+): Promise<CustomerChatHistory> {
+    if (!isPositiveSafeInteger(appointmentId)) {
+        throw new Error("Invalid appointment ID");
+    }
+    return apiGet<CustomerChatHistory>(`/appointments/${appointmentId}/messages`);
+}
+
+export async function sendChatMessage(
+    appointmentId: number,
+    message: string,
+): Promise<CustomerChatMessage> {
+    if (!isPositiveSafeInteger(appointmentId)) {
+        throw new Error("Invalid appointment ID");
+    }
+    const trimmed = message.trim();
+    if (!trimmed || trimmed.length > 1000) {
+        throw new Error("Message must be between 1 and 1000 characters");
+    }
+    return apiPost<CustomerChatMessage>(`/appointments/${appointmentId}/messages`, {
+        message: trimmed,
+    });
+}
+
+export async function fetchAppointmentFeedback(
+    appointmentId: number,
+): Promise<CustomerFeedback | null> {
+    if (!isPositiveSafeInteger(appointmentId)) {
+        throw new Error("Invalid appointment ID");
+    }
+    try {
+        return await apiGet<CustomerFeedback>(`/appointments/${appointmentId}/feedback`);
+    } catch (error) {
+        if (error instanceof ApiError && error.status === 404) {
+            return null;
+        }
+        throw error;
+    }
+}
+
+export async function submitAppointmentFeedback(
+    appointmentId: number,
+    rating: number,
+    comment?: string,
+): Promise<CustomerFeedback> {
+    if (!isPositiveSafeInteger(appointmentId)) {
+        throw new Error("Invalid appointment ID");
+    }
+    if (!Number.isSafeInteger(rating) || rating < 1 || rating > 5) {
+        throw new Error("Rating must be between 1 and 5");
+    }
+    const trimmedComment = comment?.trim() || undefined;
+    return apiPost<CustomerFeedback>(`/appointments/${appointmentId}/feedback`, {
+        rating,
+        comment: trimmedComment ?? null,
+    });
 }

@@ -180,6 +180,18 @@ function isAllowedApiRequest(
     && path[0] === "appointments"
     && /^[1-9]\d{0,18}$/.test(path[1])
     && path[2] === "cancel";
+  const consultationPath = path.length === 3
+    && path[0] === "appointments"
+    && /^[1-9]\d{0,18}$/.test(path[1])
+    && path[2] === "consultation";
+  const messagesPath = path.length === 3
+    && path[0] === "appointments"
+    && /^[1-9]\d{0,18}$/.test(path[1])
+    && path[2] === "messages";
+  const feedbackPath = path.length === 3
+    && path[0] === "appointments"
+    && /^[1-9]\d{0,18}$/.test(path[1])
+    && path[2] === "feedback";
   const doctorQueuePath = path.length === 4
     && path[0] === "doctor"
     && path[1] === "sessions"
@@ -197,6 +209,9 @@ function isAllowedApiRequest(
     || (appointmentsPath && method === "POST")
     || (appointmentHistoryPath && method === "GET")
     || (cancellationPath && method === "POST")
+    || (consultationPath && method === "GET")
+    || (messagesPath && (method === "GET" || method === "POST"))
+    || (feedbackPath && (method === "GET" || method === "POST"))
     || (doctorQueuePath && method === "GET")
     || (doctorStatusPath && method === "PATCH");
 }
@@ -209,12 +224,22 @@ function isValidBookingBody(
   const isBookingRequest = method === "POST"
     && path.length === 1
     && path[0] === "appointments";
+  const isChatMessageRequest = method === "POST"
+    && path.length === 3
+    && path[0] === "appointments"
+    && /^[1-9]\d{0,18}$/.test(path[1])
+    && path[2] === "messages";
+  const isFeedbackRequest = method === "POST"
+    && path.length === 3
+    && path[0] === "appointments"
+    && /^[1-9]\d{0,18}$/.test(path[1])
+    && path[2] === "feedback";
   const isDoctorStatusRequest = method === "PATCH"
     && path.length === 4
     && path[0] === "doctor"
     && path[1] === "appointments"
     && path[3] === "status";
-  if (!isBookingRequest && !isDoctorStatusRequest) {
+  if (!isBookingRequest && !isChatMessageRequest && !isFeedbackRequest && !isDoctorStatusRequest) {
     return true;
   }
 
@@ -230,11 +255,33 @@ function isValidBookingBody(
   const request = value as Record<string, unknown>;
   const keys = Object.keys(request);
   if (isBookingRequest) {
-    return keys.length === 1
-      && keys[0] === "sessionId"
+    return keys.length === 2
+      && keys.every((key) => key === "sessionId" || key === "reason")
       && typeof request.sessionId === "number"
       && Number.isSafeInteger(request.sessionId)
-      && request.sessionId > 0;
+      && request.sessionId > 0
+      && typeof request.reason === "string"
+      && request.reason.trim().length >= 3
+      && request.reason.trim().length <= 500;
+  }
+  if (isChatMessageRequest) {
+    return keys.length === 1
+      && keys[0] === "message"
+      && typeof request.message === "string"
+      && request.message.trim().length > 0
+      && request.message.trim().length <= 1000;
+  }
+  if (isFeedbackRequest) {
+    return keys.length >= 1
+      && keys.length <= 2
+      && keys.every((key) => key === "rating" || key === "comment")
+      && typeof request.rating === "number"
+      && Number.isSafeInteger(request.rating)
+      && request.rating >= 1
+      && request.rating <= 5
+      && (request.comment === undefined
+        || request.comment === null
+        || (typeof request.comment === "string" && request.comment.trim().length <= 1000));
   }
   return keys.length === 1
     && keys[0] === "status"

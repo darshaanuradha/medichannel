@@ -46,6 +46,9 @@ const session: BookableSession = {
     roomId: 3,
     roomNumber: "R-3",
     roomLocation: "Level 1",
+    reason: "Chest checkup",
+    nowServing: null,
+    patientsAhead: null,
 };
 
 const appointment: CustomerAppointment = {
@@ -69,6 +72,9 @@ const appointment: CustomerAppointment = {
     roomId: 3,
     roomNumber: "R-3",
     roomLocation: "Level 1",
+    reason: "Chest checkup",
+    nowServing: null,
+    patientsAhead: null,
 };
 
 const queueItem: DoctorQueueItem = {
@@ -213,16 +219,16 @@ describe("booking API contracts", () => {
             .toBe("/api/v1/appointments/me?page=0&size=20");
     });
 
-    it("books using only the selected session ID", async () => {
+    it("books using the selected session ID and reason for visit", async () => {
         const fetchMock = vi.fn<typeof fetch>()
             .mockResolvedValueOnce(csrfResponse())
             .mockResolvedValueOnce(jsonResponse(appointment, 201));
         vi.stubGlobal("fetch", fetchMock);
 
-        await expect(createAppointment(session.sessionId)).resolves.toEqual(appointment);
+        await expect(createAppointment(session.sessionId, "Chest checkup")).resolves.toEqual(appointment);
         expect(String(fetchMock.mock.calls[1][0])).toBe("/api/v1/appointments");
         expect(fetchMock.mock.calls[1][1]?.body)
-            .toBe(JSON.stringify({ sessionId: session.sessionId }));
+            .toBe(JSON.stringify({ sessionId: session.sessionId, reason: "Chest checkup" }));
     });
 
     it("cancels without a request body and updates doctor status using PATCH", async () => {
@@ -271,9 +277,39 @@ describe("booking and queue views", () => {
         expect(markup).toContain("Appointment number: 8");
         expect(markup).toContain("Payment");
         expect(markup).toContain("Estimated time (Asia/Colombo)");
+        expect(markup).toContain("Reason for visit");
+        expect(markup).toContain("Chest checkup");
         expect(markup).toContain("Confirm cancellation");
         expect(markup).toContain("at least three hours");
         expect(markup).toContain('role="alert"');
+    });
+
+    it("renders live now serving, patients ahead, and completed actions", () => {
+        const runningAppointment: CustomerAppointment = {
+            ...appointment,
+            sessionType: "ONLINE",
+            sessionStatus: "IN_PROGRESS",
+            status: "IN_CONSULTATION",
+            nowServing: 5,
+            patientsAhead: 2,
+        };
+        const completedAppointment: CustomerAppointment = {
+            ...appointment,
+            appointmentId: 92,
+            sessionType: "ONLINE",
+            sessionStatus: "COMPLETED",
+            status: "COMPLETED",
+        };
+        const markup = renderToStaticMarkup(createElement(CustomerAppointmentsView, customerViewProps({
+            history: page([runningAppointment, completedAppointment]),
+        })));
+
+        expect(markup).toContain("Now serving");
+        expect(markup).toContain("#5");
+        expect(markup).toContain("Patients ahead");
+        expect(markup).toContain("Join consultation chat");
+        expect(markup).toContain("Summary &amp; Print");
+        expect(markup).toContain("Leave feedback");
     });
 
     it("shows loading, empty, and retryable API error states", () => {

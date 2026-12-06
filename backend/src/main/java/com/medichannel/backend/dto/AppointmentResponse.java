@@ -25,5 +25,8 @@ public record AppointmentResponse(
         String specialisationName,
         Long roomId,
         String roomNumber,
-        String roomLocation) {
+        String roomLocation,
+        String reason,
+        Integer nowServing,
+        Integer patientsAhead) {
 }

@@ -156,6 +156,10 @@ public class Session {
         return currentAppointmentNumber;
     }
 
+    public void setCurrentAppointmentNumber(Integer currentAppointmentNumber) {
+        this.currentAppointmentNumber = currentAppointmentNumber;
+    }
+
     public String getStatus() {
         return status;
     }

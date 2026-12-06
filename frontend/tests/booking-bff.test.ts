@@ -104,7 +104,7 @@ describe("booking BFF routes", () => {
         expect(fetchMock).not.toHaveBeenCalled();
     });
 
-    it("forwards a booking without accepting a client-supplied patient ID", async () => {
+    it("forwards a booking with reason without accepting a client-supplied patient ID", async () => {
         const route = await loadRoute();
         const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(
             jsonResponse({ appointmentId: 7 }, 201),
@@ -116,21 +116,22 @@ describe("booking BFF routes", () => {
                 session: true,
                 csrf: true,
                 contentType: "application/json",
-                body: JSON.stringify({ sessionId: 12 }),
+                body: JSON.stringify({ sessionId: 12, reason: "Chest checkup" }),
             }),
             context(["appointments"]),
         );
 
         expect(response.status).toBe(201);
         expect(fetchMock).toHaveBeenCalledOnce();
-        expect(fetchMock.mock.calls[0][1]?.body).toBe(JSON.stringify({ sessionId: 12 }));
+        expect(fetchMock.mock.calls[0][1]?.body)
+            .toBe(JSON.stringify({ sessionId: 12, reason: "Chest checkup" }));
 
         const invalid = await route.POST(
             request("/api/v1/appointments", "POST", {
                 session: true,
                 csrf: true,
                 contentType: "application/json",
-                body: JSON.stringify({ sessionId: 12, patientId: 99 }),
+                body: JSON.stringify({ sessionId: 12, reason: "Chest checkup", patientId: 99 }),
             }),
             context(["appointments"]),
         );
@@ -227,5 +228,47 @@ describe("booking BFF routes", () => {
 
         expect(response.status).toBe(404);
         expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it("forwards customer chat messages and feedback with strict validation", async () => {
+        const route = await loadRoute();
+        const fetchMock = vi.fn<typeof fetch>()
+            .mockResolvedValueOnce(jsonResponse({ id: 1 }, 201))
+            .mockResolvedValueOnce(jsonResponse({ id: 2, rating: 5 }, 201));
+        vi.stubGlobal("fetch", fetchMock);
+
+        const chatResponse = await route.POST(
+            request("/api/v1/appointments/7/messages", "POST", {
+                session: true,
+                csrf: true,
+                contentType: "application/json",
+                body: JSON.stringify({ message: "Hello doctor" }),
+            }),
+            context(["appointments", "7", "messages"]),
+        );
+        expect(chatResponse.status).toBe(201);
+
+        const feedbackResponse = await route.POST(
+            request("/api/v1/appointments/7/feedback", "POST", {
+                session: true,
+                csrf: true,
+                contentType: "application/json",
+                body: JSON.stringify({ rating: 5, comment: "Great consultation" }),
+            }),
+            context(["appointments", "7", "feedback"]),
+        );
+        expect(feedbackResponse.status).toBe(201);
+
+        const invalidRating = await route.POST(
+            request("/api/v1/appointments/7/feedback", "POST", {
+                session: true,
+                csrf: true,
+                contentType: "application/json",
+                body: JSON.stringify({ rating: 6 }),
+            }),
+            context(["appointments", "7", "feedback"]),
+        );
+        expect(invalidRating.status).toBe(400);
+        expect(fetchMock).toHaveBeenCalledTimes(2);
     });
 });

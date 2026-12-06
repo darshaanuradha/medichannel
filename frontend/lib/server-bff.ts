@@ -142,12 +142,15 @@ function isAllowedBackendUrl(configuredUrl: string): boolean {
 }
 
 function isAllowedBackendPath(path: string): boolean {
-  return /^(?:auth\/(?:login|register|me|logout|activate-staff)|admin\/staff-accounts(?:\/[1-9]\d{0,18}\/activation-code)?|crud-tests(?:\/[1-9]\d{0,18})?|sessions|appointments(?:\/me|\/[1-9]\d{0,18}\/cancel)?|doctor\/sessions\/[1-9]\d{0,18}\/appointments|doctor\/appointments\/[1-9]\d{0,18}\/status)$/.test(path);
+  return /^(?:auth\/(?:login|register|me|logout|activate-staff)|customers\/me\/profile|public\/(?:specialisations|doctors|notices|sessions\/[1-9]\d{0,18})|admin\/staff-accounts(?:\/[1-9]\d{0,18}\/activation-code)?|crud-tests(?:\/[1-9]\d{0,18})?|sessions|appointments(?:\/me|\/[1-9]\d{0,18}\/(?:cancel|consultation|messages|feedback))?|doctor\/sessions\/[1-9]\d{0,18}\/appointments|doctor\/appointments\/[1-9]\d{0,18}\/status)$/.test(path);
 }
 
 function allowedBackendQueryKeys(path: string): Set<string> | null {
   if (path === "admin/staff-accounts") {
     return new Set(["page", "size", "status"]);
+  }
+  if (path === "public/doctors") {
+    return new Set(["name", "specialisation", "date", "sessionType", "page", "size", "sort"]);
   }
   if (path === "sessions") {
     return new Set(["doctorId", "specialisationId", "date", "type", "page", "size"]);
@@ -169,8 +172,20 @@ function isValidBookingQueryValue(key: string, value: string): boolean {
   if (key === "doctorId" || key === "specialisationId") {
     return /^[1-9]\d{0,18}$/.test(value);
   }
-  if (key === "type") {
+  if (key === "type" || key === "sessionType") {
     return value === "PHYSICAL" || value === "ONLINE";
+  }
+  if (key === "name") {
+    return value.trim().length > 0 && value.trim().length <= 100;
+  }
+  if (key === "specialisation") {
+    return value.trim().length > 0 && value.trim().length <= 150;
+  }
+  if (key === "sort") {
+    return value === "name_asc"
+      || value === "name_desc"
+      || value === "fee_asc"
+      || value === "fee_desc";
   }
   if (key === "date") {
     const parts = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);

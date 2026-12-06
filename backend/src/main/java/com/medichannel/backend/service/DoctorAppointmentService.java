@@ -71,6 +71,16 @@ public class DoctorAppointmentService {
 
         appointment.setStatus(requestedStatus);
         appointmentRepository.saveAndFlush(appointment);
+
+        if ("IN_CONSULTATION".equals(requestedStatus)) {
+            if (appointment.getAppointmentNumber() != null) {
+                session.setCurrentAppointmentNumber(appointment.getAppointmentNumber());
+            }
+            if ("OPEN".equals(session.getStatus()) || "SCHEDULED".equals(session.getStatus())) {
+                session.setStatus("IN_PROGRESS");
+            }
+            sessionRepository.saveAndFlush(session);
+        }
     }
 
     private Doctor findDoctor(Long authenticatedUserId) {

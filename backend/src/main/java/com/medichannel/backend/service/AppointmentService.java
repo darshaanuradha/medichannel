@@ -26,12 +26,12 @@ import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import org.hibernate.exception.ConstraintViolationException;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.beans.factory.annotation.Autowired;
 
 @Service
 public class AppointmentService {
@@ -43,6 +43,7 @@ public class AppointmentService {
         private final SessionRepository sessionRepository;
         private final AppointmentRepository appointmentRepository;
         private final PaymentRepository paymentRepository;
+        private final PersonalDataEncryptionService personalDataEncryptionService;
         private final Clock clock;
 
         @Autowired
@@ -50,12 +51,14 @@ public class AppointmentService {
                         PatientRepository patientRepository,
                         SessionRepository sessionRepository,
                         AppointmentRepository appointmentRepository,
-                        PaymentRepository paymentRepository) {
+                        PaymentRepository paymentRepository,
+                        PersonalDataEncryptionService personalDataEncryptionService) {
                 this(
                                 patientRepository,
                                 sessionRepository,
                                 appointmentRepository,
                                 paymentRepository,
+                                personalDataEncryptionService,
                                 Clock.systemUTC());
         }
 
@@ -64,11 +67,13 @@ public class AppointmentService {
                         SessionRepository sessionRepository,
                         AppointmentRepository appointmentRepository,
                         PaymentRepository paymentRepository,
+                        PersonalDataEncryptionService personalDataEncryptionService,
                         Clock clock) {
                 this.patientRepository = Objects.requireNonNull(patientRepository);
                 this.sessionRepository = Objects.requireNonNull(sessionRepository);
                 this.appointmentRepository = Objects.requireNonNull(appointmentRepository);
                 this.paymentRepository = Objects.requireNonNull(paymentRepository);
+                this.personalDataEncryptionService = Objects.requireNonNull(personalDataEncryptionService);
                 this.clock = Objects.requireNonNull(clock);
         }
 
@@ -104,11 +109,13 @@ public class AppointmentService {
                                 .orElseThrow(SessionNotFoundException::new);
                 OffsetDateTime bookedAt = OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
 
+                String trimmedReason = Objects.requireNonNull(request.reason(), "Reason is required").trim();
                 Appointment appointment = new Appointment();
                 appointment.setPatientId(patient.getId());
                 appointment.setSessionId(session.getId());
                 appointment.setAppointmentNumber(nextNumber);
                 appointment.setBookingReference(UUID.randomUUID().toString());
+                appointment.setReasonCiphertext(personalDataEncryptionService.encrypt(trimmedReason));
                 appointment.setStatus("BOOKED");
                 appointment.setPaymentStatus("pending");
                 appointment.setBookedAt(bookedAt);
@@ -123,6 +130,14 @@ public class AppointmentService {
                         throw exception;
                 }
 
+                Integer nowServing = resolveNowServing(
+                                details.getSessionStatus(),
+                                session.getCurrentAppointmentNumber());
+                Integer patientsAhead = "IN_PROGRESS".equals(details.getSessionStatus())
+                                ? Math.toIntExact(appointmentRepository.countActiveAheadInSession(
+                                                session.getId(), nextNumber))
+                                : null;
+
                 return toResponse(
                                 appointment.getId(),
                                 appointment.getSessionId(),
@@ -131,7 +146,10 @@ public class AppointmentService {
                                 appointment.getStatus(),
                                 appointment.getPaymentStatus(),
                                 appointment.getBookedAt(),
-                                details);
+                                details,
+                                trimmedReason,
+                                nowServing,
+                                patientsAhead);
         }
 
         @Transactional
@@ -187,7 +205,7 @@ public class AppointmentService {
                 Page<AppointmentRepository.AppointmentHistoryProjection> appointments = appointmentRepository
                                 .findByPatientIdOrderByBookedAtDescIdDesc(
                                                 patient.getId(), PageRequest.of(page, size));
-                return PageResponse.from(appointments.map(AppointmentService::toResponse));
+                return PageResponse.from(appointments.map(this::toResponse));
         }
 
         private static void validateBookableSession(Session session) {
@@ -203,8 +221,16 @@ public class AppointmentService {
                 }
         }
 
-        private static AppointmentResponse toResponse(
+        private AppointmentResponse toResponse(
                         AppointmentRepository.AppointmentHistoryProjection appointment) {
+                String decryptedReason = decryptOptional(appointment.getReasonCiphertext());
+                Integer nowServing = resolveNowServing(
+                                appointment.getSessionStatus(),
+                                appointment.getCurrentAppointmentNumber());
+                boolean awaitingTurn = "IN_PROGRESS".equals(appointment.getSessionStatus())
+                                && ("BOOKED".equals(appointment.getAppointmentStatus())
+                                                || "ARRIVED".equals(appointment.getAppointmentStatus()));
+                Integer patientsAhead = awaitingTurn ? appointment.getPatientsAhead() : null;
                 return toResponse(
                                 appointment.getAppointmentId(),
                                 appointment.getSessionId(),
@@ -213,7 +239,26 @@ public class AppointmentService {
                                 appointment.getAppointmentStatus(),
                                 appointment.getPaymentStatus(),
                                 appointment.getBookedAt(),
-                                appointment);
+                                appointment,
+                                decryptedReason,
+                                nowServing,
+                                patientsAhead);
+        }
+
+        private String decryptOptional(String ciphertext) {
+                if (ciphertext == null || ciphertext.isBlank()) {
+                        return null;
+                }
+                return personalDataEncryptionService.decrypt(ciphertext);
+        }
+
+        private static Integer resolveNowServing(String sessionStatus, Integer currentAppointmentNumber) {
+                if (!"IN_PROGRESS".equals(sessionStatus)
+                                || currentAppointmentNumber == null
+                                || currentAppointmentNumber <= 0) {
+                        return null;
+                }
+                return currentAppointmentNumber;
         }
 
         private static AppointmentResponse toResponse(
@@ -224,7 +269,10 @@ public class AppointmentService {
                         String appointmentStatus,
                         String paymentStatus,
                         OffsetDateTime bookedAt,
-                        SessionDetailsProjection session) {
+                        SessionDetailsProjection session,
+                        String reason,
+                        Integer nowServing,
+                        Integer patientsAhead) {
                 long estimateMinutes = Math.addExact(
                                 Math.multiplyExact(
                                                 (long) appointmentNumber - 1L,
@@ -256,7 +304,10 @@ public class AppointmentService {
                                 session.getSpecialisationName(),
                                 session.getRoomId(),
                                 session.getRoomNumber(),
-                                session.getRoomLocation());
+                                session.getRoomLocation(),
+                                reason,
+                                nowServing,
+                                patientsAhead);
         }
 
         private static boolean isUniqueViolation(Throwable exception) {

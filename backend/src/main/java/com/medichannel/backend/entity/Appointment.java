@@ -94,6 +94,14 @@ public class Appointment {
         this.bookingReference = bookingReference;
     }
 
+    public String getReasonCiphertext() {
+        return reasonCiphertext;
+    }
+
+    public void setReasonCiphertext(String reasonCiphertext) {
+        this.reasonCiphertext = reasonCiphertext;
+    }
+
     public String getStatus() {
         return status;
     }

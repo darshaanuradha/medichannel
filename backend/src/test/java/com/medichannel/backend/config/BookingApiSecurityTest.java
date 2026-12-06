@@ -13,10 +13,12 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.medichannel.backend.controller.AppointmentController;
+import com.medichannel.backend.controller.CustomerConsultationController;
 import com.medichannel.backend.controller.DoctorAppointmentController;
 import com.medichannel.backend.controller.SessionController;
 import com.medichannel.backend.dto.AppointmentResponse;
 import com.medichannel.backend.dto.BookAppointmentRequest;
+import com.medichannel.backend.dto.CustomerConsultationSummaryResponse;
 import com.medichannel.backend.dto.DoctorAppointmentQueueItem;
 import com.medichannel.backend.dto.PageResponse;
 import com.medichannel.backend.dto.SessionDiscoveryResponse;
@@ -25,6 +27,7 @@ import com.medichannel.backend.entity.AccountStatus;
 import com.medichannel.backend.repository.AuthenticatedUserView;
 import com.medichannel.backend.repository.UserRepository;
 import com.medichannel.backend.service.AppointmentService;
+import com.medichannel.backend.service.CustomerConsultationService;
 import com.medichannel.backend.service.DoctorAppointmentService;
 import com.medichannel.backend.service.JwtService;
 import com.medichannel.backend.service.RevokedTokenService;
@@ -45,6 +48,7 @@ import org.springframework.test.web.servlet.MockMvc;
 @WebMvcTest({
     SessionController.class,
     AppointmentController.class,
+    CustomerConsultationController.class,
     DoctorAppointmentController.class
 })
 @Import(SecurityConfig.class)
@@ -64,6 +68,9 @@ class BookingApiSecurityTest {
 
     @MockitoBean
     private AppointmentService appointmentService;
+
+    @MockitoBean
+    private CustomerConsultationService customerConsultationService;
 
     @MockitoBean
     private DoctorAppointmentService doctorAppointmentService;
@@ -111,7 +118,7 @@ class BookingApiSecurityTest {
     @Test
     void onlyCustomerRoleCanBookAndPrincipalIdIsPassedToService() throws Exception {
         String customerToken = authenticateAs("CUSTOMER");
-        when(appointmentService.book(42L, new BookAppointmentRequest(73L)))
+        when(appointmentService.book(42L, new BookAppointmentRequest(73L, "Chest discomfort")))
                 .thenReturn(new AppointmentResponse(
                         101L,
                         73L,
@@ -132,21 +139,24 @@ class BookingApiSecurityTest {
                         "General Medicine",
                         null,
                         null,
+                        null,
+                        "Chest discomfort",
+                        null,
                         null));
 
         mockMvc.perform(post("/api/v1/appointments")
                         .header("Authorization", "Bearer " + customerToken)
                         .contentType(APPLICATION_JSON)
-                        .content("{\"sessionId\":73}"))
+                        .content("{\"sessionId\":73,\"reason\":\"Chest discomfort\"}"))
                 .andExpect(status().isCreated());
 
-        verify(appointmentService).book(42L, new BookAppointmentRequest(73L));
+        verify(appointmentService).book(42L, new BookAppointmentRequest(73L, "Chest discomfort"));
 
         String doctorToken = authenticateAs("DOCTOR");
         mockMvc.perform(post("/api/v1/appointments")
                         .header("Authorization", "Bearer " + doctorToken)
                         .contentType(APPLICATION_JSON)
-                        .content("{\"sessionId\":73}"))
+                        .content("{\"sessionId\":73,\"reason\":\"Chest discomfort\"}"))
                 .andExpect(status().isForbidden());
     }
 
@@ -244,6 +254,41 @@ class BookingApiSecurityTest {
 
         verify(doctorAppointmentService, never())
                 .updateAppointmentStatus(anyLong(), anyLong(), any());
+    }
+
+    @Test
+    void onlyCustomerRoleCanReadConsultationSummaryAndAdminManagerAreDenied() throws Exception {
+        String customerToken = authenticateAs("CUSTOMER");
+        when(customerConsultationService.getConsultationSummary(42L, 101L))
+                .thenReturn(new CustomerConsultationSummaryResponse(
+                        101L,
+                        "ref-101",
+                        1,
+                        "COMPLETED",
+                        java.time.LocalDate.of(2026, 12, 6),
+                        java.time.LocalTime.of(10, 0),
+                        java.time.LocalTime.of(12, 0),
+                        "ONLINE",
+                        "Dr Example",
+                        "General Medicine",
+                        "Fever",
+                        true,
+                        "Viral infection",
+                        "Rest",
+                        "Paracetamol",
+                        null,
+                        null));
+
+        mockMvc.perform(get("/api/v1/appointments/101/consultation")
+                        .header("Authorization", "Bearer " + customerToken))
+                .andExpect(status().isOk());
+
+        for (String role : List.of("ADMIN", "MANAGER", "DOCTOR")) {
+            String token = authenticateAs(role);
+            mockMvc.perform(get("/api/v1/appointments/101/consultation")
+                            .header("Authorization", "Bearer " + token))
+                    .andExpect(status().isForbidden());
+        }
     }
 
     private String authenticateAs(String role) {

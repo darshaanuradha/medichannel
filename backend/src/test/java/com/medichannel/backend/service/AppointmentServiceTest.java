@@ -67,17 +67,31 @@ class AppointmentServiceTest {
     @Mock
     private PaymentRepository paymentRepository;
 
+    @Mock
+    private PersonalDataEncryptionService personalDataEncryptionService;
+
     private AppointmentService service;
     private Patient patient;
     private Session session;
 
     @BeforeEach
     void setUp() {
+        org.mockito.Mockito.lenient()
+                .when(personalDataEncryptionService.encrypt(any()))
+                .thenAnswer(invocation -> "enc:" + invocation.getArgument(0, String.class));
+        org.mockito.Mockito.lenient()
+                .when(personalDataEncryptionService.decrypt(any()))
+                .thenAnswer(invocation -> {
+                    String value = invocation.getArgument(0, String.class);
+                    return value.startsWith("enc:") ? value.substring(4) : value;
+                });
+
         service = new AppointmentService(
                 patientRepository,
                 sessionRepository,
                 appointmentRepository,
                 paymentRepository,
+                personalDataEncryptionService,
                 CLOCK);
 
         patient = new Patient();
@@ -119,7 +133,7 @@ class AppointmentServiceTest {
                 .thenReturn(4);
 
         AppointmentResponse response = service.book(
-                USER_ID, new BookAppointmentRequest(SESSION_ID));
+                USER_ID, new BookAppointmentRequest(SESSION_ID, "Chest discomfort follow-up"));
 
         ArgumentCaptor<Appointment> savedAppointment =
                 ArgumentCaptor.forClass(Appointment.class);
@@ -128,6 +142,7 @@ class AppointmentServiceTest {
         assertEquals(PATIENT_ID, saved.getPatientId());
         assertEquals(SESSION_ID, saved.getSessionId());
         assertEquals(5, saved.getAppointmentNumber());
+        assertEquals("enc:Chest discomfort follow-up", saved.getReasonCiphertext());
         assertEquals("BOOKED", saved.getStatus());
         assertEquals("pending", saved.getPaymentStatus());
         assertEquals(OffsetDateTime.parse("2026-12-04T05:00:00Z"), saved.getBookedAt());
@@ -135,6 +150,7 @@ class AppointmentServiceTest {
 
         assertEquals(101L, response.appointmentId());
         assertEquals(5, response.appointmentNumber());
+        assertEquals("Chest discomfort follow-up", response.reason());
         assertEquals(saved.getBookingReference(), response.bookingReference());
         assertEquals(
                 OffsetDateTime.parse("2026-12-04T13:10:00+05:30"),
@@ -153,7 +169,7 @@ class AppointmentServiceTest {
 
         assertThrows(
                 BookingConflictException.class,
-                () -> service.book(USER_ID, new BookAppointmentRequest(SESSION_ID)));
+                () -> service.book(USER_ID, new BookAppointmentRequest(SESSION_ID, "Routine checkup")));
 
         verify(appointmentRepository, never()).saveAndFlush(any());
         verify(appointmentRepository, never())
@@ -198,7 +214,7 @@ class AppointmentServiceTest {
                 });
 
         AppointmentResponse response = service.book(
-                USER_ID, new BookAppointmentRequest(SESSION_ID));
+                USER_ID, new BookAppointmentRequest(SESSION_ID, "Online consultation"));
 
         assertEquals(1, response.appointmentNumber());
         assertEquals("ONLINE", response.sessionType());
@@ -213,7 +229,7 @@ class AppointmentServiceTest {
 
         assertThrows(
                 BookingConflictException.class,
-                () -> service.book(USER_ID, new BookAppointmentRequest(SESSION_ID)));
+                () -> service.book(USER_ID, new BookAppointmentRequest(SESSION_ID, "Routine checkup")));
 
         verify(appointmentRepository, never()).saveAndFlush(any());
     }
@@ -233,7 +249,7 @@ class AppointmentServiceTest {
 
         assertThrows(
                 BookingConflictException.class,
-                () -> service.book(USER_ID, new BookAppointmentRequest(SESSION_ID)));
+                () -> service.book(USER_ID, new BookAppointmentRequest(SESSION_ID, "Routine checkup")));
 
         verify(appointmentRepository, never()).saveAndFlush(any());
     }
@@ -249,7 +265,7 @@ class AppointmentServiceTest {
 
         assertThrows(
                 BookingConflictException.class,
-                () -> service.book(USER_ID, new BookAppointmentRequest(SESSION_ID)));
+                () -> service.book(USER_ID, new BookAppointmentRequest(SESSION_ID, "Routine checkup")));
 
         verify(appointmentRepository, never()).saveAndFlush(any());
     }
@@ -263,7 +279,7 @@ class AppointmentServiceTest {
 
         assertThrows(
                 BookingConflictException.class,
-                () -> service.book(USER_ID, new BookAppointmentRequest(SESSION_ID)));
+                () -> service.book(USER_ID, new BookAppointmentRequest(SESSION_ID, "Routine checkup")));
 
         verify(appointmentRepository, never())
                 .findHighestAppointmentNumberForSession(any());
@@ -287,12 +303,53 @@ class AppointmentServiceTest {
     }
 
     @Test
+    void runningSessionReturnsLiveNowServingAndPatientsAheadAndDecryptedReason() {
+        AppointmentRepository.AppointmentHistoryProjection row =
+                org.mockito.Mockito.mock(AppointmentRepository.AppointmentHistoryProjection.class);
+        when(row.getAppointmentId()).thenReturn(105L);
+        when(row.getSessionId()).thenReturn(SESSION_ID);
+        when(row.getBookingReference()).thenReturn("ref-105");
+        when(row.getAppointmentNumber()).thenReturn(6);
+        when(row.getAppointmentStatus()).thenReturn("ARRIVED");
+        when(row.getPaymentStatus()).thenReturn("paid");
+        when(row.getBookedAt()).thenReturn(OffsetDateTime.parse("2026-12-04T04:00:00Z"));
+        when(row.getSessionDate()).thenReturn(LocalDate.of(2026, 12, 4));
+        when(row.getStartTime()).thenReturn(LocalTime.of(12, 0));
+        when(row.getEndTime()).thenReturn(LocalTime.of(14, 0));
+        when(row.getSessionType()).thenReturn("PHYSICAL");
+        when(row.getSessionStatus()).thenReturn("IN_PROGRESS");
+        when(row.getMinutesPerPatient()).thenReturn(15);
+        when(row.getDelayMinutes()).thenReturn(0);
+        when(row.getFee()).thenReturn(new BigDecimal("2500.00"));
+        when(row.getDoctorId()).thenReturn(91L);
+        when(row.getDoctorName()).thenReturn("Dr Example");
+        when(row.getSpecialisationName()).thenReturn("General Medicine");
+        when(row.getReasonCiphertext()).thenReturn("enc:Follow-up check");
+        when(row.getCurrentAppointmentNumber()).thenReturn(3);
+        when(row.getPatientsAhead()).thenReturn(2);
+
+        when(patientRepository.findByUserId(USER_ID)).thenReturn(Optional.of(patient));
+        when(appointmentRepository.findByPatientIdOrderByBookedAtDescIdDesc(
+                PATIENT_ID, PageRequest.of(0, 20)))
+                .thenReturn(new org.springframework.data.domain.PageImpl<>(
+                        List.of(row), PageRequest.of(0, 20), 1));
+
+        PageResponse<AppointmentResponse> response =
+                service.findMyAppointments(USER_ID, 0, 20);
+
+        AppointmentResponse item = response.content().getFirst();
+        assertEquals("Follow-up check", item.reason());
+        assertEquals(3, item.nowServing());
+        assertEquals(2, item.patientsAhead());
+    }
+
+    @Test
     void bookingFailsClearlyWhenAuthenticatedCustomerHasNoPatientProfile() {
         when(patientRepository.findByUserId(USER_ID)).thenReturn(Optional.empty());
 
         assertThrows(
                 PatientProfileMissingException.class,
-                () -> service.book(USER_ID, new BookAppointmentRequest(SESSION_ID)));
+                () -> service.book(USER_ID, new BookAppointmentRequest(SESSION_ID, "Routine checkup")));
 
         verify(sessionRepository, never()).findByIdForUpdate(any());
     }
@@ -414,6 +471,7 @@ class AppointmentServiceTest {
                 sessionRepository,
                 appointmentRepository,
                 paymentRepository,
+                personalDataEncryptionService,
                 clock);
     }
 

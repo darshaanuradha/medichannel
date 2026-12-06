@@ -4,6 +4,7 @@ import com.medichannel.backend.entity.Appointment;
 import jakarta.persistence.LockModeType;
 import java.time.OffsetDateTime;
 import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -25,6 +26,8 @@ public interface AppointmentRepository extends JpaRepository<Appointment, Long> 
             @Param("appointmentId") Long appointmentId,
             @Param("patientId") Long patientId);
 
+    Optional<Appointment> findByIdAndPatientId(Long id, Long patientId);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select appointment from Appointment appointment where appointment.id = :appointmentId")
     Optional<Appointment> findByIdForUpdate(
@@ -38,15 +41,44 @@ public interface AppointmentRepository extends JpaRepository<Appointment, Long> 
     Integer findHighestAppointmentNumberForSession(
             @Param("sessionId") Long sessionId);
 
+    @Query(value = """
+            SELECT a.session_id AS "sessionId",
+                   COALESCE(MAX(a.appointment_number), 0) AS "highestAppointmentNumber"
+            FROM public.appointments a
+            WHERE a.session_id IN (:sessionIds)
+            GROUP BY a.session_id
+            """, nativeQuery = true)
+    List<SessionHighestNumberProjection> findHighestAppointmentNumbersBySessionIds(
+            @Param("sessionIds") Collection<Long> sessionIds);
+
+    interface SessionHighestNumberProjection {
+
+        Long getSessionId();
+
+        Integer getHighestAppointmentNumber();
+    }
+
     boolean existsByPatientIdAndSessionIdAndStatusIn(
             Long patientId,
             Long sessionId,
             Collection<String> statuses);
 
+    @Query("""
+            select count(appointment)
+            from Appointment appointment
+            where appointment.sessionId = :sessionId
+              and appointment.appointmentNumber < :appointmentNumber
+              and appointment.status in ('BOOKED', 'ARRIVED', 'IN_CONSULTATION')
+            """)
+    long countActiveAheadInSession(
+            @Param("sessionId") Long sessionId,
+            @Param("appointmentNumber") Integer appointmentNumber);
+
     @Query(value = """
             SELECT a.id AS "appointmentId",
                    a.appointment_number AS "appointmentNumber",
                    a.booking_reference AS "bookingReference",
+                   a.reason_ciphertext AS "reasonCiphertext",
                    a.status AS "appointmentStatus",
                    a.payment_status AS "paymentStatus",
                    a.booked_at AS "bookedAt",
@@ -56,6 +88,12 @@ public interface AppointmentRepository extends JpaRepository<Appointment, Long> 
                    s.end_time AS "endTime",
                    s.session_type AS "sessionType",
                    s.status AS "sessionStatus",
+                   s.current_appointment_number AS "currentAppointmentNumber",
+                   (SELECT COUNT(*)
+                    FROM public.appointments a2
+                    WHERE a2.session_id = a.session_id
+                      AND a2.appointment_number < a.appointment_number
+                      AND a2.status IN ('BOOKED', 'ARRIVED', 'IN_CONSULTATION')) AS "patientsAhead",
                    s.max_patients AS "maxPatients",
                    s.minutes_per_patient AS "minutesPerPatient",
                    s.fee AS "fee",
@@ -119,11 +157,17 @@ public interface AppointmentRepository extends JpaRepository<Appointment, Long> 
 
         String getBookingReference();
 
+        String getReasonCiphertext();
+
         String getAppointmentStatus();
 
         String getPaymentStatus();
 
         OffsetDateTime getBookedAt();
+
+        Integer getCurrentAppointmentNumber();
+
+        Integer getPatientsAhead();
     }
 
     interface DoctorQueueProjection {
