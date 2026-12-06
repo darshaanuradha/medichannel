@@ -1,0 +1,1 @@
+notepad "$env:TEMP\create-medichannel-keys.ps1"

@@ -1,10 +1,5 @@
-import BasicPage from "@/components/common/BasicPage";
+import CustomerAppointments from "@/components/appointments/CustomerAppointments";
 
 export default function PatientAppointmentsPage() {
-    return (
-        <BasicPage
-            title="My Appointments"
-            description="View and manage your medical appointments."
-        />
-    );
+    return <CustomerAppointments />;
 }

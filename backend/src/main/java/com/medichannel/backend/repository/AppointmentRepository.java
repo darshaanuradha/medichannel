@@ -1,0 +1,187 @@
+package com.medichannel.backend.repository;
+
+import com.medichannel.backend.entity.Appointment;
+import jakarta.persistence.LockModeType;
+import java.time.OffsetDateTime;
+import java.util.Collection;
+import java.util.List;
+import java.util.Optional;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+
+public interface AppointmentRepository extends JpaRepository<Appointment, Long> {
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            select appointment
+            from Appointment appointment
+            where appointment.id = :appointmentId
+              and appointment.patientId = :patientId
+            """)
+    Optional<Appointment> findByIdAndPatientIdForUpdate(
+            @Param("appointmentId") Long appointmentId,
+            @Param("patientId") Long patientId);
+
+    Optional<Appointment> findByIdAndPatientId(Long id, Long patientId);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select appointment from Appointment appointment where appointment.id = :appointmentId")
+    Optional<Appointment> findByIdForUpdate(
+            @Param("appointmentId") Long appointmentId);
+
+    @Query("""
+            select coalesce(max(appointment.appointmentNumber), 0)
+            from Appointment appointment
+            where appointment.sessionId = :sessionId
+            """)
+    Integer findHighestAppointmentNumberForSession(
+            @Param("sessionId") Long sessionId);
+
+    @Query(value = """
+            SELECT a.session_id AS "sessionId",
+                   COALESCE(MAX(a.appointment_number), 0) AS "highestAppointmentNumber"
+            FROM public.appointments a
+            WHERE a.session_id IN (:sessionIds)
+            GROUP BY a.session_id
+            """, nativeQuery = true)
+    List<SessionHighestNumberProjection> findHighestAppointmentNumbersBySessionIds(
+            @Param("sessionIds") Collection<Long> sessionIds);
+
+    interface SessionHighestNumberProjection {
+
+        Long getSessionId();
+
+        Integer getHighestAppointmentNumber();
+    }
+
+    boolean existsByPatientIdAndSessionIdAndStatusIn(
+            Long patientId,
+            Long sessionId,
+            Collection<String> statuses);
+
+    @Query("""
+            select count(appointment)
+            from Appointment appointment
+            where appointment.sessionId = :sessionId
+              and appointment.appointmentNumber < :appointmentNumber
+              and appointment.status in ('BOOKED', 'ARRIVED', 'IN_CONSULTATION')
+            """)
+    long countActiveAheadInSession(
+            @Param("sessionId") Long sessionId,
+            @Param("appointmentNumber") Integer appointmentNumber);
+
+    @Query(value = """
+            SELECT a.id AS "appointmentId",
+                   a.appointment_number AS "appointmentNumber",
+                   a.booking_reference AS "bookingReference",
+                   a.reason_ciphertext AS "reasonCiphertext",
+                   a.status AS "appointmentStatus",
+                   a.payment_status AS "paymentStatus",
+                   a.booked_at AS "bookedAt",
+                   s.id AS "sessionId",
+                   s.session_date AS "sessionDate",
+                   s.start_time AS "startTime",
+                   s.end_time AS "endTime",
+                   s.session_type AS "sessionType",
+                   s.status AS "sessionStatus",
+                   s.current_appointment_number AS "currentAppointmentNumber",
+                   (SELECT COUNT(*)
+                    FROM public.appointments a2
+                    WHERE a2.session_id = a.session_id
+                      AND a2.appointment_number < a.appointment_number
+                      AND a2.status IN ('BOOKED', 'ARRIVED', 'IN_CONSULTATION')) AS "patientsAhead",
+                   s.max_patients AS "maxPatients",
+                   s.minutes_per_patient AS "minutesPerPatient",
+                   s.fee AS "fee",
+                   s.delay_minutes AS "delayMinutes",
+                   d.id AS "doctorId",
+                   d.display_name AS "doctorName",
+                   sp.name AS "specialisationName",
+                   s.room_id AS "roomId",
+                   r.room_number AS "roomNumber",
+                   r.location AS "roomLocation"
+            FROM public.appointments a
+            JOIN public.sessions s ON s.id = a.session_id
+            JOIN public.doctors d ON d.id = s.doctor_id
+            JOIN public.specialisations sp ON sp.id = d.specialisation_id
+            LEFT JOIN public.rooms r ON r.id = s.room_id
+            WHERE a.patient_id = :patientId
+            ORDER BY a.booked_at DESC, a.id DESC
+            """,
+            countQuery = """
+            SELECT COUNT(*)
+            FROM public.appointments a
+            WHERE a.patient_id = :patientId
+            """,
+            nativeQuery = true)
+    Page<AppointmentHistoryProjection> findByPatientIdOrderByBookedAtDescIdDesc(
+            @Param("patientId") Long patientId,
+            Pageable pageable);
+
+    @Query(value = """
+            SELECT a.id AS "appointmentId",
+                   a.session_id AS "sessionId",
+                   a.patient_id AS "patientId",
+                   a.appointment_number AS "appointmentNumber",
+                   a.status AS "appointmentStatus",
+                   s.session_type AS "sessionType"
+            FROM public.appointments a
+            JOIN public.sessions s ON s.id = a.session_id
+            WHERE s.id = :sessionId
+              AND s.doctor_id = :doctorId
+            ORDER BY a.appointment_number, a.id
+            """,
+            countQuery = """
+            SELECT COUNT(*)
+            FROM public.appointments a
+            JOIN public.sessions s ON s.id = a.session_id
+            WHERE s.id = :sessionId
+              AND s.doctor_id = :doctorId
+            """,
+            nativeQuery = true)
+    Page<DoctorQueueProjection> findDoctorQueue(
+            @Param("sessionId") Long sessionId,
+            @Param("doctorId") Long doctorId,
+            Pageable pageable);
+
+    interface AppointmentHistoryProjection
+            extends SessionRepository.SessionDetailsProjection {
+
+        Long getAppointmentId();
+
+        Integer getAppointmentNumber();
+
+        String getBookingReference();
+
+        String getReasonCiphertext();
+
+        String getAppointmentStatus();
+
+        String getPaymentStatus();
+
+        OffsetDateTime getBookedAt();
+
+        Integer getCurrentAppointmentNumber();
+
+        Integer getPatientsAhead();
+    }
+
+    interface DoctorQueueProjection {
+
+        Long getAppointmentId();
+
+        Long getSessionId();
+
+        Long getPatientId();
+
+        Integer getAppointmentNumber();
+
+        String getAppointmentStatus();
+
+        String getSessionType();
+    }
+}
