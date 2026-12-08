@@ -22,6 +22,7 @@ import com.medichannel.backend.controller.ConsultationController;
 import com.medichannel.backend.controller.ConsultationSummaryController;
 import com.medichannel.backend.controller.CrudTestController;
 import com.medichannel.backend.controller.CustomerFeedbackController;
+import com.medichannel.backend.controller.CustomerNotificationController;
 import com.medichannel.backend.controller.CustomerProfileController;
 import com.medichannel.backend.controller.HealthController;
 import com.medichannel.backend.controller.PublicDiscoveryController;
@@ -36,6 +37,8 @@ import com.medichannel.backend.dto.CustomerAppointmentSummaryResponse;
 import com.medichannel.backend.dto.CustomerConsultationRoomResponse;
 import com.medichannel.backend.dto.CustomerConsultationSummaryResponse;
 import com.medichannel.backend.dto.CustomerFeedbackResponse;
+import com.medichannel.backend.dto.CustomerNotificationPageResponse;
+import com.medichannel.backend.dto.CustomerNotificationResponse;
 import com.medichannel.backend.dto.CustomerProfileResponse;
 import com.medichannel.backend.dto.CustomerProfileUpdateRequest;
 import com.medichannel.backend.dto.LoginRequest;
@@ -52,6 +55,7 @@ import com.medichannel.backend.service.AuthenticationService;
 import com.medichannel.backend.service.ConsultationRoomService;
 import com.medichannel.backend.service.ConsultationSummaryService;
 import com.medichannel.backend.service.CustomerFeedbackService;
+import com.medichannel.backend.service.CustomerNotificationService;
 import com.medichannel.backend.service.CrudTestService;
 import com.medichannel.backend.service.CustomerAppointmentQueryService;
 import com.medichannel.backend.service.CustomerProfileService;
@@ -82,6 +86,7 @@ import org.springframework.test.web.servlet.MockMvc;
         ConsultationController.class,
         ConsultationSummaryController.class,
         CustomerFeedbackController.class,
+        CustomerNotificationController.class,
         CustomerProfileController.class,
         PublicDiscoveryController.class,
         HealthController.class,
@@ -127,6 +132,9 @@ class SecurityConfigAuthorizationTest {
 
     @MockitoBean
     private CustomerFeedbackService customerFeedbackService;
+
+    @MockitoBean
+    private CustomerNotificationService customerNotificationService;
 
     @MockitoBean
     private RevokedTokenService revokedTokenService;
@@ -1560,6 +1568,92 @@ class SecurityConfigAuthorizationTest {
                         .string("Cache-Control", "no-store"))
                 .andExpect(jsonPath("$.error")
                         .value("Feedback has already been submitted for this appointment"));
+    }
+
+    @Test
+    void customerNotificationEndpointsRequireAuthentication() throws Exception {
+        mockMvc.perform(get("/api/v1/notifications/me"))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(post("/api/v1/notifications/me/701/read"))
+                .andExpect(status().isUnauthorized());
+
+        verify(customerNotificationService, never())
+                .listMyNotifications(any(), org.mockito.ArgumentMatchers.anyInt(), org.mockito.ArgumentMatchers.anyInt(), org.mockito.ArgumentMatchers.anyBoolean());
+        verify(customerNotificationService, never()).markAsRead(any(), any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"ADMIN", "DOCTOR", "MANAGER"})
+    void nonCustomerRolesAreDeniedCustomerNotificationEndpoints(String role) throws Exception {
+        String token = "synthetic-" + role;
+        when(jwtService.validateToken(token)).thenReturn(claims(role));
+        when(revokedTokenService.isRevoked("synthetic-jti")).thenReturn(false);
+
+        mockMvc.perform(get("/api/v1/notifications/me")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/v1/notifications/me/701/read")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isForbidden());
+
+        verify(customerNotificationService, never())
+                .listMyNotifications(any(), org.mockito.ArgumentMatchers.anyInt(), org.mockito.ArgumentMatchers.anyInt(), org.mockito.ArgumentMatchers.anyBoolean());
+        verify(customerNotificationService, never()).markAsRead(any(), any());
+    }
+
+    @Test
+    void authenticatedCustomerListsNotificationsAndMarksOwnNotificationReadWithNoStore()
+            throws Exception {
+        String token = "synthetic-customer";
+        when(jwtService.validateToken(token)).thenReturn(claims("CUSTOMER"));
+        when(revokedTokenService.isRevoked("synthetic-jti")).thenReturn(false);
+
+        CustomerNotificationResponse unreadItem = new CustomerNotificationResponse(
+                701L,
+                "APPOINTMENT_CALLED",
+                "It is now your turn for appointment #4.",
+                false,
+                java.time.OffsetDateTime.parse("2026-12-12T18:30:00+05:30"));
+        CustomerNotificationResponse readItem = new CustomerNotificationResponse(
+                701L,
+                "APPOINTMENT_CALLED",
+                "It is now your turn for appointment #4.",
+                true,
+                java.time.OffsetDateTime.parse("2026-12-12T18:30:00+05:30"));
+        CustomerNotificationPageResponse page = new CustomerNotificationPageResponse(
+                List.of(unreadItem), 0, 10, 1, 1, false, false, 1);
+
+        when(customerNotificationService.listMyNotifications(42L, 0, 10, false)).thenReturn(page);
+        when(customerNotificationService.markAsRead(42L, 701L)).thenReturn(readItem);
+        when(customerNotificationService.markAsRead(42L, 702L))
+                .thenThrow(new org.springframework.security.access.AccessDeniedException("Access denied"));
+        when(customerNotificationService.markAsRead(42L, 999L))
+                .thenThrow(new CustomerNotificationService.NotificationNotFoundException());
+
+        mockMvc.perform(get("/api/v1/notifications/me")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header()
+                        .string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.unreadCount").value(1))
+                .andExpect(jsonPath("$.items[0].notificationId").value(701));
+
+        mockMvc.perform(post("/api/v1/notifications/me/701/read")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header()
+                        .string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.read").value(true));
+
+        mockMvc.perform(post("/api/v1/notifications/me/702/read")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error").value("Access denied"));
+
+        mockMvc.perform(post("/api/v1/notifications/me/999/read")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error").value("Notification was not found"));
     }
 
     private static CustomerProfileResponse sampleProfileResponse() {

@@ -30,6 +30,8 @@ public class StompConsultationAuthInterceptor implements ChannelInterceptor {
             Set.of("ADMIN", "CUSTOMER", "DOCTOR", "MANAGER");
     private static final Pattern SUBSCRIBE_CONSULTATION_PATTERN =
             Pattern.compile("^/topic/consultations/([1-9]\\d{0,18})(?:/typing)?$");
+    private static final Pattern SUBSCRIBE_USER_NOTIFICATIONS_PATTERN =
+            Pattern.compile("^/topic/users/([1-9]\\d{0,18})/notifications$");
     private static final Pattern SEND_CONSULTATION_PATTERN =
             Pattern.compile("^/app/consultations/([1-9]\\d{0,18})/(?:chat|typing)$");
 
@@ -117,14 +119,25 @@ public class StompConsultationAuthInterceptor implements ChannelInterceptor {
             throw new AccessDeniedException("Destination is required");
         }
 
-        Matcher matcher = SUBSCRIBE_CONSULTATION_PATTERN.matcher(destination);
-        if (!matcher.matches()) {
-            throw new AccessDeniedException("Subscription destination is not allowed");
+        Matcher consultationMatcher = SUBSCRIBE_CONSULTATION_PATTERN.matcher(destination);
+        if (consultationMatcher.matches()) {
+            Long appointmentId = Long.parseLong(consultationMatcher.group(1));
+            consultationRoomService.authorizeStompSubscribe(
+                    principal.userId(), principal.role(), appointmentId);
+            return;
         }
 
-        Long appointmentId = Long.parseLong(matcher.group(1));
-        consultationRoomService.authorizeStompSubscribe(
-                principal.userId(), principal.role(), appointmentId);
+        Matcher notificationsMatcher = SUBSCRIBE_USER_NOTIFICATIONS_PATTERN.matcher(destination);
+        if (notificationsMatcher.matches()) {
+            Long targetUserId = Long.parseLong(notificationsMatcher.group(1));
+            if (!"CUSTOMER".equals(principal.role())
+                    || !Objects.equals(principal.userId(), targetUserId)) {
+                throw new AccessDeniedException("Access denied");
+            }
+            return;
+        }
+
+        throw new AccessDeniedException("Subscription destination is not allowed");
     }
 
     private void authorizeSend(StompHeaderAccessor accessor) {

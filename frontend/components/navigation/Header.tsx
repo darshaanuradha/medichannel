@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import PatientNotificationBell from "@/components/patient/PatientNotificationBell";
 import type { CurrentUser } from "@/lib/auth-contract";
 import { submitAuthRequest } from "@/lib/auth-client";
 
@@ -57,13 +58,7 @@ export default function Header({
 
             <div className="topbar-actions">
 
-                <button
-                    className="notification-button"
-                    aria-label="Notifications"
-                >
-                    ♧
-                    <span className="notification-dot"></span>
-                </button>
+                {user.role === "CUSTOMER" && <PatientNotificationBell />}
 
                 <div className="topbar-profile">
 

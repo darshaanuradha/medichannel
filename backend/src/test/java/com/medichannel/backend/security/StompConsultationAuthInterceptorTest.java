@@ -183,6 +183,46 @@ class StompConsultationAuthInterceptorTest {
                 () -> interceptor.preSend(frameWithUser(StompCommand.SEND, "/app/consultations/501/chat", customer), channel));
     }
 
+    @Test
+    void subscribeAuthorizesOwnCustomerNotificationTopicAndDeniesCrossUserOrStaff() {
+        Authentication owner = authenticatedPrincipal(42L, "CUSTOMER", "jti-owner", FUTURE_EXPIRY);
+        Authentication manager = authenticatedPrincipal(42L, "MANAGER", "jti-mgr", FUTURE_EXPIRY);
+        Authentication doctor = authenticatedPrincipal(42L, "DOCTOR", "jti-doc", FUTURE_EXPIRY);
+        when(revokedTokenService.isRevoked("jti-owner")).thenReturn(false);
+        when(revokedTokenService.isRevoked("jti-mgr")).thenReturn(false);
+        when(revokedTokenService.isRevoked("jti-doc")).thenReturn(false);
+
+        // Recipient customer allowed on own notification topic
+        interceptor.preSend(
+                frameWithUser(StompCommand.SUBSCRIBE, "/topic/users/42/notifications", owner), channel);
+
+        // Cross-user subscription denied
+        assertThrows(
+                AccessDeniedException.class,
+                () -> interceptor.preSend(
+                        frameWithUser(StompCommand.SUBSCRIBE, "/topic/users/43/notifications", owner),
+                        channel));
+
+        // Non-customer roles denied even on matching numeric ID
+        assertThrows(
+                AccessDeniedException.class,
+                () -> interceptor.preSend(
+                        frameWithUser(StompCommand.SUBSCRIBE, "/topic/users/42/notifications", manager),
+                        channel));
+        assertThrows(
+                AccessDeniedException.class,
+                () -> interceptor.preSend(
+                        frameWithUser(StompCommand.SUBSCRIBE, "/topic/users/42/notifications", doctor),
+                        channel));
+
+        // Clients cannot SEND to notification topics
+        assertThrows(
+                AccessDeniedException.class,
+                () -> interceptor.preSend(
+                        frameWithUser(StompCommand.SEND, "/topic/users/42/notifications", owner),
+                        channel));
+    }
+
     private static Message<byte[]> connectFrame(String authorizationHeader) {
         StompHeaderAccessor accessor = StompHeaderAccessor.create(StompCommand.CONNECT);
         accessor.setLeaveMutable(true);

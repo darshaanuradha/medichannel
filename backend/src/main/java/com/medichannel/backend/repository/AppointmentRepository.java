@@ -78,5 +78,19 @@ public interface AppointmentRepository extends JpaRepository<Appointment, Long> 
             @Param("waitingStatuses") Collection<String> waitingStatuses,
             @Param("afterNumber") int afterNumber,
             @Param("beforeNumber") int beforeNumber);
+
+    @Query("""
+            SELECT a FROM Appointment a
+            JOIN FETCH a.patient p
+            JOIN FETCH p.user pu
+            JOIN FETCH a.session s
+            JOIN FETCH s.doctor d
+            WHERE s.id = :sessionId
+              AND a.status IN :statuses
+            ORDER BY a.appointmentNumber ASC
+            """)
+    List<Appointment> findBySessionIdAndStatusInWithRecipients(
+            @Param("sessionId") Long sessionId,
+            @Param("statuses") Collection<String> statuses);
 }
 
