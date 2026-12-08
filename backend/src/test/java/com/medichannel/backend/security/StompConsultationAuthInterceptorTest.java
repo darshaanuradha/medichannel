@@ -83,11 +83,16 @@ class StompConsultationAuthInterceptorTest {
     }
 
     @Test
-    void connectRejectsMissingInvalidExpiredRevokedAndNonCanonicalTokens() {
-        StompHeaderAccessor missingHeader = StompHeaderAccessor.create(StompCommand.CONNECT);
-        assertThrows(
-                AccessDeniedException.class,
-                () -> interceptor.preSend(MessageBuilder.createMessage(new byte[0], missingHeader.getMessageHeaders()), channel));
+    void connectRejectsInvalidExpiredRevokedAndNonCanonicalTokensWhileAllowingAnonymousReadOnlyConnect() {
+        // Anonymous CONNECT (no Authorization header) leaves principal null and is allowed strictly for public session topics
+        StompHeaderAccessor anonymousConnect = StompHeaderAccessor.create(StompCommand.CONNECT);
+        anonymousConnect.setLeaveMutable(true);
+        interceptor.preSend(MessageBuilder.createMessage(new byte[0], anonymousConnect.getMessageHeaders()), channel);
+        org.junit.jupiter.api.Assertions.assertNull(anonymousConnect.getUser());
+
+        // Malformed Authorization header is still rejected immediately
+        assertThrows(AccessDeniedException.class, () -> interceptor.preSend(connectFrame("Basic abc"), channel));
+        assertThrows(AccessDeniedException.class, () -> interceptor.preSend(connectFrame("Bearer "), channel));
 
         when(jwtService.validateToken("bad")).thenThrow(new IllegalArgumentException("bad signature"));
         assertThrows(AccessDeniedException.class, () -> interceptor.preSend(connectFrame("Bearer bad"), channel));
@@ -101,6 +106,28 @@ class StompConsultationAuthInterceptorTest {
 
         when(jwtService.validateToken("bad-role")).thenReturn(claims("42", "PATIENT", "jti-role", FUTURE_EXPIRY));
         assertThrows(AccessDeniedException.class, () -> interceptor.preSend(connectFrame("Bearer bad-role"), channel));
+    }
+
+    @Test
+    void anonymousSessionMaySubscribeOnlyToApprovedPublicRt01Rt02TopicsAndNeverToPrivateTopicsOrSend() {
+        // Approved public RT-01/RT-02 topics allowed anonymously
+        interceptor.preSend(frameWithUser(StompCommand.SUBSCRIBE, "/topic/sessions/availability", null), channel);
+        interceptor.preSend(frameWithUser(StompCommand.SUBSCRIBE, "/topic/sessions/20/availability", null), channel);
+        interceptor.preSend(frameWithUser(StompCommand.SUBSCRIBE, "/topic/sessions/20/queue", null), channel);
+
+        // Private topics and non-allowlisted destinations remain strictly denied for anonymous sessions
+        assertThrows(
+                AccessDeniedException.class,
+                () -> interceptor.preSend(frameWithUser(StompCommand.SUBSCRIBE, "/topic/consultations/501", null), channel));
+        assertThrows(
+                AccessDeniedException.class,
+                () -> interceptor.preSend(frameWithUser(StompCommand.SUBSCRIBE, "/topic/users/42/notifications", null), channel));
+        assertThrows(
+                AccessDeniedException.class,
+                () -> interceptor.preSend(frameWithUser(StompCommand.SUBSCRIBE, "/topic/sessions/0/queue", null), channel));
+        assertThrows(
+                AccessDeniedException.class,
+                () -> interceptor.preSend(frameWithUser(StompCommand.SEND, "/app/consultations/501/chat", null), channel));
     }
 
     @ParameterizedTest

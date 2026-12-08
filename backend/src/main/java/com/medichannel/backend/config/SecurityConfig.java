@@ -37,6 +37,8 @@ public class SecurityConfig {
                         .authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/v1/health", "/api/v1/db-health")
                         .permitAll()
+                        .requestMatchers(HttpMethod.GET, "/ws")
+                        .permitAll()
                         .requestMatchers(
                                 HttpMethod.GET,
                                 "/api/v1/public/specialisations",

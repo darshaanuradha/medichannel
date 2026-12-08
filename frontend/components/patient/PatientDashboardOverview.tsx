@@ -10,6 +10,8 @@ import {
   formatNotificationTypeLabel,
 } from "@/lib/customer-notifications";
 import { formatFeeLkr, formatSessionTime } from "@/lib/public-discovery";
+import { applyQueueUpdateToAppointments } from "@/lib/stomp-realtime-client";
+import { useSessionQueueRealtime } from "@/lib/use-session-realtime";
 
 export default function PatientDashboardOverview() {
   const [dashboard, setDashboard] = useState<CustomerDashboardData | null>(null);
@@ -47,6 +49,27 @@ export default function PatientDashboardOverview() {
       cancelled = true;
     };
   }, [reloadNonce]);
+
+  const upcomingSessionIds = dashboard
+    ? dashboard.upcomingPreview.map((item) => item.sessionId)
+    : [];
+
+  const { status: queueStatus } = useSessionQueueRealtime({
+    sessionIds: upcomingSessionIds,
+    onUpdate: (update) => {
+      setDashboard((current) =>
+        current
+          ? {
+              ...current,
+              upcomingPreview: applyQueueUpdateToAppointments(current.upcomingPreview, update),
+            }
+          : current,
+      );
+    },
+    onReconnect: () => {
+      setReloadNonce((current) => current + 1);
+    },
+  });
 
   const hasLiveSession = Boolean(
     dashboard?.upcomingPreview.some((item) => item.sessionStatus === "IN_PROGRESS"),
@@ -116,6 +139,22 @@ export default function PatientDashboardOverview() {
         <div className="appointments-toolbar">
           <h3>Upcoming Appointments &amp; Live Queue</h3>
           <div className="discovery-filter-actions">
+            {upcomingSessionIds.length > 0 && (
+              <span
+                className={
+                  queueStatus === "connected"
+                    ? "realtime-pill realtime-connected"
+                    : "realtime-pill realtime-reconnecting"
+                }
+                role="status"
+              >
+                {queueStatus === "connected"
+                  ? "Live Queue · Connected"
+                  : queueStatus === "reconnecting"
+                    ? "Live Queue · Reconnecting..."
+                    : "Live Queue · Connecting..."}
+              </span>
+            )}
             <button type="button" className="secondary-button" onClick={handleRefresh}>
               Refresh Dashboard
             </button>

@@ -21,6 +21,8 @@ import type {
   PublicSessionSummary,
   PublicSpecialisation,
 } from "@/lib/public-discovery";
+import { applyAvailabilityUpdateToDoctors } from "@/lib/stomp-realtime-client";
+import { useAvailabilityRealtime } from "@/lib/use-session-realtime";
 
 interface SelectedSessionContext {
   doctor: PublicDoctorDiscoveryItem;
@@ -54,6 +56,30 @@ export default function BookAppointmentFlow({
   const [submitError, setSubmitError] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [confirmation, setConfirmation] = useState<AppointmentBookingResponse | null>(null);
+
+  const { status: availabilityStatus } = useAvailabilityRealtime({
+    onUpdate: (update) => {
+      setDoctors((current) => applyAvailabilityUpdateToDoctors(current, update));
+      setSelected((current) => {
+        if (!current || current.session.id !== update.sessionId) {
+          return current;
+        }
+        const nextRemaining = Math.max(0, update.numbersRemaining);
+        return {
+          ...current,
+          session: {
+            ...current.session,
+            numbersRemaining: nextRemaining,
+            maxPatients: update.maxPatients,
+            bookingOpen: update.bookingOpen && nextRemaining > 0,
+          },
+        };
+      });
+    },
+    onReconnect: () => {
+      setRefreshNonce((current) => current + 1);
+    },
+  });
 
   useEffect(() => {
     let cancelled = false;
@@ -277,7 +303,23 @@ export default function BookAppointmentFlow({
 
       <div className="booking-grid">
         <section className="booking-sessions-panel" aria-label="Available sessions">
-          <h3>1. Select an Available Session</h3>
+          <div className="appointments-toolbar">
+            <h3>1. Select an Available Session</h3>
+            <span
+              className={
+                availabilityStatus === "connected"
+                  ? "realtime-pill realtime-connected"
+                  : "realtime-pill realtime-reconnecting"
+              }
+              role="status"
+            >
+              {availabilityStatus === "connected"
+                ? "Live Slots · Connected"
+                : availabilityStatus === "reconnecting"
+                  ? "Live Slots · Reconnecting..."
+                  : "Live Slots · Connecting..."}
+            </span>
+          </div>
 
           <form className="booking-filter-bar" onSubmit={handleFilterSubmit}>
             <input

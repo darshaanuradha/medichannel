@@ -11,6 +11,8 @@ import type {
   CustomerAppointmentSummary,
 } from "@/lib/customer-appointments";
 import { formatFeeLkr, formatSessionTime } from "@/lib/public-discovery";
+import { applyQueueUpdateToAppointments } from "@/lib/stomp-realtime-client";
+import { useSessionQueueRealtime } from "@/lib/use-session-realtime";
 
 interface AppointmentHistorySectionProps {
   refreshTrigger?: number;
@@ -63,6 +65,35 @@ export default function AppointmentHistorySection({
       cancelled = true;
     };
   }, [view, page, refreshTrigger, manualRefresh]);
+
+  const activeSessionIds =
+    view === "upcoming" && data
+      ? data.items
+          .filter(
+            (item) =>
+              item.status === "BOOKED"
+              || item.status === "ARRIVED"
+              || item.status === "IN_CONSULTATION",
+          )
+          .map((item) => item.sessionId)
+      : [];
+
+  const { status: queueStatus } = useSessionQueueRealtime({
+    sessionIds: activeSessionIds,
+    onUpdate: (update) => {
+      setData((current) =>
+        current
+          ? {
+              ...current,
+              items: applyQueueUpdateToAppointments(current.items, update),
+            }
+          : current,
+      );
+    },
+    onReconnect: () => {
+      setManualRefresh((current) => current + 1);
+    },
+  });
 
   const hasRunningSession = Boolean(
     view === "upcoming"
@@ -136,6 +167,22 @@ export default function AppointmentHistorySection({
         </div>
 
         <div className="discovery-filter-actions">
+          {activeSessionIds.length > 0 && (
+            <span
+              className={
+                queueStatus === "connected"
+                  ? "realtime-pill realtime-connected"
+                  : "realtime-pill realtime-reconnecting"
+              }
+              role="status"
+            >
+              {queueStatus === "connected"
+                ? "Live Queue · Connected"
+                : queueStatus === "reconnecting"
+                  ? "Live Queue · Reconnecting..."
+                  : "Live Queue · Connecting..."}
+            </span>
+          )}
           <button type="button" className="secondary-button" onClick={handleRefresh}>
             Refresh Queue
           </button>

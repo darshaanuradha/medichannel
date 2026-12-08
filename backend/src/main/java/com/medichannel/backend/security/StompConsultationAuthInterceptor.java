@@ -32,6 +32,8 @@ public class StompConsultationAuthInterceptor implements ChannelInterceptor {
             Pattern.compile("^/topic/consultations/([1-9]\\d{0,18})(?:/typing)?$");
     private static final Pattern SUBSCRIBE_USER_NOTIFICATIONS_PATTERN =
             Pattern.compile("^/topic/users/([1-9]\\d{0,18})/notifications$");
+    private static final Pattern SUBSCRIBE_PUBLIC_SESSION_PATTERN =
+            Pattern.compile("^/topic/sessions/(?:availability|[1-9]\\d{0,18}/(?:availability|queue))$");
     private static final Pattern SEND_CONSULTATION_PATTERN =
             Pattern.compile("^/app/consultations/([1-9]\\d{0,18})/(?:chat|typing)$");
 
@@ -70,7 +72,12 @@ public class StompConsultationAuthInterceptor implements ChannelInterceptor {
 
     private void authenticateConnect(StompHeaderAccessor accessor) {
         String authHeader = accessor.getFirstNativeHeader("Authorization");
-        if (authHeader == null || !authHeader.startsWith(BEARER_PREFIX)) {
+        // Allow anonymous read-only connections strictly for public RT-01/RT-02 session topics.
+        // Private topics and all SEND frames still enforce requireActivePrincipal on every frame.
+        if (authHeader == null) {
+            return;
+        }
+        if (!authHeader.startsWith(BEARER_PREFIX)) {
             throw new AccessDeniedException("Authentication required");
         }
         String token = authHeader.substring(BEARER_PREFIX.length()).trim();
@@ -113,11 +120,19 @@ public class StompConsultationAuthInterceptor implements ChannelInterceptor {
     }
 
     private void authorizeSubscribe(StompHeaderAccessor accessor) {
-        VerifiedPrincipal principal = requireActivePrincipal(accessor);
         String destination = accessor.getDestination();
         if (destination == null) {
             throw new AccessDeniedException("Destination is required");
         }
+
+        if (SUBSCRIBE_PUBLIC_SESSION_PATTERN.matcher(destination).matches()) {
+            if (accessor.getUser() != null) {
+                requireActivePrincipal(accessor);
+            }
+            return;
+        }
+
+        VerifiedPrincipal principal = requireActivePrincipal(accessor);
 
         Matcher consultationMatcher = SUBSCRIBE_CONSULTATION_PATTERN.matcher(destination);
         if (consultationMatcher.matches()) {

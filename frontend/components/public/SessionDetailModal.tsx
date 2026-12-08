@@ -5,6 +5,8 @@ import { useEffect, useState } from "react";
 import { apiGet } from "@/lib/api";
 import { formatFeeLkr, formatSessionTime } from "@/lib/public-discovery";
 import type { PublicSessionDetail } from "@/lib/public-discovery";
+import { applyAvailabilityUpdateToSessionDetail } from "@/lib/stomp-realtime-client";
+import { useAvailabilityRealtime } from "@/lib/use-session-realtime";
 
 interface SessionDetailModalProps {
   sessionId: number;
@@ -18,6 +20,13 @@ export default function SessionDetailModal({
   const [detail, setDetail] = useState<PublicSessionDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+
+  useAvailabilityRealtime({
+    sessionId,
+    onUpdate: (update) => {
+      setDetail((current) => applyAvailabilityUpdateToSessionDetail(current, update));
+    },
+  });
 
   useEffect(() => {
     let cancelled = false;

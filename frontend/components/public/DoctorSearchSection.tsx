@@ -13,6 +13,8 @@ import type {
   PublicDoctorSearchResponse,
   PublicSpecialisation,
 } from "@/lib/public-discovery";
+import { applyAvailabilityUpdateToDoctors } from "@/lib/stomp-realtime-client";
+import { useAvailabilityRealtime } from "@/lib/use-session-realtime";
 
 const DEFAULT_FILTERS: DoctorSearchFilters = {
   name: "",
@@ -33,6 +35,22 @@ export default function DoctorSearchSection() {
   const [error, setError] = useState("");
   const [reloadNonce, setReloadNonce] = useState(0);
   const [selectedSessionId, setSelectedSessionId] = useState<number | null>(null);
+
+  const { status: realtimeStatus } = useAvailabilityRealtime({
+    onUpdate: (update) => {
+      setResults((current) =>
+        current
+          ? {
+              ...current,
+              items: applyAvailabilityUpdateToDoctors(current.items, update),
+            }
+          : current,
+      );
+    },
+    onReconnect: () => {
+      setReloadNonce((current) => current + 1);
+    },
+  });
 
   useEffect(() => {
     let cancelled = false;
@@ -141,6 +159,20 @@ export default function DoctorSearchSection() {
             consultation type.
           </p>
         </div>
+        <span
+          className={
+            realtimeStatus === "connected"
+              ? "realtime-pill realtime-connected"
+              : "realtime-pill realtime-reconnecting"
+          }
+          role="status"
+        >
+          {realtimeStatus === "connected"
+            ? "Live Slots · Connected"
+            : realtimeStatus === "reconnecting"
+              ? "Live Slots · Reconnecting..."
+              : "Live Slots · Connecting..."}
+        </span>
       </div>
 
       <form className="discovery-filters" onSubmit={handleSearchSubmit}>
