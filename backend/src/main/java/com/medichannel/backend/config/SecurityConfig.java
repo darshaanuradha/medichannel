@@ -47,6 +47,8 @@ public class SecurityConfig {
                         .hasRole("CUSTOMER")
                         .requestMatchers(HttpMethod.PUT, "/api/v1/customers/me/profile")
                         .hasRole("CUSTOMER")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/customers/me/dashboard")
+                        .hasRole("CUSTOMER")
                         .requestMatchers(HttpMethod.POST, "/api/v1/appointments")
                         .hasRole("CUSTOMER")
                         .requestMatchers(

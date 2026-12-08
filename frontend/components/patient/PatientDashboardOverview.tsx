@@ -4,17 +4,15 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import StatCard from "@/components/common/StatCard";
 import { apiGet } from "@/lib/api";
-import type { CustomerAppointmentPage } from "@/lib/customer-appointments";
+import type { CustomerDashboardData } from "@/lib/customer-dashboard";
 import {
-  type CustomerNotificationPage,
   formatNotificationTimestamp,
   formatNotificationTypeLabel,
 } from "@/lib/customer-notifications";
 import { formatFeeLkr, formatSessionTime } from "@/lib/public-discovery";
 
 export default function PatientDashboardOverview() {
-  const [data, setData] = useState<CustomerAppointmentPage | null>(null);
-  const [notifications, setNotifications] = useState<CustomerNotificationPage | null>(null);
+  const [dashboard, setDashboard] = useState<CustomerDashboardData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [reloadNonce, setReloadNonce] = useState(0);
@@ -22,42 +20,49 @@ export default function PatientDashboardOverview() {
   useEffect(() => {
     let cancelled = false;
     async function loadDashboard() {
-      const [appointmentsResult, notificationsResult] = await Promise.allSettled([
-        apiGet<CustomerAppointmentPage>("/appointments/me?view=upcoming&page=0&size=5"),
-        apiGet<CustomerNotificationPage>("/notifications/me?page=0&size=3&unreadOnly=false"),
-      ]);
-
-      if (cancelled) {
-        return;
+      try {
+        const result = await apiGet<CustomerDashboardData>("/customers/me/dashboard");
+        if (!cancelled) {
+          setDashboard(result);
+          setError("");
+        }
+      } catch (requestError) {
+        if (!cancelled) {
+          setError(
+            requestError instanceof Error
+              ? requestError.message
+              : "Unable to load your dashboard.",
+          );
+          setDashboard(null);
+        }
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+        }
       }
-
-      if (appointmentsResult.status === "fulfilled") {
-        setData(appointmentsResult.value);
-        setError("");
-      } else {
-        setError(
-          appointmentsResult.reason instanceof Error
-            ? appointmentsResult.reason.message
-            : "Unable to load your appointment summary.",
-        );
-        setData(null);
-      }
-
-      if (notificationsResult.status === "fulfilled") {
-        setNotifications(notificationsResult.value);
-      } else {
-        setNotifications(null);
-      }
-
-      setLoading(false);
     }
+
     void loadDashboard();
     return () => {
       cancelled = true;
     };
   }, [reloadNonce]);
 
-  function handleRetry() {
+  const hasLiveSession = Boolean(
+    dashboard?.upcomingPreview.some((item) => item.sessionStatus === "IN_PROGRESS"),
+  );
+
+  useEffect(() => {
+    if (!hasLiveSession) {
+      return;
+    }
+    const timer = window.setInterval(() => {
+      setReloadNonce((current) => current + 1);
+    }, 20_000);
+    return () => window.clearInterval(timer);
+  }, [hasLiveSession]);
+
+  function handleRefresh() {
     setLoading(true);
     setError("");
     setReloadNonce((current) => current + 1);
@@ -65,55 +70,68 @@ export default function PatientDashboardOverview() {
 
   return (
     <>
-      <div className="stats-grid">
+      <div className="stats-grid" aria-label="Customer appointment metrics">
         <StatCard
           title="Total Appointments"
-          value={loading ? "—" : String(data?.totalAppointmentsCount ?? 0)}
-          description="All your appointments"
+          value={loading ? "—" : dashboard ? dashboard.totalAppointments : "—"}
+          description={
+            dashboard && dashboard.cancelledAppointments > 0
+              ? `Includes ${dashboard.cancelledAppointments} cancelled`
+              : "All your retained bookings"
+          }
           icon="▣"
         />
         <StatCard
           title="Upcoming"
-          value={loading ? "—" : String(data?.upcomingCount ?? 0)}
+          value={loading ? "—" : dashboard ? dashboard.upcomingAppointments : "—"}
           description="Active scheduled visits"
           icon="◷"
         />
         <StatCard
           title="Completed"
-          value={loading ? "—" : String(data?.completedCount ?? 0)}
-          description="Completed consultations"
+          value={loading ? "—" : dashboard ? dashboard.completedAppointments : "—"}
+          description="Finished consultations"
           icon="✓"
         />
         <StatCard
-          title="Doctors"
-          value={loading ? "—" : String(data?.distinctDoctorsCount ?? 0)}
-          description="Consultants booked"
+          title="Consulted Doctors"
+          value={loading ? "—" : dashboard ? dashboard.consultedDoctors : "—"}
+          description="Distinct doctors consulted"
           icon="⚕"
         />
       </div>
 
+      {error && (
+        <div className="content-panel" role="alert">
+          <div className="profile-state">
+            <p className="auth-error">{error}</p>
+            <button type="button" className="primary-button" onClick={handleRefresh}>
+              Try Again
+            </button>
+          </div>
+        </div>
+      )}
+
       <div className="content-panel">
         <div className="appointments-toolbar">
-          <h3>Upcoming Appointments &amp; Queue</h3>
-          <Link href="/patient/appointments" className="primary-button">
-            Manage Appointments
-          </Link>
+          <h3>Upcoming Appointments &amp; Live Queue</h3>
+          <div className="discovery-filter-actions">
+            <button type="button" className="secondary-button" onClick={handleRefresh}>
+              Refresh Dashboard
+            </button>
+            <Link href="/patient/appointments" className="primary-button">
+              Manage Appointments
+            </Link>
+          </div>
         </div>
 
         {loading ? (
           <p className="discovery-status" role="status">
             Loading your upcoming appointments...
           </p>
-        ) : error ? (
-          <div className="profile-state" role="alert">
-            <p className="auth-error">{error}</p>
-            <button type="button" className="primary-button" onClick={handleRetry}>
-              Try Again
-            </button>
-          </div>
-        ) : data && data.items.length > 0 ? (
+        ) : dashboard && dashboard.upcomingPreview.length > 0 ? (
           <div className="appointment-card-list">
-            {data.items.map((item) => (
+            {dashboard.upcomingPreview.map((item) => (
               <div key={item.appointmentId} className="session-item">
                 <div className="session-item-top">
                   <span className="session-date">
@@ -148,6 +166,17 @@ export default function PatientDashboardOverview() {
                     )}
                   </div>
                 )}
+                {item.sessionType === "ONLINE" && (
+                  <div className="session-item-footer">
+                    <span className="session-status-text">Session: {item.sessionStatus}</span>
+                    <Link
+                      href={`/patient/appointments/${item.appointmentId}/consultation`}
+                      className="link-button"
+                    >
+                      Join Consultation
+                    </Link>
+                  </div>
+                )}
               </div>
             ))}
           </div>
@@ -164,10 +193,63 @@ export default function PatientDashboardOverview() {
 
       <div className="content-panel">
         <div className="appointments-toolbar">
+          <h3>Recent Appointments</h3>
+          <Link href="/patient/appointments" className="secondary-button">
+            Full History
+          </Link>
+        </div>
+
+        {loading ? (
+          <p className="discovery-status" role="status">
+            Loading your recent activity...
+          </p>
+        ) : dashboard && dashboard.recentAppointments.length > 0 ? (
+          <div className="appointment-card-list">
+            {dashboard.recentAppointments.map((item) => (
+              <div key={item.appointmentId} className="session-item">
+                <div className="session-item-top">
+                  <span className="session-date">
+                    #{item.appointmentNumber} · {item.doctorName} ({item.specialisationName})
+                  </span>
+                  <span className={`status-badge status-${item.status.toLowerCase()}`}>
+                    {item.status.replace("_", " ")}
+                  </span>
+                </div>
+                <div className="session-item-meta">
+                  <span>Ref: {item.bookingReference}</span>
+                  <span>
+                    {item.sessionDate} · {formatSessionTime(item.startTime)}
+                  </span>
+                  <span>{item.sessionType}</span>
+                  <span>{formatFeeLkr(item.fee)}</span>
+                </div>
+                {item.status === "COMPLETED" && (
+                  <div className="session-item-footer">
+                    <span className="session-status-text">Completed consultation</span>
+                    <Link
+                      href={`/patient/appointments/${item.appointmentId}/summary`}
+                      className="link-button"
+                    >
+                      Summary &amp; Feedback
+                    </Link>
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className="discovery-status" role="status">
+            You have no appointment history yet.
+          </p>
+        )}
+      </div>
+
+      <div className="content-panel">
+        <div className="appointments-toolbar">
           <h3>
             Recent Notifications{" "}
-            {notifications && notifications.unreadCount > 0
-              ? `(${notifications.unreadCount} unread)`
+            {dashboard && dashboard.unreadNotifications > 0
+              ? `(${dashboard.unreadNotifications} unread)`
               : ""}
           </h3>
           <Link href="/patient/notifications" className="secondary-button">
@@ -179,9 +261,9 @@ export default function PatientDashboardOverview() {
           <p className="discovery-status" role="status">
             Loading your recent notifications...
           </p>
-        ) : notifications && notifications.items.length > 0 ? (
+        ) : dashboard && dashboard.recentNotifications.length > 0 ? (
           <ul className="notification-list">
-            {notifications.items.map((item) => (
+            {dashboard.recentNotifications.map((item) => (
               <li
                 key={item.notificationId}
                 className={

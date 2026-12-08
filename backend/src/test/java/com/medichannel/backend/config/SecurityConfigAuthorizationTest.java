@@ -21,6 +21,7 @@ import com.medichannel.backend.controller.AuthenticationController;
 import com.medichannel.backend.controller.ConsultationController;
 import com.medichannel.backend.controller.ConsultationSummaryController;
 import com.medichannel.backend.controller.CrudTestController;
+import com.medichannel.backend.controller.CustomerDashboardController;
 import com.medichannel.backend.controller.CustomerFeedbackController;
 import com.medichannel.backend.controller.CustomerNotificationController;
 import com.medichannel.backend.controller.CustomerProfileController;
@@ -36,6 +37,7 @@ import com.medichannel.backend.dto.CustomerAppointmentPageResponse;
 import com.medichannel.backend.dto.CustomerAppointmentSummaryResponse;
 import com.medichannel.backend.dto.CustomerConsultationRoomResponse;
 import com.medichannel.backend.dto.CustomerConsultationSummaryResponse;
+import com.medichannel.backend.dto.CustomerDashboardResponse;
 import com.medichannel.backend.dto.CustomerFeedbackResponse;
 import com.medichannel.backend.dto.CustomerNotificationPageResponse;
 import com.medichannel.backend.dto.CustomerNotificationResponse;
@@ -54,6 +56,7 @@ import com.medichannel.backend.service.AppointmentCancellationService;
 import com.medichannel.backend.service.AuthenticationService;
 import com.medichannel.backend.service.ConsultationRoomService;
 import com.medichannel.backend.service.ConsultationSummaryService;
+import com.medichannel.backend.service.CustomerDashboardService;
 import com.medichannel.backend.service.CustomerFeedbackService;
 import com.medichannel.backend.service.CustomerNotificationService;
 import com.medichannel.backend.service.CrudTestService;
@@ -85,6 +88,7 @@ import org.springframework.test.web.servlet.MockMvc;
         AuthenticationController.class,
         ConsultationController.class,
         ConsultationSummaryController.class,
+        CustomerDashboardController.class,
         CustomerFeedbackController.class,
         CustomerNotificationController.class,
         CustomerProfileController.class,
@@ -111,6 +115,9 @@ class SecurityConfigAuthorizationTest {
 
     @MockitoBean
     private CustomerProfileService customerProfileService;
+
+    @MockitoBean
+    private CustomerDashboardService customerDashboardService;
 
     @MockitoBean
     private PublicDiscoveryService publicDiscoveryService;
@@ -1654,6 +1661,67 @@ class SecurityConfigAuthorizationTest {
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.error").value("Notification was not found"));
+    }
+
+    @Test
+    void customerDashboardRequiresAuthenticationAndDeniesCrossUserPaths() throws Exception {
+        mockMvc.perform(get("/api/v1/customers/me/dashboard"))
+                .andExpect(status().isUnauthorized());
+
+        String token = "synthetic-customer";
+        when(jwtService.validateToken(token)).thenReturn(claims("CUSTOMER"));
+        when(revokedTokenService.isRevoked("synthetic-jti")).thenReturn(false);
+
+        mockMvc.perform(get("/api/v1/customers/99/dashboard")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isForbidden());
+
+        verify(customerDashboardService, never()).getMyDashboard(any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"ADMIN", "DOCTOR", "MANAGER"})
+    void nonCustomerRolesAreDeniedCustomerDashboard(String role) throws Exception {
+        String token = "synthetic-" + role;
+        when(jwtService.validateToken(token)).thenReturn(claims(role));
+        when(revokedTokenService.isRevoked("synthetic-jti")).thenReturn(false);
+
+        mockMvc.perform(get("/api/v1/customers/me/dashboard")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isForbidden());
+
+        verify(customerDashboardService, never()).getMyDashboard(any());
+    }
+
+    @Test
+    void authenticatedCustomerReadsBackendCalculatedDashboardWithNoStore() throws Exception {
+        String token = "synthetic-customer";
+        when(jwtService.validateToken(token)).thenReturn(claims("CUSTOMER"));
+        when(revokedTokenService.isRevoked("synthetic-jti")).thenReturn(false);
+
+        CustomerDashboardResponse dashboard = new CustomerDashboardResponse(
+                6L, 1L, 3L, 1L, 2L, 2L, List.of(), List.of(), List.of());
+        when(customerDashboardService.getMyDashboard(42L)).thenReturn(dashboard);
+
+        String body = mockMvc.perform(get("/api/v1/customers/me/dashboard")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header()
+                        .string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.totalAppointments").value(6))
+                .andExpect(jsonPath("$.upcomingAppointments").value(1))
+                .andExpect(jsonPath("$.completedAppointments").value(3))
+                .andExpect(jsonPath("$.cancelledAppointments").value(1))
+                .andExpect(jsonPath("$.consultedDoctors").value(2))
+                .andExpect(jsonPath("$.unreadNotifications").value(2))
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+
+        assertFalse(body.contains("diagnosis"));
+        assertFalse(body.contains("prescription"));
+        assertFalse(body.contains("Ciphertext"));
+        verify(customerDashboardService).getMyDashboard(42L);
     }
 
     private static CustomerProfileResponse sampleProfileResponse() {
