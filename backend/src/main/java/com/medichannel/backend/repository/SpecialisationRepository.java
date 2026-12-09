@@ -21,8 +21,7 @@ public interface SpecialisationRepository extends JpaRepository<Specialisation, 
             from Specialisation specialisation
             where (:activeFilter = false or specialisation.active = :activeValue)
               and (:searchFilter = false
-                   or lower(specialisation.name) like :searchPattern
-                   or lower(coalesce(specialisation.description, '')) like :searchPattern)
+                   or lower(specialisation.name) like :searchPattern escape '\\')
             order by lower(specialisation.name) asc, specialisation.id asc
             """)
     Page<Specialisation> findFiltered(
