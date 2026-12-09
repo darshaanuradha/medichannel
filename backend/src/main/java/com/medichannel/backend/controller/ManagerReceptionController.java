@@ -2,8 +2,10 @@ package com.medichannel.backend.controller;
 
 import com.medichannel.backend.dto.ManagerReceptionAppointmentResponse;
 import com.medichannel.backend.dto.PageResponse;
+import com.medichannel.backend.dto.RecordManagerPaymentRequest;
 import com.medichannel.backend.service.ManagerReceptionService;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Pattern;
@@ -19,6 +21,8 @@ import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -71,6 +75,24 @@ public class ManagerReceptionController {
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())
                 .body(receptionService.markArrived(id, actorUserId, clientIp));
+    }
+
+    @PostMapping("/{id}/payment")
+    public ResponseEntity<ManagerReceptionAppointmentResponse> recordPayment(
+            @PathVariable @Positive Long id,
+            @Valid @RequestBody RecordManagerPaymentRequest request,
+            Authentication authentication,
+            HttpServletRequest httpServletRequest) {
+        Long actorUserId = authenticatedManagerId(authentication);
+        if (actorUserId == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .cacheControl(CacheControl.noStore())
+                    .build();
+        }
+        String clientIp = httpServletRequest != null ? httpServletRequest.getRemoteAddr() : null;
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .cacheControl(CacheControl.noStore())
+                .body(receptionService.recordPayment(id, request, actorUserId, clientIp));
     }
 
     private static Long authenticatedManagerId(Authentication authentication) {

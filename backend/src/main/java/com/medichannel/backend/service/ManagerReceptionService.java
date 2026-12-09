@@ -2,6 +2,7 @@ package com.medichannel.backend.service;
 
 import com.medichannel.backend.dto.ManagerReceptionAppointmentResponse;
 import com.medichannel.backend.dto.PageResponse;
+import com.medichannel.backend.dto.RecordManagerPaymentRequest;
 import com.medichannel.backend.entity.Appointment;
 import com.medichannel.backend.entity.AuditLog;
 import com.medichannel.backend.entity.Doctor;
@@ -22,6 +23,7 @@ import com.medichannel.backend.repository.RoomRepository;
 import com.medichannel.backend.repository.SessionRepository;
 import com.medichannel.backend.repository.SpecialisationRepository;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.net.InetAddress;
 import java.time.Clock;
 import java.time.LocalDate;
@@ -36,6 +38,7 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
@@ -248,14 +251,78 @@ public class ManagerReceptionService {
 
         appointment.setStatus("ARRIVED");
         Appointment saved = appointmentRepository.saveAndFlush(appointment);
-        recordAppointmentAudit(actorUserId, "APPOINTMENT_ARRIVED", saved.getId(), ipAddress);
+        recordAudit(actorUserId, "APPOINTMENT_ARRIVED", "APPOINTMENT", saved.getId(), ipAddress);
 
-        return enrichSingleAppointment(saved, session);
+        Payment existingPayment = saved.getId() != null
+                ? paymentRepository.findByAppointmentId(saved.getId()).orElse(null)
+                : null;
+        return enrichSingleAppointment(saved, session, existingPayment);
+    }
+
+    @Transactional
+    public ManagerReceptionAppointmentResponse recordPayment(
+            Long id,
+            RecordManagerPaymentRequest request,
+            Long actorUserId,
+            String ipAddress) {
+        Objects.requireNonNull(request, "Payment request must not be null");
+
+        Appointment appointment = appointmentRepository.findByIdForUpdate(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Appointment was not found"));
+        if ("CANCELLED".equalsIgnoreCase(appointment.getStatus())) {
+            throw new ResourceConflictException(
+                    "Cannot record payment for a cancelled appointment");
+        }
+        if ("paid".equalsIgnoreCase(appointment.getPaymentStatus())
+                || paymentRepository.existsByAppointmentId(id)) {
+            throw new ResourceConflictException(
+                    "Payment has already been recorded for this appointment");
+        }
+
+        Session session = sessionRepository.findById(appointment.getSessionId())
+                .orElseThrow(() -> new ResourceNotFoundException("Session was not found"));
+
+        BigDecimal normalizedAmount = normalizeAmount(request.amount());
+        if (session.getFee() != null) {
+            BigDecimal expectedFee = session.getFee().setScale(2, RoundingMode.UNNECESSARY);
+            if (normalizedAmount.compareTo(expectedFee) != 0) {
+                throw new InvalidRequestException(
+                        "Payment amount must match the session fee",
+                        Map.of("amount", "Payment amount must equal session fee (" + expectedFee.toPlainString() + ")"));
+            }
+        }
+
+        String paymentMethod = normalizePaymentMethod(request.paymentMethod());
+        OffsetDateTime paidAt = OffsetDateTime.ofInstant(clock.instant(), COLOMBO);
+
+        Payment payment = new Payment();
+        payment.setAppointmentId(appointment.getId());
+        payment.setAmount(normalizedAmount);
+        payment.setPaymentMethod(paymentMethod);
+        payment.setPaymentStatus("paid");
+        payment.setPaidAt(paidAt);
+        payment.setRecordedBy(actorUserId);
+
+        Payment savedPayment;
+        try {
+            savedPayment = paymentRepository.saveAndFlush(payment);
+        } catch (DataIntegrityViolationException exception) {
+            throw new ResourceConflictException(
+                    "Payment has already been recorded for this appointment");
+        }
+
+        appointment.setPaymentStatus("paid");
+        Appointment savedAppointment = appointmentRepository.saveAndFlush(appointment);
+
+        recordAudit(actorUserId, "PAYMENT_RECORDED", "PAYMENT", savedPayment.getId(), ipAddress);
+
+        return enrichSingleAppointment(savedAppointment, session, savedPayment);
     }
 
     private ManagerReceptionAppointmentResponse enrichSingleAppointment(
             Appointment appointment,
-            Session session) {
+            Session session,
+            Payment payment) {
         Doctor doctor = session != null && session.getDoctorId() != null
                 ? doctorRepository.findById(session.getDoctorId()).orElse(null)
                 : null;
@@ -271,9 +338,6 @@ public class ManagerReceptionService {
                 : null;
         Patient patient = appointment.getPatientId() != null
                 ? patientRepository.findById(appointment.getPatientId()).orElse(null)
-                : null;
-        Payment payment = appointment.getId() != null
-                ? paymentRepository.findByAppointmentId(appointment.getId()).orElse(null)
                 : null;
 
         return toResponse(appointment, session, doctor, specName, roomNumber, patient, payment);
@@ -317,18 +381,49 @@ public class ManagerReceptionService {
                 estimatedTime);
     }
 
-    private void recordAppointmentAudit(
+    private void recordAudit(
             Long actorUserId,
             String action,
-            Long appointmentId,
+            String entityType,
+            Long entityId,
             String ipAddress) {
         AuditLog auditLog = new AuditLog();
         auditLog.setUserId(actorUserId);
         auditLog.setAction(action);
-        auditLog.setEntityType("APPOINTMENT");
-        auditLog.setEntityId(appointmentId);
+        auditLog.setEntityType(entityType);
+        auditLog.setEntityId(entityId);
         auditLog.setIpAddress(parseIpLiteral(ipAddress));
         auditLogRepository.saveAndFlush(auditLog);
+    }
+
+    private static BigDecimal normalizeAmount(BigDecimal amount) {
+        if (amount == null || amount.compareTo(BigDecimal.ZERO) < 0) {
+            throw new InvalidRequestException(
+                    "Payment amount must be at least 0.00",
+                    Map.of("amount", "Payment amount must be at least 0.00"));
+        }
+        try {
+            return amount.setScale(2, RoundingMode.UNNECESSARY);
+        } catch (ArithmeticException exception) {
+            throw new InvalidRequestException(
+                    "Payment amount must have at most 2 decimal places",
+                    Map.of("amount", "Payment amount must have at most 2 decimal places"));
+        }
+    }
+
+    private static String normalizePaymentMethod(String paymentMethod) {
+        if (paymentMethod == null || paymentMethod.isBlank()) {
+            throw new InvalidRequestException(
+                    "Payment method is required",
+                    Map.of("paymentMethod", "Payment method is required"));
+        }
+        String normalized = paymentMethod.trim().toUpperCase(Locale.ROOT);
+        if (!"CASH".equals(normalized) && !"CARD".equals(normalized)) {
+            throw new InvalidRequestException(
+                    "Payment method must be CASH or CARD",
+                    Map.of("paymentMethod", "Payment method must be CASH or CARD"));
+        }
+        return normalized;
     }
 
     private static InetAddress parseIpLiteral(String ipAddress) {
