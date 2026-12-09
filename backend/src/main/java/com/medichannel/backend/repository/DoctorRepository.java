@@ -27,8 +27,8 @@ public interface DoctorRepository extends JpaRepository<Doctor, Long> {
             where (:activeFilter = false or doctor.active = :activeValue)
               and (:specFilter = false or doctor.specialisationId = :specialisationId)
               and (:searchFilter = false
-                   or lower(doctor.displayName) like :searchPattern
-                   or lower(doctor.slmcNumber) like :searchPattern)
+                   or lower(doctor.displayName) like :searchPattern escape '\\'
+                   or lower(doctor.slmcNumber) like :searchPattern escape '\\')
             order by lower(doctor.displayName) asc, doctor.id asc
             """)
     Page<Doctor> findFiltered(

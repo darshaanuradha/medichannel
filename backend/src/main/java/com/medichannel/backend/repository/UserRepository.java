@@ -58,6 +58,7 @@ public interface UserRepository extends JpaRepository<User, Long> {
             select user
             from User user
             where user.role = 'DOCTOR'
+              and user.accountStatus in :statuses
               and not exists (
                   select 1
                   from Doctor doctor
@@ -65,5 +66,5 @@ public interface UserRepository extends JpaRepository<User, Long> {
               )
             order by user.id asc
             """)
-    List<User> findEligibleDoctorUsers();
+    List<User> findEligibleDoctorUsers(@Param("statuses") Collection<AccountStatus> statuses);
 }
