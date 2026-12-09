@@ -2,6 +2,7 @@ package com.medichannel.backend.repository;
 
 import com.medichannel.backend.entity.Appointment;
 import jakarta.persistence.LockModeType;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.Collection;
 import java.util.List;
@@ -32,6 +33,37 @@ public interface AppointmentRepository extends JpaRepository<Appointment, Long> 
     @Query("select appointment from Appointment appointment where appointment.id = :appointmentId")
     Optional<Appointment> findByIdForUpdate(
             @Param("appointmentId") Long appointmentId);
+
+    @Query(
+            value = """
+                    select appointment
+                    from Appointment appointment
+                    join Session session on session.id = appointment.sessionId
+                    where (:dateFilter = false or session.sessionDate = :sessionDate)
+                      and (:sessionFilter = false or appointment.sessionId = :sessionId)
+                      and (:statusFilter = false or appointment.status = :status)
+                      and (:appointmentNumberFilter = false or appointment.appointmentNumber = :appointmentNumber)
+                    order by session.sessionDate asc, session.startTime asc, appointment.appointmentNumber asc, appointment.id asc
+                    """,
+            countQuery = """
+                    select count(appointment)
+                    from Appointment appointment
+                    join Session session on session.id = appointment.sessionId
+                    where (:dateFilter = false or session.sessionDate = :sessionDate)
+                      and (:sessionFilter = false or appointment.sessionId = :sessionId)
+                      and (:statusFilter = false or appointment.status = :status)
+                      and (:appointmentNumberFilter = false or appointment.appointmentNumber = :appointmentNumber)
+                    """)
+    Page<Appointment> findManagerAppointments(
+            @Param("dateFilter") boolean dateFilter,
+            @Param("sessionDate") LocalDate sessionDate,
+            @Param("sessionFilter") boolean sessionFilter,
+            @Param("sessionId") long sessionId,
+            @Param("statusFilter") boolean statusFilter,
+            @Param("status") String status,
+            @Param("appointmentNumberFilter") boolean appointmentNumberFilter,
+            @Param("appointmentNumber") int appointmentNumber,
+            Pageable pageable);
 
     @Query("""
             select coalesce(max(appointment.appointmentNumber), 0)
