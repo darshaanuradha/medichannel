@@ -142,12 +142,18 @@ function isAllowedBackendUrl(configuredUrl: string): boolean {
 }
 
 function isAllowedBackendPath(path: string): boolean {
-  return /^(?:auth\/(?:login|register|me|logout|activate-staff)|customers\/me\/profile|public\/(?:specialisations|doctors|notices|sessions\/[1-9]\d{0,18})|admin\/staff-accounts(?:\/[1-9]\d{0,18}\/activation-code)?|crud-tests(?:\/[1-9]\d{0,18})?|sessions|appointments(?:\/me|\/[1-9]\d{0,18}\/(?:cancel|consultation|messages|feedback))?|doctor\/sessions\/[1-9]\d{0,18}\/appointments|doctor\/appointments\/[1-9]\d{0,18}\/status)$/.test(path);
+  return /^(?:auth\/(?:login|register|me|logout|activate-staff)|customers\/me\/profile|public\/(?:specialisations|doctors|notices|sessions\/[1-9]\d{0,18})|admin\/staff-accounts(?:\/[1-9]\d{0,18}\/activation-code)?|manager\/(?:specialisations(?:\/[1-9]\d{0,18}(?:\/status)?)?|rooms(?:\/[1-9]\d{0,18}(?:\/status)?)?|doctors(?:\/eligible-users|\/[1-9]\d{0,18}(?:\/status)?)?)|crud-tests(?:\/[1-9]\d{0,18})?|sessions|appointments(?:\/me|\/[1-9]\d{0,18}\/(?:cancel|consultation|messages|feedback))?|doctor\/sessions\/[1-9]\d{0,18}\/appointments|doctor\/appointments\/[1-9]\d{0,18}\/status)$/.test(path);
 }
 
 function allowedBackendQueryKeys(path: string): Set<string> | null {
   if (path === "admin/staff-accounts") {
     return new Set(["page", "size", "status"]);
+  }
+  if (path === "manager/specialisations" || path === "manager/rooms") {
+    return new Set(["page", "size", "active", "search"]);
+  }
+  if (path === "manager/doctors") {
+    return new Set(["page", "size", "active", "specialisationId", "search"]);
   }
   if (path === "public/doctors") {
     return new Set(["name", "specialisation", "date", "sessionType", "page", "size", "sort"]);
@@ -171,6 +177,12 @@ function isValidBookingQueryValue(key: string, value: string): boolean {
   }
   if (key === "doctorId" || key === "specialisationId") {
     return /^[1-9]\d{0,18}$/.test(value);
+  }
+  if (key === "active") {
+    return value === "true" || value === "false";
+  }
+  if (key === "search") {
+    return value.trim().length > 0 && value.trim().length <= 150;
   }
   if (key === "type" || key === "sessionType") {
     return value === "PHYSICAL" || value === "ONLINE";
@@ -401,6 +413,19 @@ export function validRetryAfter(response: Response): string | null {
 export async function requireAdminSession(
   request: NextRequest,
 ): Promise<{ token: string; response?: undefined } | { token?: undefined; response: NextResponse }> {
+  return requireRoleSession(request, "ADMIN");
+}
+
+export async function requireManagerSession(
+  request: NextRequest,
+): Promise<{ token: string; response?: undefined } | { token?: undefined; response: NextResponse }> {
+  return requireRoleSession(request, "MANAGER");
+}
+
+async function requireRoleSession(
+  request: NextRequest,
+  expectedRole: "ADMIN" | "MANAGER",
+): Promise<{ token: string; response?: undefined } | { token?: undefined; response: NextResponse }> {
   const token = readSessionToken(request);
   if (!token) {
     return { response: noStoreJson({ error: "Authentication required" }, 401) };
@@ -433,7 +458,7 @@ export async function requireAdminSession(
       !currentUser
       || typeof currentUser !== "object"
       || !("role" in currentUser)
-      || currentUser.role !== "ADMIN"
+      || currentUser.role !== expectedRole
     ) {
       return { response: noStoreJson({ error: "Access denied" }, 403) };
     }

@@ -51,31 +51,63 @@ public class Doctor {
         return userId;
     }
 
+    public void setUserId(Long userId) {
+        this.userId = userId;
+    }
+
     public Long getSpecialisationId() {
         return specialisationId;
+    }
+
+    public void setSpecialisationId(Long specialisationId) {
+        this.specialisationId = specialisationId;
     }
 
     public String getDisplayName() {
         return displayName;
     }
 
+    public void setDisplayName(String displayName) {
+        this.displayName = displayName;
+    }
+
     public String getSlmcNumber() {
         return slmcNumber;
+    }
+
+    public void setSlmcNumber(String slmcNumber) {
+        this.slmcNumber = slmcNumber;
     }
 
     public String getQualifications() {
         return qualifications;
     }
 
+    public void setQualifications(String qualifications) {
+        this.qualifications = qualifications;
+    }
+
     public BigDecimal getConsultationFee() {
         return consultationFee;
+    }
+
+    public void setConsultationFee(BigDecimal consultationFee) {
+        this.consultationFee = consultationFee;
     }
 
     public String getBio() {
         return bio;
     }
 
+    public void setBio(String bio) {
+        this.bio = bio;
+    }
+
     public boolean isActive() {
         return active;
+    }
+
+    public void setActive(boolean active) {
+        this.active = active;
     }
 }

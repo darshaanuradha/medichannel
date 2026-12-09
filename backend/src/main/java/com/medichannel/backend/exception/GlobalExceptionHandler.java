@@ -9,6 +9,7 @@ import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -24,6 +25,24 @@ public class GlobalExceptionHandler {
 
         return ResponseEntity.badRequest()
                 .body(Map.of("error", "Password does not meet complexity requirements"));
+    }
+
+    @ExceptionHandler(ResourceNotFoundException.class)
+    public ResponseEntity<Map<String, Object>> handleResourceNotFound(
+            ResourceNotFoundException exception) {
+        return errorResponse(HttpStatus.NOT_FOUND, exception.getMessage(), Map.of());
+    }
+
+    @ExceptionHandler(ResourceConflictException.class)
+    public ResponseEntity<Map<String, Object>> handleResourceConflict(
+            ResourceConflictException exception) {
+        return errorResponse(HttpStatus.CONFLICT, exception.getMessage(), exception.getFieldErrors());
+    }
+
+    @ExceptionHandler(InvalidRequestException.class)
+    public ResponseEntity<Map<String, Object>> handleInvalidRequest(
+            InvalidRequestException exception) {
+        return errorResponse(HttpStatus.BAD_REQUEST, exception.getMessage(), exception.getFieldErrors());
     }
 
     @ExceptionHandler(SessionNotFoundException.class)
@@ -68,6 +87,12 @@ public class GlobalExceptionHandler {
     public ResponseEntity<Map<String, String>> handleInvalidParameter(Exception exception) {
         return ResponseEntity.badRequest()
                 .body(Map.of("error", "Invalid request parameters"));
+    }
+
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<Map<String, Object>> handleMalformedBody(
+            HttpMessageNotReadableException exception) {
+        return errorResponse(HttpStatus.BAD_REQUEST, "Invalid request body", Map.of());
     }
 
     @ExceptionHandler(DataIntegrityViolationException.class)
@@ -117,13 +142,20 @@ public class GlobalExceptionHandler {
                 .findFirst()
                 .orElse("Invalid request");
 
+        return errorResponse(HttpStatus.BAD_REQUEST, primaryMessage, fieldErrors);
+    }
+
+    private static ResponseEntity<Map<String, Object>> errorResponse(
+            HttpStatus status,
+            String message,
+            Map<String, String> fieldErrors) {
+        String safeMessage = (message == null || message.isBlank()) ? "Invalid request" : message;
         Map<String, Object> body = new LinkedHashMap<>();
-        body.put("error", primaryMessage);
-        if (!fieldErrors.isEmpty()) {
+        body.put("error", safeMessage);
+        if (fieldErrors != null && !fieldErrors.isEmpty()) {
             body.put("fieldErrors", fieldErrors);
         }
-
-        return ResponseEntity.badRequest().body(body);
+        return ResponseEntity.status(status).body(body);
     }
 
     private static int constraintPriority(FieldError fieldError) {

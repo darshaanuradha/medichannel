@@ -4,6 +4,7 @@ import {
   BackendUnavailableError,
   clearSessionCookie,
   readSessionToken,
+  requireManagerSession,
   requestBackend,
   safeBackendFailure,
   stateChangingRequestError,
@@ -66,9 +67,20 @@ async function forward(
   const isPublicSessionDiscovery = method === "GET"
     && path.length === 1
     && path[0] === "sessions";
-  const token = readSessionToken(request);
-  if (!token && !isPublicSessionDiscovery) {
-    return noStoreJson({ error: "Authentication required" }, 401);
+  const isManagerRoute = path[0] === "manager";
+
+  let token: string | null = null;
+  if (isManagerRoute) {
+    const manager = await requireManagerSession(request);
+    if (manager.response) {
+      return manager.response;
+    }
+    token = manager.token;
+  } else if (!isPublicSessionDiscovery) {
+    token = readSessionToken(request);
+    if (!token) {
+      return noStoreJson({ error: "Authentication required" }, 401);
+    }
   }
 
   const headers: Record<string, string> = {};
@@ -203,6 +215,23 @@ function isAllowedApiRequest(
     && /^[1-9]\d{0,18}$/.test(path[2])
     && path[3] === "status";
 
+  const managerReferenceCollection = path.length === 2
+    && path[0] === "manager"
+    && (path[1] === "specialisations" || path[1] === "rooms" || path[1] === "doctors");
+  const managerReferenceResource = path.length === 3
+    && path[0] === "manager"
+    && (path[1] === "specialisations" || path[1] === "rooms" || path[1] === "doctors")
+    && /^[1-9]\d{0,18}$/.test(path[2]);
+  const managerReferenceStatus = path.length === 4
+    && path[0] === "manager"
+    && (path[1] === "specialisations" || path[1] === "rooms" || path[1] === "doctors")
+    && /^[1-9]\d{0,18}$/.test(path[2])
+    && path[3] === "status";
+  const managerEligibleDoctors = path.length === 3
+    && path[0] === "manager"
+    && path[1] === "doctors"
+    && path[2] === "eligible-users";
+
   return (collectionPath && (method === "GET" || method === "POST"))
     || (resourcePath && (method === "GET" || method === "PUT" || method === "DELETE"))
     || (sessionsPath && method === "GET")
@@ -213,7 +242,11 @@ function isAllowedApiRequest(
     || (messagesPath && (method === "GET" || method === "POST"))
     || (feedbackPath && (method === "GET" || method === "POST"))
     || (doctorQueuePath && method === "GET")
-    || (doctorStatusPath && method === "PATCH");
+    || (doctorStatusPath && method === "PATCH")
+    || (managerReferenceCollection && (method === "GET" || method === "POST"))
+    || (managerReferenceResource && method === "PUT")
+    || (managerReferenceStatus && method === "PATCH")
+    || (managerEligibleDoctors && method === "GET");
 }
 
 function isValidBookingBody(
@@ -239,7 +272,8 @@ function isValidBookingBody(
     && path[0] === "doctor"
     && path[1] === "appointments"
     && path[3] === "status";
-  if (!isBookingRequest && !isChatMessageRequest && !isFeedbackRequest && !isDoctorStatusRequest) {
+  const isManagerJsonBody = path[0] === "manager";
+  if (!isBookingRequest && !isChatMessageRequest && !isFeedbackRequest && !isDoctorStatusRequest && !isManagerJsonBody) {
     return true;
   }
 
@@ -251,6 +285,9 @@ function isValidBookingBody(
   }
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     return false;
+  }
+  if (isManagerJsonBody) {
+    return Object.keys(value).length > 0;
   }
   const request = value as Record<string, unknown>;
   const keys = Object.keys(request);
@@ -309,6 +346,36 @@ async function safeBookingFailure(
       return noStoreJson({
         error: "Your account has no linked customer profile. Booking and appointment history are unavailable until the clinic creates one. This page cannot create a patient profile.",
       }, 409);
+    }
+  }
+  if (
+    path[0] === "manager"
+    && (backendResponse.status === 400
+      || backendResponse.status === 404
+      || backendResponse.status === 409)
+  ) {
+    const body: unknown = await backendResponse.clone().json().catch(() => null);
+    if (body && typeof body === "object" && "error" in body && typeof body.error === "string" && body.error.trim().length > 0) {
+      const sanitized: { error: string; fieldErrors?: Record<string, string> } = {
+        error: body.error.trim(),
+      };
+      if (
+        "fieldErrors" in body
+        && body.fieldErrors
+        && typeof body.fieldErrors === "object"
+        && !Array.isArray(body.fieldErrors)
+      ) {
+        const fieldErrors: Record<string, string> = {};
+        for (const [k, v] of Object.entries(body.fieldErrors as Record<string, unknown>)) {
+          if (typeof v === "string" && v.trim().length > 0) {
+            fieldErrors[k] = v.trim();
+          }
+        }
+        if (Object.keys(fieldErrors).length > 0) {
+          sanitized.fieldErrors = fieldErrors;
+        }
+      }
+      return noStoreJson(sanitized, backendResponse.status);
     }
   }
   return safeBackendFailure(backendResponse.status);

@@ -83,6 +83,8 @@ public class SecurityConfig {
                                 HttpMethod.PATCH,
                                 "/api/v1/doctor/appointments/*/status")
                         .hasRole("DOCTOR")
+                        .requestMatchers("/api/v1/manager/**")
+                        .hasRole("MANAGER")
                         .requestMatchers(HttpMethod.POST, "/api/v1/admin/staff-accounts")
                         .hasRole("ADMIN")
                         .requestMatchers(
@@ -103,13 +105,13 @@ public class SecurityConfig {
                         .sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .exceptionHandling(exceptions -> exceptions
                         .authenticationEntryPoint((request, response, exception) -> {
-                            if (isStaffAccountRequest(request)) {
+                            if (requiresNoStoreError(request)) {
                                 response.setHeader("Cache-Control", "no-store");
                             }
                             response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
                         })
                         .accessDeniedHandler((request, response, exception) -> {
-                            if (isStaffAccountRequest(request)) {
+                            if (requiresNoStoreError(request)) {
                                 response.setHeader("Cache-Control", "no-store");
                             }
                             response.setStatus(HttpServletResponse.SC_FORBIDDEN);
@@ -122,9 +124,10 @@ public class SecurityConfig {
         return http.build();
     }
 
-    private static boolean isStaffAccountRequest(HttpServletRequest request) {
+    private static boolean requiresNoStoreError(HttpServletRequest request) {
         String path = request.getRequestURI();
         return path != null
-                && path.startsWith("/api/v1/admin/staff-accounts");
+                && (path.startsWith("/api/v1/admin/staff-accounts")
+                        || path.startsWith("/api/v1/manager"));
     }
 }

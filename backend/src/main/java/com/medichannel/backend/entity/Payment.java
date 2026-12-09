@@ -35,6 +35,9 @@ public class Payment {
     @Column(name = "recorded_by")
     private Long recordedBy;
 
+    public Payment() {
+    }
+
     public Long getId() {
         return id;
     }
@@ -43,11 +46,47 @@ public class Payment {
         return appointmentId;
     }
 
+    public void setAppointmentId(Long appointmentId) {
+        this.appointmentId = appointmentId;
+    }
+
+    public BigDecimal getAmount() {
+        return amount;
+    }
+
+    public void setAmount(BigDecimal amount) {
+        this.amount = amount;
+    }
+
+    public String getPaymentMethod() {
+        return paymentMethod;
+    }
+
+    public void setPaymentMethod(String paymentMethod) {
+        this.paymentMethod = paymentMethod;
+    }
+
     public String getPaymentStatus() {
         return paymentStatus;
     }
 
     public void setPaymentStatus(String paymentStatus) {
         this.paymentStatus = paymentStatus;
+    }
+
+    public OffsetDateTime getPaidAt() {
+        return paidAt;
+    }
+
+    public void setPaidAt(OffsetDateTime paidAt) {
+        this.paidAt = paidAt;
+    }
+
+    public Long getRecordedBy() {
+        return recordedBy;
+    }
+
+    public void setRecordedBy(Long recordedBy) {
+        this.recordedBy = recordedBy;
     }
 }

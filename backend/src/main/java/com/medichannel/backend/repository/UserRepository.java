@@ -4,6 +4,7 @@ import com.medichannel.backend.entity.AccountStatus;
 import com.medichannel.backend.entity.User;
 import jakarta.persistence.LockModeType;
 import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -52,4 +53,17 @@ public interface UserRepository extends JpaRepository<User, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select user from User user where user.id = :userId")
     Optional<User> findByIdForUpdate(@Param("userId") Long userId);
+
+    @Query("""
+            select user
+            from User user
+            where user.role = 'DOCTOR'
+              and not exists (
+                  select 1
+                  from Doctor doctor
+                  where doctor.userId = user.id
+              )
+            order by user.id asc
+            """)
+    List<User> findEligibleDoctorUsers();
 }
