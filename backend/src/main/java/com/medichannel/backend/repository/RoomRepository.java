@@ -21,8 +21,8 @@ public interface RoomRepository extends JpaRepository<Room, Long> {
             from Room room
             where (:activeFilter = false or room.active = :activeValue)
               and (:searchFilter = false
-                   or lower(room.roomNumber) like :searchPattern
-                   or lower(coalesce(room.location, '')) like :searchPattern)
+                   or lower(room.roomNumber) like :searchPattern escape '\\'
+                   or lower(coalesce(room.location, '')) like :searchPattern escape '\\')
             order by lower(room.roomNumber) asc, room.id asc
             """)
     Page<Room> findFiltered(

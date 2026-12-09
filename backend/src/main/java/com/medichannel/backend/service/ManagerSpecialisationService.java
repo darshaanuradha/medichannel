@@ -7,7 +7,6 @@ import com.medichannel.backend.entity.Specialisation;
 import com.medichannel.backend.exception.ResourceConflictException;
 import com.medichannel.backend.exception.ResourceNotFoundException;
 import com.medichannel.backend.repository.SpecialisationRepository;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -39,10 +38,8 @@ public class ManagerSpecialisationService {
             int size,
             Boolean active,
             String search) {
-        boolean hasSearch = search != null && !search.isBlank();
-        String searchPattern = hasSearch
-                ? "%" + escapeLikePattern(search.trim().toLowerCase(Locale.ROOT)) + "%"
-                : "%";
+        boolean hasSearch = ManagerQuerySupport.hasSearchText(search);
+        String searchPattern = ManagerQuerySupport.toLikePattern(search);
 
         Page<Specialisation> results = specialisationRepository.findFiltered(
                 active != null,
@@ -116,13 +113,6 @@ public class ManagerSpecialisationService {
         return new ResourceConflictException(
                 DUPLICATE_NAME_MESSAGE,
                 Map.of("name", DUPLICATE_NAME_FIELD_MESSAGE));
-    }
-
-    private static String escapeLikePattern(String value) {
-        return value
-                .replace("\\", "\\\\")
-                .replace("%", "\\%")
-                .replace("_", "\\_");
     }
 
     private static ManagerSpecialisationResponse toResponse(Specialisation specialisation) {
