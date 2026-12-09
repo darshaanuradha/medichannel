@@ -1,18 +1,28 @@
 package com.medichannel.backend.service;
 
+import com.medichannel.backend.dto.CreateManagerSessionRequest;
 import com.medichannel.backend.dto.ManagerSessionResponse;
 import com.medichannel.backend.dto.PageResponse;
+import com.medichannel.backend.entity.AuditLog;
 import com.medichannel.backend.entity.Doctor;
 import com.medichannel.backend.entity.Room;
 import com.medichannel.backend.entity.Session;
 import com.medichannel.backend.entity.Specialisation;
 import com.medichannel.backend.exception.InvalidRequestException;
+import com.medichannel.backend.exception.ResourceConflictException;
+import com.medichannel.backend.exception.ResourceNotFoundException;
 import com.medichannel.backend.repository.AppointmentRepository;
+import com.medichannel.backend.repository.AuditLogRepository;
 import com.medichannel.backend.repository.DoctorRepository;
 import com.medichannel.backend.repository.RoomRepository;
 import com.medichannel.backend.repository.SessionRepository;
 import com.medichannel.backend.repository.SpecialisationRepository;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.net.InetAddress;
+import java.time.Clock;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -20,6 +30,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
@@ -31,6 +42,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class ManagerSessionService {
 
+    private static final ZoneId COLOMBO = ZoneId.of("Asia/Colombo");
     private static final int MAX_PAGE_SIZE = 100;
     private static final LocalDate UNUSED_DATE_PARAM = LocalDate.of(1970, 1, 1);
     private static final Set<String> VALID_SESSION_STATUSES =
@@ -41,18 +53,42 @@ public class ManagerSessionService {
     private final SpecialisationRepository specialisationRepository;
     private final RoomRepository roomRepository;
     private final AppointmentRepository appointmentRepository;
+    private final AuditLogRepository auditLogRepository;
+    private final Clock clock;
 
+    @Autowired
     public ManagerSessionService(
             SessionRepository sessionRepository,
             DoctorRepository doctorRepository,
             SpecialisationRepository specialisationRepository,
             RoomRepository roomRepository,
-            AppointmentRepository appointmentRepository) {
+            AppointmentRepository appointmentRepository,
+            AuditLogRepository auditLogRepository) {
+        this(
+                sessionRepository,
+                doctorRepository,
+                specialisationRepository,
+                roomRepository,
+                appointmentRepository,
+                auditLogRepository,
+                Clock.systemUTC());
+    }
+
+    ManagerSessionService(
+            SessionRepository sessionRepository,
+            DoctorRepository doctorRepository,
+            SpecialisationRepository specialisationRepository,
+            RoomRepository roomRepository,
+            AppointmentRepository appointmentRepository,
+            AuditLogRepository auditLogRepository,
+            Clock clock) {
         this.sessionRepository = Objects.requireNonNull(sessionRepository);
         this.doctorRepository = Objects.requireNonNull(doctorRepository);
         this.specialisationRepository = Objects.requireNonNull(specialisationRepository);
         this.roomRepository = Objects.requireNonNull(roomRepository);
         this.appointmentRepository = Objects.requireNonNull(appointmentRepository);
+        this.auditLogRepository = Objects.requireNonNull(auditLogRepository);
+        this.clock = Objects.requireNonNull(clock);
     }
 
     @Transactional(readOnly = true)
@@ -134,24 +170,151 @@ public class ManagerSessionService {
                     : null;
             long bookedCount = bookedCountsBySessionId.getOrDefault(session.getId(), 0L);
 
-            return new ManagerSessionResponse(
-                    session.getId(),
-                    session.getDoctorId(),
-                    doctorName,
-                    specName,
-                    session.getRoomId(),
-                    roomNumber,
-                    session.getSessionDate(),
-                    session.getStartTime(),
-                    session.getEndTime(),
-                    session.getSessionType(),
-                    session.getMinutesPerPatient(),
-                    session.getMaxPatients(),
-                    session.getFee(),
-                    bookedCount,
-                    session.getStatus(),
-                    session.getDelayMinutes());
+            return toResponse(session, doctorName, specName, roomNumber, bookedCount);
         }));
+    }
+
+    @Transactional
+    public ManagerSessionResponse create(
+            CreateManagerSessionRequest request,
+            Long actorUserId,
+            String ipAddress) {
+        Objects.requireNonNull(request, "Session request must not be null");
+
+        if (!request.endTime().isAfter(request.startTime())) {
+            throw new InvalidRequestException(
+                    "End time must be after start time",
+                    Map.of("endTime", "End time must be after start time"));
+        }
+
+        LocalDate todayColombo = LocalDate.now(clock.withZone(COLOMBO));
+        if (request.sessionDate().isBefore(todayColombo)) {
+            throw new InvalidRequestException(
+                    "Session date cannot be in the past",
+                    Map.of("sessionDate", "Session date cannot be before today"));
+        }
+
+        Doctor doctor = doctorRepository.findByIdForUpdate(request.doctorId())
+                .orElseThrow(() -> new ResourceNotFoundException("Doctor profile was not found"));
+        if (!doctor.isActive()) {
+            throw new InvalidRequestException(
+                    "Selected doctor profile is inactive",
+                    Map.of("doctorId", "Selected doctor must be active"));
+        }
+
+        String sessionType = request.sessionType();
+        Room room = resolveAndValidateRoom(sessionType, request.roomId());
+
+        if (sessionRepository.existsDoctorOverlap(
+                doctor.getId(),
+                request.sessionDate(),
+                request.startTime(),
+                request.endTime())) {
+            throw new ResourceConflictException(
+                    "Doctor already has an overlapping session at this date and time",
+                    Map.of("doctorId", "Doctor has an overlapping session in this time slot"));
+        }
+
+        if (room != null && sessionRepository.existsRoomOverlap(
+                room.getId(),
+                request.sessionDate(),
+                request.startTime(),
+                request.endTime())) {
+            throw new ResourceConflictException(
+                    "Room is already booked for an overlapping session at this date and time",
+                    Map.of("roomId", "Room is already in use during this time slot"));
+        }
+
+        Session session = new Session();
+        session.setDoctorId(doctor.getId());
+        session.setRoomId(room != null ? room.getId() : null);
+        session.setSessionDate(request.sessionDate());
+        session.setStartTime(request.startTime());
+        session.setEndTime(request.endTime());
+        session.setSessionType(sessionType);
+        session.setMinutesPerPatient(request.minutesPerPatient());
+        session.setMaxPatients(request.maxPatients());
+        session.setFee(normalizeFee(request.fee()));
+        session.setDelayMinutes(0);
+        session.setNextAppointmentNumber(1);
+        session.setCurrentAppointmentNumber(0);
+        session.setStatus("SCHEDULED");
+
+        Session saved = sessionRepository.saveAndFlush(session);
+
+        recordSessionAudit(actorUserId, "SESSION_CREATED", saved.getId(), ipAddress);
+
+        String specName = specialisationRepository.findById(doctor.getSpecialisationId())
+                .map(Specialisation::getName)
+                .orElse("");
+        return toResponse(
+                saved,
+                doctor.getDisplayName(),
+                specName,
+                room != null ? room.getRoomNumber() : null,
+                0L);
+    }
+
+    private Room resolveAndValidateRoom(String sessionType, Long roomId) {
+        if ("PHYSICAL".equals(sessionType)) {
+            if (roomId == null) {
+                throw new InvalidRequestException(
+                        "Physical sessions require a room",
+                        Map.of("roomId", "Room is required for physical sessions"));
+            }
+            return loadActiveRoomForUpdate(roomId);
+        }
+        if ("ONLINE".equals(sessionType)) {
+            return roomId == null ? null : loadActiveRoomForUpdate(roomId);
+        }
+        throw new InvalidRequestException(
+                "Session type must be PHYSICAL or ONLINE",
+                Map.of("sessionType", "Session type must be PHYSICAL or ONLINE"));
+    }
+
+    private Room loadActiveRoomForUpdate(Long roomId) {
+        Room room = roomRepository.findByIdForUpdate(roomId)
+                .orElseThrow(() -> new ResourceNotFoundException("Room was not found"));
+        if (!room.isActive()) {
+            throw new InvalidRequestException(
+                    "Selected room is inactive",
+                    Map.of("roomId", "Selected room must be active"));
+        }
+        return room;
+    }
+
+    private void recordSessionAudit(
+            Long actorUserId,
+            String action,
+            Long sessionId,
+            String ipAddress) {
+        AuditLog auditLog = new AuditLog();
+        auditLog.setUserId(actorUserId);
+        auditLog.setAction(action);
+        auditLog.setEntityType("SESSION");
+        auditLog.setEntityId(sessionId);
+        auditLog.setIpAddress(parseIpLiteral(ipAddress));
+        auditLogRepository.saveAndFlush(auditLog);
+    }
+
+    private static InetAddress parseIpLiteral(String ipAddress) {
+        if (ipAddress == null || ipAddress.isBlank()) {
+            return null;
+        }
+        try {
+            return InetAddress.ofLiteral(ipAddress.trim());
+        } catch (IllegalArgumentException exception) {
+            return null;
+        }
+    }
+
+    private static BigDecimal normalizeFee(BigDecimal fee) {
+        if (fee == null || fee.compareTo(BigDecimal.ZERO) < 0) {
+            throw new InvalidRequestException(
+                    "Session fee must be at least 0.00",
+                    Map.of("fee", "Session fee must be at least 0.00"));
+        }
+        return fee.setScale(2, RoundingMode.UNNECESSARY);
     }
 
     private static String normalizeStatusFilter(String status) {
@@ -165,5 +328,30 @@ public class ManagerSessionService {
                     Map.of("status", "Invalid session status"));
         }
         return normalized;
+    }
+
+    private static ManagerSessionResponse toResponse(
+            Session session,
+            String doctorName,
+            String specialisationName,
+            String roomNumber,
+            long bookedCount) {
+        return new ManagerSessionResponse(
+                session.getId(),
+                session.getDoctorId(),
+                doctorName,
+                specialisationName,
+                session.getRoomId(),
+                roomNumber,
+                session.getSessionDate(),
+                session.getStartTime(),
+                session.getEndTime(),
+                session.getSessionType(),
+                session.getMinutesPerPatient(),
+                session.getMaxPatients(),
+                session.getFee(),
+                bookedCount,
+                session.getStatus(),
+                session.getDelayMinutes());
     }
 }

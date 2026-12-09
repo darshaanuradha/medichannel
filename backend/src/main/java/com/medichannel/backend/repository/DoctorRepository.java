@@ -1,15 +1,21 @@
 package com.medichannel.backend.repository;
 
 import com.medichannel.backend.entity.Doctor;
+import jakarta.persistence.LockModeType;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface DoctorRepository extends JpaRepository<Doctor, Long> {
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select doctor from Doctor doctor where doctor.id = :doctorId")
+    Optional<Doctor> findByIdForUpdate(@Param("doctorId") Long doctorId);
 
     Optional<Doctor> findByUserId(Long userId);
 
