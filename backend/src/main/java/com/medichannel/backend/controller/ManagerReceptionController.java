@@ -1,0 +1,53 @@
+package com.medichannel.backend.controller;
+
+import com.medichannel.backend.dto.ManagerReceptionAppointmentResponse;
+import com.medichannel.backend.dto.PageResponse;
+import com.medichannel.backend.service.ManagerReceptionService;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Positive;
+import java.time.LocalDate;
+import java.util.Objects;
+import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.CacheControl;
+import org.springframework.http.ResponseEntity;
+import org.springframework.validation.annotation.Validated;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+/**
+ * Manager endpoints for reception desk appointment queue and operations (MN-03).
+ */
+@Validated
+@RestController
+@RequestMapping("/api/v1/manager/appointments")
+public class ManagerReceptionController {
+
+    private final ManagerReceptionService receptionService;
+
+    public ManagerReceptionController(ManagerReceptionService receptionService) {
+        this.receptionService = Objects.requireNonNull(receptionService);
+    }
+
+    @GetMapping
+    public ResponseEntity<PageResponse<ManagerReceptionAppointmentResponse>> list(
+            @RequestParam(defaultValue = "0") @Min(0) int page,
+            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size,
+            @RequestParam(required = false)
+                    @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
+                    LocalDate date,
+            @RequestParam(required = false) @Positive Long sessionId,
+            @RequestParam(required = false)
+                    @Pattern(
+                            regexp = "BOOKED|ARRIVED|IN_CONSULTATION|COMPLETED|NO_SHOW|CANCELLED",
+                            message = "Invalid appointment status")
+                    String status,
+            @RequestParam(required = false) @Positive Integer appointmentNumber) {
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .body(receptionService.list(page, size, date, sessionId, status, appointmentNumber));
+    }
+}

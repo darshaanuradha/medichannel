@@ -1,0 +1,297 @@
+package com.medichannel.backend.service;
+
+import com.medichannel.backend.dto.ManagerReceptionAppointmentResponse;
+import com.medichannel.backend.dto.PageResponse;
+import com.medichannel.backend.entity.Appointment;
+import com.medichannel.backend.entity.Doctor;
+import com.medichannel.backend.entity.Patient;
+import com.medichannel.backend.entity.Payment;
+import com.medichannel.backend.entity.Room;
+import com.medichannel.backend.entity.Session;
+import com.medichannel.backend.entity.Specialisation;
+import com.medichannel.backend.exception.InvalidRequestException;
+import com.medichannel.backend.repository.AppointmentRepository;
+import com.medichannel.backend.repository.DoctorRepository;
+import com.medichannel.backend.repository.PatientRepository;
+import com.medichannel.backend.repository.PaymentRepository;
+import com.medichannel.backend.repository.RoomRepository;
+import com.medichannel.backend.repository.SessionRepository;
+import com.medichannel.backend.repository.SpecialisationRepository;
+import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
+import java.time.ZoneId;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * Manager service for reception queue listing and front-desk operations (MN-03).
+ */
+@Service
+public class ManagerReceptionService {
+
+    private static final ZoneId COLOMBO = ZoneId.of("Asia/Colombo");
+    private static final int MAX_PAGE_SIZE = 100;
+    private static final LocalDate UNUSED_DATE_PARAM = LocalDate.of(1970, 1, 1);
+    private static final Set<String> VALID_APPOINTMENT_STATUSES =
+            Set.of("BOOKED", "ARRIVED", "IN_CONSULTATION", "COMPLETED", "NO_SHOW", "CANCELLED");
+
+    private final AppointmentRepository appointmentRepository;
+    private final SessionRepository sessionRepository;
+    private final DoctorRepository doctorRepository;
+    private final SpecialisationRepository specialisationRepository;
+    private final RoomRepository roomRepository;
+    private final PatientRepository patientRepository;
+    private final PaymentRepository paymentRepository;
+    private final PersonalDataEncryptionService personalDataEncryptionService;
+    private final Clock clock;
+
+    @Autowired
+    public ManagerReceptionService(
+            AppointmentRepository appointmentRepository,
+            SessionRepository sessionRepository,
+            DoctorRepository doctorRepository,
+            SpecialisationRepository specialisationRepository,
+            RoomRepository roomRepository,
+            PatientRepository patientRepository,
+            PaymentRepository paymentRepository,
+            PersonalDataEncryptionService personalDataEncryptionService) {
+        this(
+                appointmentRepository,
+                sessionRepository,
+                doctorRepository,
+                specialisationRepository,
+                roomRepository,
+                patientRepository,
+                paymentRepository,
+                personalDataEncryptionService,
+                Clock.systemUTC());
+    }
+
+    ManagerReceptionService(
+            AppointmentRepository appointmentRepository,
+            SessionRepository sessionRepository,
+            DoctorRepository doctorRepository,
+            SpecialisationRepository specialisationRepository,
+            RoomRepository roomRepository,
+            PatientRepository patientRepository,
+            PaymentRepository paymentRepository,
+            PersonalDataEncryptionService personalDataEncryptionService,
+            Clock clock) {
+        this.appointmentRepository = Objects.requireNonNull(appointmentRepository);
+        this.sessionRepository = Objects.requireNonNull(sessionRepository);
+        this.doctorRepository = Objects.requireNonNull(doctorRepository);
+        this.specialisationRepository = Objects.requireNonNull(specialisationRepository);
+        this.roomRepository = Objects.requireNonNull(roomRepository);
+        this.patientRepository = Objects.requireNonNull(patientRepository);
+        this.paymentRepository = Objects.requireNonNull(paymentRepository);
+        this.personalDataEncryptionService = Objects.requireNonNull(personalDataEncryptionService);
+        this.clock = Objects.requireNonNull(clock);
+    }
+
+    @Transactional(readOnly = true)
+    public PageResponse<ManagerReceptionAppointmentResponse> list(
+            int page,
+            int size,
+            LocalDate date,
+            Long sessionId,
+            String status,
+            Integer appointmentNumber) {
+        if (page < 0 || size < 1 || size > MAX_PAGE_SIZE) {
+            throw new InvalidRequestException("Invalid pagination parameters");
+        }
+        if (sessionId != null && sessionId <= 0) {
+            throw new InvalidRequestException(
+                    "Session ID must be positive",
+                    Map.of("sessionId", "Session ID must be positive"));
+        }
+        if (appointmentNumber != null && appointmentNumber <= 0) {
+            throw new InvalidRequestException(
+                    "Appointment number must be positive",
+                    Map.of("appointmentNumber", "Appointment number must be positive"));
+        }
+
+        String normalizedStatus = normalizeStatusFilter(status);
+        LocalDate effectiveDate = (date == null && sessionId == null)
+                ? LocalDate.now(clock.withZone(COLOMBO))
+                : date;
+
+        Page<Appointment> results = appointmentRepository.findManagerAppointments(
+                effectiveDate != null,
+                effectiveDate != null ? effectiveDate : UNUSED_DATE_PARAM,
+                sessionId != null,
+                sessionId != null ? sessionId : 0L,
+                normalizedStatus != null,
+                normalizedStatus != null ? normalizedStatus : "",
+                appointmentNumber != null,
+                appointmentNumber != null ? appointmentNumber : 0,
+                PageRequest.of(page, size));
+
+        List<Appointment> appointments = results.getContent();
+        if (appointments.isEmpty()) {
+            return PageResponse.from(results.map(ignored -> null));
+        }
+
+        Set<Long> appointmentIds = appointments.stream()
+                .map(Appointment::getId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        Set<Long> sessionIds = appointments.stream()
+                .map(Appointment::getSessionId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        Set<Long> patientIds = appointments.stream()
+                .map(Appointment::getPatientId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+
+        Map<Long, Session> sessionsById = sessionIds.isEmpty()
+                ? Map.of()
+                : sessionRepository.findAllById(sessionIds).stream()
+                        .collect(Collectors.toMap(Session::getId, Function.identity()));
+
+        Set<Long> doctorIds = sessionsById.values().stream()
+                .map(Session::getDoctorId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        Set<Long> roomIds = sessionsById.values().stream()
+                .map(Session::getRoomId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+
+        Map<Long, Doctor> doctorsById = doctorIds.isEmpty()
+                ? Map.of()
+                : doctorRepository.findAllById(doctorIds).stream()
+                        .collect(Collectors.toMap(Doctor::getId, Function.identity()));
+
+        Set<Long> specIds = doctorsById.values().stream()
+                .map(Doctor::getSpecialisationId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        Map<Long, String> specNamesById = specIds.isEmpty()
+                ? Map.of()
+                : specialisationRepository.findAllById(specIds).stream()
+                        .collect(Collectors.toMap(Specialisation::getId, Specialisation::getName));
+
+        Map<Long, String> roomNumbersById = roomIds.isEmpty()
+                ? Map.of()
+                : roomRepository.findAllById(roomIds).stream()
+                        .collect(Collectors.toMap(Room::getId, Room::getRoomNumber));
+
+        Map<Long, Patient> patientsById = patientIds.isEmpty()
+                ? Map.of()
+                : patientRepository.findAllById(patientIds).stream()
+                        .collect(Collectors.toMap(Patient::getId, Function.identity()));
+
+        Map<Long, Payment> paymentsByAppointmentId = appointmentIds.isEmpty()
+                ? Map.of()
+                : paymentRepository.findByAppointmentIdIn(appointmentIds).stream()
+                        .collect(Collectors.toMap(Payment::getAppointmentId, Function.identity()));
+
+        return PageResponse.from(results.map(appointment -> {
+            Session session = sessionsById.get(appointment.getSessionId());
+            Doctor doctor = session != null ? doctorsById.get(session.getDoctorId()) : null;
+            Patient patient = patientsById.get(appointment.getPatientId());
+            Payment payment = paymentsByAppointmentId.get(appointment.getId());
+
+            String doctorName = doctor != null ? doctor.getDisplayName() : "";
+            String specName = doctor != null
+                    ? specNamesById.getOrDefault(doctor.getSpecialisationId(), "")
+                    : "";
+            String roomNumber = (session != null && session.getRoomId() != null)
+                    ? roomNumbersById.get(session.getRoomId())
+                    : null;
+
+            Long patientUserId = patient != null ? patient.getUserId() : null;
+            String patientName = decryptOptional(patient != null ? patient.getFullNameCiphertext() : null);
+            String patientPhone = maskPhone(decryptOptional(patient != null ? patient.getPhoneCiphertext() : null));
+
+            BigDecimal amount = payment != null ? payment.getAmount() : null;
+            String paymentMethod = payment != null ? payment.getPaymentMethod() : null;
+            OffsetDateTime paidAt = payment != null ? payment.getPaidAt() : null;
+            OffsetDateTime estimatedTime = computeEstimatedTime(session, appointment);
+
+            return new ManagerReceptionAppointmentResponse(
+                    appointment.getId(),
+                    appointment.getAppointmentNumber(),
+                    appointment.getSessionId(),
+                    session != null ? session.getSessionDate() : null,
+                    session != null ? session.getStartTime() : null,
+                    doctorName,
+                    specName,
+                    roomNumber,
+                    patientUserId,
+                    patientName,
+                    patientPhone,
+                    appointment.getStatus(),
+                    appointment.getPaymentStatus(),
+                    amount,
+                    paymentMethod,
+                    paidAt,
+                    estimatedTime);
+        }));
+    }
+
+    private String decryptOptional(String ciphertext) {
+        if (ciphertext == null || ciphertext.isBlank()) {
+            return null;
+        }
+        return personalDataEncryptionService.decrypt(ciphertext);
+    }
+
+    private static String maskPhone(String phone) {
+        if (phone == null || phone.isBlank()) {
+            return null;
+        }
+        String trimmed = phone.trim();
+        if (trimmed.length() <= 4) {
+            return "****";
+        }
+        return "*".repeat(trimmed.length() - 4) + trimmed.substring(trimmed.length() - 4);
+    }
+
+    private static OffsetDateTime computeEstimatedTime(Session session, Appointment appointment) {
+        if (session == null
+                || session.getSessionDate() == null
+                || session.getStartTime() == null
+                || appointment.getAppointmentNumber() == null
+                || session.getMinutesPerPatient() == null) {
+            return null;
+        }
+        long delayMinutes = session.getDelayMinutes() != null ? session.getDelayMinutes().longValue() : 0L;
+        long offsetMinutes = Math.addExact(
+                delayMinutes,
+                Math.multiplyExact(
+                        (long) appointment.getAppointmentNumber() - 1L,
+                        session.getMinutesPerPatient().longValue()));
+        return LocalDateTime.of(session.getSessionDate(), session.getStartTime())
+                .plusMinutes(offsetMinutes)
+                .atZone(COLOMBO)
+                .toOffsetDateTime();
+    }
+
+    private static String normalizeStatusFilter(String status) {
+        if (status == null || status.isBlank()) {
+            return null;
+        }
+        String normalized = status.trim().toUpperCase(Locale.ROOT);
+        if (!VALID_APPOINTMENT_STATUSES.contains(normalized)) {
+            throw new InvalidRequestException(
+                    "Invalid appointment status",
+                    Map.of("status", "Invalid appointment status"));
+        }
+        return normalized;
+    }
+}
