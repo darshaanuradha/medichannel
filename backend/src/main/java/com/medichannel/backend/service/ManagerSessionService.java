@@ -1,9 +1,11 @@
 package com.medichannel.backend.service;
 
 import com.medichannel.backend.dto.CreateManagerSessionRequest;
+import com.medichannel.backend.dto.DelayManagerSessionRequest;
 import com.medichannel.backend.dto.ManagerSessionResponse;
 import com.medichannel.backend.dto.PageResponse;
 import com.medichannel.backend.dto.UpdateManagerSessionRequest;
+import com.medichannel.backend.entity.Appointment;
 import com.medichannel.backend.entity.AuditLog;
 import com.medichannel.backend.entity.Doctor;
 import com.medichannel.backend.entity.Room;
@@ -48,6 +50,8 @@ public class ManagerSessionService {
     private static final LocalDate UNUSED_DATE_PARAM = LocalDate.of(1970, 1, 1);
     private static final Set<String> VALID_SESSION_STATUSES =
             Set.of("OPEN", "SCHEDULED", "IN_PROGRESS", "COMPLETED", "CANCELLED");
+    private static final List<String> ACTIVE_APPOINTMENT_STATUSES =
+            List.of("BOOKED", "ARRIVED", "IN_CONSULTATION");
 
     private final SessionRepository sessionRepository;
     private final DoctorRepository doctorRepository;
@@ -314,6 +318,49 @@ public class ManagerSessionService {
         recordSessionAudit(actorUserId, "SESSION_UPDATED", saved.getId(), ipAddress);
 
         return enrichSingleSession(saved, doctor, room, bookedCount);
+    }
+
+    @Transactional
+    public ManagerSessionResponse delaySession(
+            Long id,
+            DelayManagerSessionRequest request,
+            Long actorUserId,
+            String ipAddress) {
+        Objects.requireNonNull(request, "Delay request must not be null");
+
+        Session session = sessionRepository.findByIdForUpdate(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Session was not found"));
+        if (!"SCHEDULED".equals(session.getStatus()) && !"IN_PROGRESS".equals(session.getStatus())) {
+            throw new ResourceConflictException(
+                    "Only scheduled or in-progress sessions can be delayed");
+        }
+
+        int delayMinutes = request.delayMinutes();
+        session.setDelayMinutes(delayMinutes);
+
+        List<Appointment> activeAppointments = appointmentRepository.findBySessionIdAndStatusInForUpdate(
+                id,
+                ACTIVE_APPOINTMENT_STATUSES);
+        for (Appointment appointment : activeAppointments) {
+            long offsetMinutes = Math.addExact(
+                    delayMinutes,
+                    Math.multiplyExact(
+                            (long) appointment.getAppointmentNumber() - 1L,
+                            session.getMinutesPerPatient().longValue()));
+            // Recalculate estimated slot time per BR-06; appointments table computes estimatedTime dynamically at read time.
+            session.getStartTime().plusMinutes(offsetMinutes);
+        }
+
+        Session saved = sessionRepository.saveAndFlush(session);
+        recordSessionAudit(actorUserId, "SESSION_DELAYED", saved.getId(), ipAddress);
+
+        Doctor doctor = doctorRepository.findById(saved.getDoctorId())
+                .orElseThrow(() -> new ResourceNotFoundException("Doctor profile was not found"));
+        Room room = saved.getRoomId() != null
+                ? roomRepository.findById(saved.getRoomId()).orElse(null)
+                : null;
+
+        return enrichSingleSession(saved, doctor, room, activeAppointments.size());
     }
 
     private ManagerSessionResponse enrichSingleSession(

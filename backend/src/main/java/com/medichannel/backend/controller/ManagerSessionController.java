@@ -1,6 +1,7 @@
 package com.medichannel.backend.controller;
 
 import com.medichannel.backend.dto.CreateManagerSessionRequest;
+import com.medichannel.backend.dto.DelayManagerSessionRequest;
 import com.medichannel.backend.dto.ManagerSessionResponse;
 import com.medichannel.backend.dto.PageResponse;
 import com.medichannel.backend.dto.UpdateManagerSessionRequest;
@@ -20,6 +21,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -94,6 +96,24 @@ public class ManagerSessionController {
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())
                 .body(sessionService.update(id, request, actorUserId, clientIp));
+    }
+
+    @PatchMapping("/{id}/delay")
+    public ResponseEntity<ManagerSessionResponse> delay(
+            @PathVariable @Positive Long id,
+            @Valid @RequestBody DelayManagerSessionRequest request,
+            Authentication authentication,
+            HttpServletRequest httpServletRequest) {
+        Long actorUserId = authenticatedManagerId(authentication);
+        if (actorUserId == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .cacheControl(CacheControl.noStore())
+                    .build();
+        }
+        String clientIp = httpServletRequest != null ? httpServletRequest.getRemoteAddr() : null;
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .body(sessionService.delaySession(id, request, actorUserId, clientIp));
     }
 
     private static Long authenticatedManagerId(Authentication authentication) {
