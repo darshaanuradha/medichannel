@@ -142,7 +142,7 @@ function isAllowedBackendUrl(configuredUrl: string): boolean {
 }
 
 function isAllowedBackendPath(path: string): boolean {
-  return /^(?:auth\/(?:login|register|me|logout|activate-staff)|customers\/me\/profile|public\/(?:specialisations|doctors|notices|sessions\/[1-9]\d{0,18})|admin\/staff-accounts(?:\/[1-9]\d{0,18}\/activation-code)?|manager\/(?:specialisations(?:\/[1-9]\d{0,18}(?:\/status)?)?|rooms(?:\/[1-9]\d{0,18}(?:\/status)?)?|doctors(?:\/eligible-users|\/[1-9]\d{0,18}(?:\/status)?)?)|crud-tests(?:\/[1-9]\d{0,18})?|sessions|appointments(?:\/me|\/[1-9]\d{0,18}\/(?:cancel|consultation|messages|feedback))?|doctor\/sessions\/[1-9]\d{0,18}\/appointments|doctor\/appointments\/[1-9]\d{0,18}\/status)$/.test(path);
+  return /^(?:auth\/(?:login|register|me|logout|activate-staff)|customers\/me\/profile|public\/(?:specialisations|doctors|notices|sessions\/[1-9]\d{0,18})|admin\/staff-accounts(?:\/[1-9]\d{0,18}\/activation-code)?|manager\/(?:specialisations(?:\/[1-9]\d{0,18}(?:\/status)?)?|rooms(?:\/[1-9]\d{0,18}(?:\/status)?)?|doctors(?:\/eligible-users|\/[1-9]\d{0,18}(?:\/status)?)?|sessions(?:\/[1-9]\d{0,18}(?:\/(?:delay|cancel))?)?)|crud-tests(?:\/[1-9]\d{0,18})?|sessions|appointments(?:\/me|\/[1-9]\d{0,18}\/(?:cancel|consultation|messages|feedback))?|doctor\/sessions\/[1-9]\d{0,18}\/appointments|doctor\/appointments\/[1-9]\d{0,18}\/status)$/.test(path);
 }
 
 function allowedBackendQueryKeys(path: string): Set<string> | null {
@@ -154,6 +154,9 @@ function allowedBackendQueryKeys(path: string): Set<string> | null {
   }
   if (path === "manager/doctors") {
     return new Set(["page", "size", "active", "specialisationId", "search"]);
+  }
+  if (path === "manager/sessions") {
+    return new Set(["date", "doctorId", "roomId", "status", "page", "size"]);
   }
   if (path === "public/doctors") {
     return new Set(["name", "specialisation", "date", "sessionType", "page", "size", "sort"]);
@@ -175,8 +178,15 @@ function isValidBookingQueryValue(key: string, value: string): boolean {
   if (key === "size") {
     return /^[1-9]\d{0,2}$/.test(value) && Number(value) <= 100;
   }
-  if (key === "doctorId" || key === "specialisationId") {
+  if (key === "doctorId" || key === "specialisationId" || key === "roomId") {
     return /^[1-9]\d{0,18}$/.test(value);
+  }
+  if (key === "status") {
+    return value === "OPEN"
+      || value === "SCHEDULED"
+      || value === "IN_PROGRESS"
+      || value === "COMPLETED"
+      || value === "CANCELLED";
   }
   if (key === "active") {
     return value === "true" || value === "false";

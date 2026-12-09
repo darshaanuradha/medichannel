@@ -63,6 +63,39 @@ public interface AppointmentRepository extends JpaRepository<Appointment, Long> 
             Long sessionId,
             Collection<String> statuses);
 
+    List<Appointment> findBySessionIdAndStatusInOrderByAppointmentNumberAsc(
+            Long sessionId,
+            Collection<String> statuses);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            select appointment
+            from Appointment appointment
+            where appointment.sessionId = :sessionId
+              and appointment.status in :statuses
+            order by appointment.appointmentNumber asc
+            """)
+    List<Appointment> findBySessionIdAndStatusInForUpdate(
+            @Param("sessionId") Long sessionId,
+            @Param("statuses") Collection<String> statuses);
+
+    @Query("""
+            select appointment.sessionId as sessionId, count(appointment) as bookedCount
+            from Appointment appointment
+            where appointment.sessionId in :sessionIds
+              and appointment.status in ('BOOKED', 'ARRIVED', 'IN_CONSULTATION')
+            group by appointment.sessionId
+            """)
+    List<SessionBookedCountProjection> countActiveBySessionIds(
+            @Param("sessionIds") Collection<Long> sessionIds);
+
+    interface SessionBookedCountProjection {
+
+        Long getSessionId();
+
+        Long getBookedCount();
+    }
+
     @Query("""
             select count(appointment)
             from Appointment appointment
