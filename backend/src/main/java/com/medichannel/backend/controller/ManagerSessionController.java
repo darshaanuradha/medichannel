@@ -1,5 +1,6 @@
 package com.medichannel.backend.controller;
 
+import com.medichannel.backend.dto.CancelManagerSessionRequest;
 import com.medichannel.backend.dto.CreateManagerSessionRequest;
 import com.medichannel.backend.dto.DelayManagerSessionRequest;
 import com.medichannel.backend.dto.ManagerSessionResponse;
@@ -114,6 +115,24 @@ public class ManagerSessionController {
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())
                 .body(sessionService.delaySession(id, request, actorUserId, clientIp));
+    }
+
+    @PatchMapping("/{id}/cancel")
+    public ResponseEntity<ManagerSessionResponse> cancel(
+            @PathVariable @Positive Long id,
+            @Valid @RequestBody(required = false) CancelManagerSessionRequest request,
+            Authentication authentication,
+            HttpServletRequest httpServletRequest) {
+        Long actorUserId = authenticatedManagerId(authentication);
+        if (actorUserId == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .cacheControl(CacheControl.noStore())
+                    .build();
+        }
+        String clientIp = httpServletRequest != null ? httpServletRequest.getRemoteAddr() : null;
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .body(sessionService.cancelSession(id, request, actorUserId, clientIp));
     }
 
     private static Long authenticatedManagerId(Authentication authentication) {

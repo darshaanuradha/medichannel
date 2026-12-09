@@ -1,5 +1,6 @@
 package com.medichannel.backend.service;
 
+import com.medichannel.backend.dto.CancelManagerSessionRequest;
 import com.medichannel.backend.dto.CreateManagerSessionRequest;
 import com.medichannel.backend.dto.DelayManagerSessionRequest;
 import com.medichannel.backend.dto.ManagerSessionResponse;
@@ -25,6 +26,7 @@ import java.math.RoundingMode;
 import java.net.InetAddress;
 import java.time.Clock;
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Locale;
@@ -361,6 +363,43 @@ public class ManagerSessionService {
                 : null;
 
         return enrichSingleSession(saved, doctor, room, activeAppointments.size());
+    }
+
+    @Transactional
+    public ManagerSessionResponse cancelSession(
+            Long id,
+            CancelManagerSessionRequest request,
+            Long actorUserId,
+            String ipAddress) {
+        Session session = sessionRepository.findByIdForUpdate(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Session was not found"));
+        if ("CANCELLED".equals(session.getStatus()) || "COMPLETED".equals(session.getStatus())) {
+            throw new ResourceConflictException(
+                    "Completed or cancelled sessions cannot be cancelled");
+        }
+
+        session.setStatus("CANCELLED");
+
+        OffsetDateTime cancelledAt = OffsetDateTime.ofInstant(clock.instant(), COLOMBO);
+        List<Appointment> activeAppointments = appointmentRepository.findBySessionIdAndStatusInForUpdate(
+                id,
+                ACTIVE_APPOINTMENT_STATUSES);
+        for (Appointment appointment : activeAppointments) {
+            appointment.setStatus("CANCELLED");
+            appointment.setCancelledAt(cancelledAt);
+        }
+        appointmentRepository.saveAll(activeAppointments);
+
+        Session saved = sessionRepository.saveAndFlush(session);
+        recordSessionAudit(actorUserId, "SESSION_CANCELLED", saved.getId(), ipAddress);
+
+        Doctor doctor = doctorRepository.findById(saved.getDoctorId())
+                .orElseThrow(() -> new ResourceNotFoundException("Doctor profile was not found"));
+        Room room = saved.getRoomId() != null
+                ? roomRepository.findById(saved.getRoomId()).orElse(null)
+                : null;
+
+        return enrichSingleSession(saved, doctor, room, 0L);
     }
 
     private ManagerSessionResponse enrichSingleSession(
