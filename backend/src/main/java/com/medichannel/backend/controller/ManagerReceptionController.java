@@ -1,5 +1,6 @@
 package com.medichannel.backend.controller;
 
+import com.medichannel.backend.dto.CreateWalkInAppointmentRequest;
 import com.medichannel.backend.dto.ManagerReceptionAppointmentResponse;
 import com.medichannel.backend.dto.PageResponse;
 import com.medichannel.backend.dto.RecordManagerPaymentRequest;
@@ -93,6 +94,23 @@ public class ManagerReceptionController {
         return ResponseEntity.status(HttpStatus.CREATED)
                 .cacheControl(CacheControl.noStore())
                 .body(receptionService.recordPayment(id, request, actorUserId, clientIp));
+    }
+
+    @PostMapping("/walk-in")
+    public ResponseEntity<ManagerReceptionAppointmentResponse> createWalkIn(
+            @Valid @RequestBody CreateWalkInAppointmentRequest request,
+            Authentication authentication,
+            HttpServletRequest httpServletRequest) {
+        Long actorUserId = authenticatedManagerId(authentication);
+        if (actorUserId == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .cacheControl(CacheControl.noStore())
+                    .build();
+        }
+        String clientIp = httpServletRequest != null ? httpServletRequest.getRemoteAddr() : null;
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .cacheControl(CacheControl.noStore())
+                .body(receptionService.createWalkIn(request, actorUserId, clientIp));
     }
 
     private static Long authenticatedManagerId(Authentication authentication) {

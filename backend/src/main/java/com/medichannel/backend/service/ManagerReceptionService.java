@@ -1,5 +1,8 @@
 package com.medichannel.backend.service;
 
+import com.medichannel.backend.dto.AppointmentResponse;
+import com.medichannel.backend.dto.BookAppointmentRequest;
+import com.medichannel.backend.dto.CreateWalkInAppointmentRequest;
 import com.medichannel.backend.dto.ManagerReceptionAppointmentResponse;
 import com.medichannel.backend.dto.PageResponse;
 import com.medichannel.backend.dto.RecordManagerPaymentRequest;
@@ -65,6 +68,7 @@ public class ManagerReceptionService {
     private final PaymentRepository paymentRepository;
     private final AuditLogRepository auditLogRepository;
     private final PersonalDataEncryptionService personalDataEncryptionService;
+    private final AppointmentService appointmentService;
     private final Clock clock;
 
     @Autowired
@@ -77,7 +81,8 @@ public class ManagerReceptionService {
             PatientRepository patientRepository,
             PaymentRepository paymentRepository,
             AuditLogRepository auditLogRepository,
-            PersonalDataEncryptionService personalDataEncryptionService) {
+            PersonalDataEncryptionService personalDataEncryptionService,
+            AppointmentService appointmentService) {
         this(
                 appointmentRepository,
                 sessionRepository,
@@ -88,6 +93,7 @@ public class ManagerReceptionService {
                 paymentRepository,
                 auditLogRepository,
                 personalDataEncryptionService,
+                appointmentService,
                 Clock.systemUTC());
     }
 
@@ -101,6 +107,7 @@ public class ManagerReceptionService {
             PaymentRepository paymentRepository,
             AuditLogRepository auditLogRepository,
             PersonalDataEncryptionService personalDataEncryptionService,
+            AppointmentService appointmentService,
             Clock clock) {
         this.appointmentRepository = Objects.requireNonNull(appointmentRepository);
         this.sessionRepository = Objects.requireNonNull(sessionRepository);
@@ -111,6 +118,7 @@ public class ManagerReceptionService {
         this.paymentRepository = Objects.requireNonNull(paymentRepository);
         this.auditLogRepository = Objects.requireNonNull(auditLogRepository);
         this.personalDataEncryptionService = Objects.requireNonNull(personalDataEncryptionService);
+        this.appointmentService = Objects.requireNonNull(appointmentService);
         this.clock = Objects.requireNonNull(clock);
     }
 
@@ -317,6 +325,35 @@ public class ManagerReceptionService {
         recordAudit(actorUserId, "PAYMENT_RECORDED", "PAYMENT", savedPayment.getId(), ipAddress);
 
         return enrichSingleAppointment(savedAppointment, session, savedPayment);
+    }
+
+    @Transactional
+    public ManagerReceptionAppointmentResponse createWalkIn(
+            CreateWalkInAppointmentRequest request,
+            Long actorUserId,
+            String ipAddress) {
+        Objects.requireNonNull(request, "Walk-in appointment request must not be null");
+
+        String effectiveReason = (request.reason() != null && !request.reason().isBlank())
+                ? request.reason()
+                : "Walk-in consultation";
+        AppointmentResponse booked = appointmentService.book(
+                request.patientUserId(),
+                new BookAppointmentRequest(request.sessionId(), effectiveReason));
+
+        recordAudit(
+                actorUserId,
+                "WALK_IN_APPOINTMENT_CREATED",
+                "APPOINTMENT",
+                booked.appointmentId(),
+                ipAddress);
+
+        Appointment appointment = appointmentRepository.findById(booked.appointmentId())
+                .orElseThrow(() -> new ResourceNotFoundException("Appointment was not found"));
+        Session session = sessionRepository.findById(booked.sessionId())
+                .orElseThrow(() -> new ResourceNotFoundException("Session was not found"));
+
+        return enrichSingleAppointment(appointment, session, null);
     }
 
     private ManagerReceptionAppointmentResponse enrichSingleAppointment(
