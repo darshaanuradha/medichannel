@@ -3,6 +3,7 @@ package com.medichannel.backend.service;
 import com.medichannel.backend.dto.CreateManagerSessionRequest;
 import com.medichannel.backend.dto.ManagerSessionResponse;
 import com.medichannel.backend.dto.PageResponse;
+import com.medichannel.backend.dto.UpdateManagerSessionRequest;
 import com.medichannel.backend.entity.AuditLog;
 import com.medichannel.backend.entity.Doctor;
 import com.medichannel.backend.entity.Room;
@@ -181,11 +182,7 @@ public class ManagerSessionService {
             String ipAddress) {
         Objects.requireNonNull(request, "Session request must not be null");
 
-        if (!request.endTime().isAfter(request.startTime())) {
-            throw new InvalidRequestException(
-                    "End time must be after start time",
-                    Map.of("endTime", "End time must be after start time"));
-        }
+        validateTimeRange(request.startTime(), request.endTime());
 
         LocalDate todayColombo = LocalDate.now(clock.withZone(COLOMBO));
         if (request.sessionDate().isBefore(todayColombo)) {
@@ -210,9 +207,7 @@ public class ManagerSessionService {
                 request.sessionDate(),
                 request.startTime(),
                 request.endTime())) {
-            throw new ResourceConflictException(
-                    "Doctor already has an overlapping session at this date and time",
-                    Map.of("doctorId", "Doctor has an overlapping session in this time slot"));
+            throw doctorOverlapConflict();
         }
 
         if (room != null && sessionRepository.existsRoomOverlap(
@@ -220,9 +215,7 @@ public class ManagerSessionService {
                 request.sessionDate(),
                 request.startTime(),
                 request.endTime())) {
-            throw new ResourceConflictException(
-                    "Room is already booked for an overlapping session at this date and time",
-                    Map.of("roomId", "Room is already in use during this time slot"));
+            throw roomOverlapConflict();
         }
 
         Session session = new Session();
@@ -244,15 +237,121 @@ public class ManagerSessionService {
 
         recordSessionAudit(actorUserId, "SESSION_CREATED", saved.getId(), ipAddress);
 
+        return enrichSingleSession(saved, doctor, room, 0L);
+    }
+
+    @Transactional
+    public ManagerSessionResponse update(
+            Long id,
+            UpdateManagerSessionRequest request,
+            Long actorUserId,
+            String ipAddress) {
+        Objects.requireNonNull(request, "Session request must not be null");
+
+        Session session = sessionRepository.findByIdForUpdate(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Session was not found"));
+        if ("CANCELLED".equals(session.getStatus()) || "COMPLETED".equals(session.getStatus())) {
+            throw new ResourceConflictException(
+                    "Completed or cancelled sessions cannot be edited");
+        }
+
+        validateTimeRange(request.startTime(), request.endTime());
+
+        Doctor doctor = doctorRepository.findByIdForUpdate(request.doctorId())
+                .orElseThrow(() -> new ResourceNotFoundException("Doctor profile was not found"));
+        boolean changingDoctor = !Objects.equals(session.getDoctorId(), doctor.getId());
+        if (changingDoctor && !doctor.isActive()) {
+            throw new InvalidRequestException(
+                    "Selected doctor profile is inactive",
+                    Map.of("doctorId", "Selected doctor must be active"));
+        }
+
+        String sessionType = request.sessionType();
+        Room room = resolveAndValidateRoom(sessionType, request.roomId());
+
+        long bookedCount = appointmentRepository.countActiveBySessionIds(List.of(id)).stream()
+                .mapToLong(row -> row.getBookedCount() != null ? row.getBookedCount() : 0L)
+                .sum();
+        if (request.maxPatients() < bookedCount
+                || (session.getCurrentAppointmentNumber() != null
+                        && request.maxPatients() < session.getCurrentAppointmentNumber())) {
+            throw new ResourceConflictException(
+                    "Maximum patients cannot be less than active booked appointments",
+                    Map.of("maxPatients",
+                            "Maximum patients cannot be below current booked count (" + bookedCount + ")"));
+        }
+
+        if (sessionRepository.existsDoctorOverlapExcludingSession(
+                doctor.getId(),
+                request.sessionDate(),
+                request.startTime(),
+                request.endTime(),
+                id)) {
+            throw doctorOverlapConflict();
+        }
+
+        if (room != null && sessionRepository.existsRoomOverlapExcludingSession(
+                room.getId(),
+                request.sessionDate(),
+                request.startTime(),
+                request.endTime(),
+                id)) {
+            throw roomOverlapConflict();
+        }
+
+        session.setDoctorId(doctor.getId());
+        session.setRoomId(room != null ? room.getId() : null);
+        session.setSessionDate(request.sessionDate());
+        session.setStartTime(request.startTime());
+        session.setEndTime(request.endTime());
+        session.setSessionType(sessionType);
+        session.setMinutesPerPatient(request.minutesPerPatient());
+        session.setMaxPatients(request.maxPatients());
+        session.setFee(normalizeFee(request.fee()));
+
+        Session saved = sessionRepository.saveAndFlush(session);
+
+        recordSessionAudit(actorUserId, "SESSION_UPDATED", saved.getId(), ipAddress);
+
+        return enrichSingleSession(saved, doctor, room, bookedCount);
+    }
+
+    private ManagerSessionResponse enrichSingleSession(
+            Session session,
+            Doctor doctor,
+            Room room,
+            long bookedCount) {
         String specName = specialisationRepository.findById(doctor.getSpecialisationId())
                 .map(Specialisation::getName)
                 .orElse("");
         return toResponse(
-                saved,
+                session,
                 doctor.getDisplayName(),
                 specName,
                 room != null ? room.getRoomNumber() : null,
-                0L);
+                bookedCount);
+    }
+
+    private static void validateTimeRange(
+            java.time.LocalTime startTime,
+            java.time.LocalTime endTime) {
+        if (!endTime.isAfter(startTime)) {
+            throw new InvalidRequestException(
+                    "End time must be after start time",
+                    Map.of("endTime", "End time must be after start time"));
+        }
+    }
+
+    private static ResourceConflictException doctorOverlapConflict() {
+        return new ResourceConflictException(
+                "Doctor already has an overlapping session at this date and time",
+                Map.of("doctorId", "Doctor has an overlapping session in this time slot"));
+    }
+
+    private static ResourceConflictException roomOverlapConflict() {
+        return new ResourceConflictException(
+                "Room is already booked for an overlapping session at this date and time",
+                Map.of("roomId", "Room is already in use during this time slot"));
     }
 
     private Room resolveAndValidateRoom(String sessionType, Long roomId) {

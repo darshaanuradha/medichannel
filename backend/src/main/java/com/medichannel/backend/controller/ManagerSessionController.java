@@ -3,6 +3,7 @@ package com.medichannel.backend.controller;
 import com.medichannel.backend.dto.CreateManagerSessionRequest;
 import com.medichannel.backend.dto.ManagerSessionResponse;
 import com.medichannel.backend.dto.PageResponse;
+import com.medichannel.backend.dto.UpdateManagerSessionRequest;
 import com.medichannel.backend.service.ManagerSessionService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
@@ -19,7 +20,9 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -73,6 +76,24 @@ public class ManagerSessionController {
         return ResponseEntity.status(HttpStatus.CREATED)
                 .cacheControl(CacheControl.noStore())
                 .body(sessionService.create(request, actorUserId, clientIp));
+    }
+
+    @PutMapping("/{id}")
+    public ResponseEntity<ManagerSessionResponse> update(
+            @PathVariable @Positive Long id,
+            @Valid @RequestBody UpdateManagerSessionRequest request,
+            Authentication authentication,
+            HttpServletRequest httpServletRequest) {
+        Long actorUserId = authenticatedManagerId(authentication);
+        if (actorUserId == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .cacheControl(CacheControl.noStore())
+                    .build();
+        }
+        String clientIp = httpServletRequest != null ? httpServletRequest.getRemoteAddr() : null;
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .body(sessionService.update(id, request, actorUserId, clientIp));
     }
 
     private static Long authenticatedManagerId(Authentication authentication) {
