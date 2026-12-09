@@ -3,6 +3,7 @@ package com.medichannel.backend.service;
 import com.medichannel.backend.dto.ManagerReceptionAppointmentResponse;
 import com.medichannel.backend.dto.PageResponse;
 import com.medichannel.backend.entity.Appointment;
+import com.medichannel.backend.entity.AuditLog;
 import com.medichannel.backend.entity.Doctor;
 import com.medichannel.backend.entity.Patient;
 import com.medichannel.backend.entity.Payment;
@@ -10,7 +11,10 @@ import com.medichannel.backend.entity.Room;
 import com.medichannel.backend.entity.Session;
 import com.medichannel.backend.entity.Specialisation;
 import com.medichannel.backend.exception.InvalidRequestException;
+import com.medichannel.backend.exception.ResourceConflictException;
+import com.medichannel.backend.exception.ResourceNotFoundException;
 import com.medichannel.backend.repository.AppointmentRepository;
+import com.medichannel.backend.repository.AuditLogRepository;
 import com.medichannel.backend.repository.DoctorRepository;
 import com.medichannel.backend.repository.PatientRepository;
 import com.medichannel.backend.repository.PaymentRepository;
@@ -18,6 +22,7 @@ import com.medichannel.backend.repository.RoomRepository;
 import com.medichannel.backend.repository.SessionRepository;
 import com.medichannel.backend.repository.SpecialisationRepository;
 import java.math.BigDecimal;
+import java.net.InetAddress;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -55,6 +60,7 @@ public class ManagerReceptionService {
     private final RoomRepository roomRepository;
     private final PatientRepository patientRepository;
     private final PaymentRepository paymentRepository;
+    private final AuditLogRepository auditLogRepository;
     private final PersonalDataEncryptionService personalDataEncryptionService;
     private final Clock clock;
 
@@ -67,6 +73,7 @@ public class ManagerReceptionService {
             RoomRepository roomRepository,
             PatientRepository patientRepository,
             PaymentRepository paymentRepository,
+            AuditLogRepository auditLogRepository,
             PersonalDataEncryptionService personalDataEncryptionService) {
         this(
                 appointmentRepository,
@@ -76,6 +83,7 @@ public class ManagerReceptionService {
                 roomRepository,
                 patientRepository,
                 paymentRepository,
+                auditLogRepository,
                 personalDataEncryptionService,
                 Clock.systemUTC());
     }
@@ -88,6 +96,7 @@ public class ManagerReceptionService {
             RoomRepository roomRepository,
             PatientRepository patientRepository,
             PaymentRepository paymentRepository,
+            AuditLogRepository auditLogRepository,
             PersonalDataEncryptionService personalDataEncryptionService,
             Clock clock) {
         this.appointmentRepository = Objects.requireNonNull(appointmentRepository);
@@ -97,6 +106,7 @@ public class ManagerReceptionService {
         this.roomRepository = Objects.requireNonNull(roomRepository);
         this.patientRepository = Objects.requireNonNull(patientRepository);
         this.paymentRepository = Objects.requireNonNull(paymentRepository);
+        this.auditLogRepository = Objects.requireNonNull(auditLogRepository);
         this.personalDataEncryptionService = Objects.requireNonNull(personalDataEncryptionService);
         this.clock = Objects.requireNonNull(clock);
     }
@@ -206,7 +216,6 @@ public class ManagerReceptionService {
             Patient patient = patientsById.get(appointment.getPatientId());
             Payment payment = paymentsByAppointmentId.get(appointment.getId());
 
-            String doctorName = doctor != null ? doctor.getDisplayName() : "";
             String specName = doctor != null
                     ? specNamesById.getOrDefault(doctor.getSpecialisationId(), "")
                     : "";
@@ -214,34 +223,123 @@ public class ManagerReceptionService {
                     ? roomNumbersById.get(session.getRoomId())
                     : null;
 
-            Long patientUserId = patient != null ? patient.getUserId() : null;
-            String patientName = decryptOptional(patient != null ? patient.getFullNameCiphertext() : null);
-            String patientPhone = maskPhone(decryptOptional(patient != null ? patient.getPhoneCiphertext() : null));
-
-            BigDecimal amount = payment != null ? payment.getAmount() : null;
-            String paymentMethod = payment != null ? payment.getPaymentMethod() : null;
-            OffsetDateTime paidAt = payment != null ? payment.getPaidAt() : null;
-            OffsetDateTime estimatedTime = computeEstimatedTime(session, appointment);
-
-            return new ManagerReceptionAppointmentResponse(
-                    appointment.getId(),
-                    appointment.getAppointmentNumber(),
-                    appointment.getSessionId(),
-                    session != null ? session.getSessionDate() : null,
-                    session != null ? session.getStartTime() : null,
-                    doctorName,
-                    specName,
-                    roomNumber,
-                    patientUserId,
-                    patientName,
-                    patientPhone,
-                    appointment.getStatus(),
-                    appointment.getPaymentStatus(),
-                    amount,
-                    paymentMethod,
-                    paidAt,
-                    estimatedTime);
+            return toResponse(appointment, session, doctor, specName, roomNumber, patient, payment);
         }));
+    }
+
+    @Transactional
+    public ManagerReceptionAppointmentResponse markArrived(
+            Long id,
+            Long actorUserId,
+            String ipAddress) {
+        Appointment appointment = appointmentRepository.findByIdForUpdate(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Appointment was not found"));
+        Session session = sessionRepository.findById(appointment.getSessionId())
+                .orElseThrow(() -> new ResourceNotFoundException("Session was not found"));
+
+        if ("CANCELLED".equals(session.getStatus()) || "COMPLETED".equals(session.getStatus())) {
+            throw new ResourceConflictException(
+                    "Cannot mark patient arrived for a completed or cancelled session");
+        }
+        if (!"BOOKED".equals(appointment.getStatus())) {
+            throw new ResourceConflictException(
+                    "Only booked appointments can be marked as arrived");
+        }
+
+        appointment.setStatus("ARRIVED");
+        Appointment saved = appointmentRepository.saveAndFlush(appointment);
+        recordAppointmentAudit(actorUserId, "APPOINTMENT_ARRIVED", saved.getId(), ipAddress);
+
+        return enrichSingleAppointment(saved, session);
+    }
+
+    private ManagerReceptionAppointmentResponse enrichSingleAppointment(
+            Appointment appointment,
+            Session session) {
+        Doctor doctor = session != null && session.getDoctorId() != null
+                ? doctorRepository.findById(session.getDoctorId()).orElse(null)
+                : null;
+        String specName = doctor != null && doctor.getSpecialisationId() != null
+                ? specialisationRepository.findById(doctor.getSpecialisationId())
+                        .map(Specialisation::getName)
+                        .orElse("")
+                : "";
+        String roomNumber = session != null && session.getRoomId() != null
+                ? roomRepository.findById(session.getRoomId())
+                        .map(Room::getRoomNumber)
+                        .orElse(null)
+                : null;
+        Patient patient = appointment.getPatientId() != null
+                ? patientRepository.findById(appointment.getPatientId()).orElse(null)
+                : null;
+        Payment payment = appointment.getId() != null
+                ? paymentRepository.findByAppointmentId(appointment.getId()).orElse(null)
+                : null;
+
+        return toResponse(appointment, session, doctor, specName, roomNumber, patient, payment);
+    }
+
+    private ManagerReceptionAppointmentResponse toResponse(
+            Appointment appointment,
+            Session session,
+            Doctor doctor,
+            String specName,
+            String roomNumber,
+            Patient patient,
+            Payment payment) {
+        String doctorName = doctor != null ? doctor.getDisplayName() : "";
+        Long patientUserId = patient != null ? patient.getUserId() : null;
+        String patientName = decryptOptional(patient != null ? patient.getFullNameCiphertext() : null);
+        String patientPhone = maskPhone(decryptOptional(patient != null ? patient.getPhoneCiphertext() : null));
+
+        BigDecimal amount = payment != null ? payment.getAmount() : null;
+        String paymentMethod = payment != null ? payment.getPaymentMethod() : null;
+        OffsetDateTime paidAt = payment != null ? payment.getPaidAt() : null;
+        OffsetDateTime estimatedTime = computeEstimatedTime(session, appointment);
+
+        return new ManagerReceptionAppointmentResponse(
+                appointment.getId(),
+                appointment.getAppointmentNumber(),
+                appointment.getSessionId(),
+                session != null ? session.getSessionDate() : null,
+                session != null ? session.getStartTime() : null,
+                doctorName,
+                specName,
+                roomNumber,
+                patientUserId,
+                patientName,
+                patientPhone,
+                appointment.getStatus(),
+                appointment.getPaymentStatus(),
+                amount,
+                paymentMethod,
+                paidAt,
+                estimatedTime);
+    }
+
+    private void recordAppointmentAudit(
+            Long actorUserId,
+            String action,
+            Long appointmentId,
+            String ipAddress) {
+        AuditLog auditLog = new AuditLog();
+        auditLog.setUserId(actorUserId);
+        auditLog.setAction(action);
+        auditLog.setEntityType("APPOINTMENT");
+        auditLog.setEntityId(appointmentId);
+        auditLog.setIpAddress(parseIpLiteral(ipAddress));
+        auditLogRepository.saveAndFlush(auditLog);
+    }
+
+    private static InetAddress parseIpLiteral(String ipAddress) {
+        if (ipAddress == null || ipAddress.isBlank()) {
+            return null;
+        }
+        try {
+            return InetAddress.ofLiteral(ipAddress.trim());
+        } catch (IllegalArgumentException exception) {
+            return null;
+        }
     }
 
     private String decryptOptional(String ciphertext) {

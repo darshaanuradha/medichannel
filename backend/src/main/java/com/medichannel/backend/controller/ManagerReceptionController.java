@@ -3,6 +3,7 @@ package com.medichannel.backend.controller;
 import com.medichannel.backend.dto.ManagerReceptionAppointmentResponse;
 import com.medichannel.backend.dto.PageResponse;
 import com.medichannel.backend.service.ManagerReceptionService;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Pattern;
@@ -11,9 +12,13 @@ import java.time.LocalDate;
 import java.util.Objects;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.CacheControl;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -49,5 +54,33 @@ public class ManagerReceptionController {
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())
                 .body(receptionService.list(page, size, date, sessionId, status, appointmentNumber));
+    }
+
+    @PatchMapping("/{id}/arrive")
+    public ResponseEntity<ManagerReceptionAppointmentResponse> markArrived(
+            @PathVariable @Positive Long id,
+            Authentication authentication,
+            HttpServletRequest httpServletRequest) {
+        Long actorUserId = authenticatedManagerId(authentication);
+        if (actorUserId == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .cacheControl(CacheControl.noStore())
+                    .build();
+        }
+        String clientIp = httpServletRequest != null ? httpServletRequest.getRemoteAddr() : null;
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .body(receptionService.markArrived(id, actorUserId, clientIp));
+    }
+
+    private static Long authenticatedManagerId(Authentication authentication) {
+        if (authentication == null
+                || !authentication.isAuthenticated()
+                || !(authentication.getPrincipal() instanceof Long userId)
+                || !authentication.getAuthorities().stream()
+                        .anyMatch(authority -> "ROLE_MANAGER".equals(authority.getAuthority()))) {
+            return null;
+        }
+        return userId > 0 ? userId : null;
     }
 }
