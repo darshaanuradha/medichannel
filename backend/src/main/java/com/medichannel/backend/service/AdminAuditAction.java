@@ -1,22 +1,46 @@
 package com.medichannel.backend.service;
 
+import java.util.Set;
+
 /**
- * AD-04 (proposed — pending TL-01/TL-02 approval): the audit actions the ADMIN audit view
- * accepts as filters. Each event stores only actor id, action, target type, target id and
- * time: never emails, names, passwords, tokens, hashes, ciphertext or clinical content.
+ * Audit actions and target entity types accepted by the ADMIN audit query view (FR-021).
+ * Events store operational metadata only — never PII, credentials, or clinical content.
  */
 public enum AdminAuditAction {
-    /** Written by both staff provisioning APIs. */
     STAFF_ACCOUNT_CREATED,
-    /** Written by {@code /admin/staff-accounts} activation (StaffAccountCreationAuditWriter). */
     STAFF_ACCOUNT_ACTIVATED,
-    /** Written by {@code /admin/staff-accounts} code reissue (StaffAccountCreationAuditWriter). */
     STAFF_ACTIVATION_CODE_REISSUED,
     ACCOUNT_ACTIVATED,
     ACCOUNT_DEACTIVATED,
     STAFF_PASSWORD_RESET,
-    FIRST_LOGIN_PASSWORD_CHANGED;
+    FIRST_LOGIN_PASSWORD_CHANGED,
+    LOGIN_SUCCEEDED,
+    LOGIN_FAILED,
+    CONSULTATION_OPENED,
+    SESSION_CREATED,
+    SESSION_UPDATED,
+    SESSION_DELAYED,
+    SESSION_CANCELLED,
+    APPOINTMENT_ARRIVED,
+    PAYMENT_RECORDED,
+    WALK_IN_APPOINTMENT_CREATED,
+    NOTICE_CREATED,
+    NOTICE_UPDATED,
+    NOTICE_PUBLISHED,
+    NOTICE_UNPUBLISHED,
+    NOTICE_DELETED,
+    FEEDBACK_APPROVED,
+    FEEDBACK_HIDDEN,
+    FEEDBACK_DELETED;
 
-    /** The only target type ADMIN events use today. */
     public static final String TARGET_USER = "USER";
+
+    public static final Set<String> ALLOWED_TARGET_TYPES = Set.of(
+            "USER",
+            "SESSION",
+            "APPOINTMENT",
+            "CONSULTATION",
+            "PAYMENT",
+            "NOTICE",
+            "FEEDBACK");
 }

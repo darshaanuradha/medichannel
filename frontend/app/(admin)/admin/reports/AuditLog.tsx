@@ -201,7 +201,7 @@ export default function AuditLog() {
                 <th scope="col">When</th>
                 <th scope="col">Action</th>
                 <th scope="col">By account</th>
-                <th scope="col">On account</th>
+                <th scope="col">Target</th>
               </tr>
             </thead>
             <tbody>
@@ -210,7 +210,11 @@ export default function AuditLog() {
                   <td><time dateTime={item.occurredAt}>{formatTime(item.occurredAt)}</time></td>
                   <td>{auditActionLabel(item.action)}</td>
                   <td>{item.actorId ? `#${item.actorId}` : "Deleted account"}</td>
-                  <td>{item.targetId ? `#${item.targetId}` : "—"}</td>
+                  <td>
+                    {item.targetId
+                      ? `${item.targetType ? `${item.targetType} ` : ""}#${item.targetId}`
+                      : "—"}
+                  </td>
                 </tr>
               ))}
             </tbody>

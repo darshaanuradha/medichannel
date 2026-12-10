@@ -107,6 +107,8 @@ class RateLimitPostgresIntegrationTest {
         registry.add("spring.flyway.locations", () -> "classpath:db/migration");
         registry.add("medichannel.security.email-encryption.key",
                 () -> "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=");
+        registry.add("medichannel.security.clinical-encryption.key",
+                () -> "BAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQ=");
         registry.add("medichannel.security.email-hmac.key",
                 () -> "synthetic-stage2e-integration-email-hmac-key-material");
         registry.add("medichannel.security.staff-activation-hmac.active-key-version",

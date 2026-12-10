@@ -23,6 +23,7 @@ export interface DoctorAppointment {
     id: number;
     appointmentNumber: number;
     bookingReference: string;
+    patientName?: string | null;
     status: string;
     paymentStatus: string;
 }

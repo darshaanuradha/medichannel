@@ -1,5 +1,6 @@
 package com.medichannel.backend.service;
 
+import com.medichannel.backend.config.CacheConfig;
 import com.medichannel.backend.dto.ManagerSpecialisationRequest;
 import com.medichannel.backend.dto.ManagerSpecialisationResponse;
 import com.medichannel.backend.dto.PageResponse;
@@ -9,6 +10,7 @@ import com.medichannel.backend.exception.ResourceNotFoundException;
 import com.medichannel.backend.repository.SpecialisationRepository;
 import java.util.Map;
 import java.util.Objects;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -50,6 +52,9 @@ public class ManagerSpecialisationService {
         return PageResponse.from(results.map(ManagerSpecialisationService::toResponse));
     }
 
+    @CacheEvict(
+            cacheNames = {CacheConfig.CACHE_PUBLIC_SPECIALISATIONS, CacheConfig.CACHE_PUBLIC_DOCTORS},
+            allEntries = true)
     @Transactional
     public ManagerSpecialisationResponse create(ManagerSpecialisationRequest request) {
         Objects.requireNonNull(request, "Specialisation request must not be null");
@@ -66,6 +71,9 @@ public class ManagerSpecialisationService {
         return saveAndMap(specialisation);
     }
 
+    @CacheEvict(
+            cacheNames = {CacheConfig.CACHE_PUBLIC_SPECIALISATIONS, CacheConfig.CACHE_PUBLIC_DOCTORS},
+            allEntries = true)
     @Transactional
     public ManagerSpecialisationResponse update(Long id, ManagerSpecialisationRequest request) {
         Objects.requireNonNull(request, "Specialisation request must not be null");
@@ -84,6 +92,9 @@ public class ManagerSpecialisationService {
         return saveAndMap(specialisation);
     }
 
+    @CacheEvict(
+            cacheNames = {CacheConfig.CACHE_PUBLIC_SPECIALISATIONS, CacheConfig.CACHE_PUBLIC_DOCTORS},
+            allEntries = true)
     @Transactional
     public ManagerSpecialisationResponse updateStatus(Long id, boolean active) {
         Specialisation specialisation = findByIdOrThrow(id);

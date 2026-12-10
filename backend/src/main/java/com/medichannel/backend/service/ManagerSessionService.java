@@ -51,6 +51,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import com.medichannel.backend.config.CacheConfig;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -232,6 +234,7 @@ public class ManagerSessionService {
         }));
     }
 
+    @CacheEvict(cacheNames = CacheConfig.CACHE_PUBLIC_DOCTORS, allEntries = true)
     @Transactional
     public ManagerSessionResponse create(
             CreateManagerSessionRequest request,
@@ -297,6 +300,7 @@ public class ManagerSessionService {
         return enrichSingleSession(saved, doctor, room, 0L);
     }
 
+    @CacheEvict(cacheNames = CacheConfig.CACHE_PUBLIC_DOCTORS, allEntries = true)
     @Transactional
     public ManagerSessionResponse update(
             Long id,
@@ -373,6 +377,7 @@ public class ManagerSessionService {
         return enrichSingleSession(saved, doctor, room, bookedCount);
     }
 
+    @CacheEvict(cacheNames = CacheConfig.CACHE_PUBLIC_DOCTORS, allEntries = true)
     @Transactional
     public ManagerSessionResponse delaySession(
             Long id,
@@ -421,6 +426,7 @@ public class ManagerSessionService {
         return enrichSingleSession(saved, doctor, room, activeAppointments.size());
     }
 
+    @CacheEvict(cacheNames = CacheConfig.CACHE_PUBLIC_DOCTORS, allEntries = true)
     @Transactional
     public ManagerSessionResponse cancelSession(
             Long id,

@@ -41,8 +41,8 @@ class DoctorConsultationServiceTest {
     @Test
     void notesRoundTripAndAreStoredOnlyAsCiphertext() {
         long[] doctor = createDoctor();
-        long session = createSession(doctor[1], "physical", "in_progress");
-        long appointment = addAppointment(session, 1, "booked");
+        long session = createSession(doctor[1], "PHYSICAL", "IN_PROGRESS");
+        long appointment = addAppointment(session, 1, "BOOKED");
         queue.callNext(doctor[0], session);
 
         consultations.saveNotes(doctor[0], session, appointment, new ConsultationNotesRequest(
@@ -63,8 +63,8 @@ class DoctorConsultationServiceTest {
     @Test
     void noteCopiedToAnotherFieldFailsInsteadOfPassingAsGenuine() {
         long[] doctor = createDoctor();
-        long session = createSession(doctor[1], "physical", "in_progress");
-        long appointment = addAppointment(session, 1, "booked");
+        long session = createSession(doctor[1], "PHYSICAL", "IN_PROGRESS");
+        long appointment = addAppointment(session, 1, "BOOKED");
         queue.callNext(doctor[0], session);
         consultations.saveNotes(doctor[0], session, appointment, new ConsultationNotesRequest(
                 "Viral fever", "Drink fluids", "Paracetamol 500mg"));
@@ -85,8 +85,8 @@ class DoctorConsultationServiceTest {
     @Test
     void nullNoteClearsThatField() {
         long[] doctor = createDoctor();
-        long session = createSession(doctor[1], "physical", "in_progress");
-        long appointment = addAppointment(session, 1, "booked");
+        long session = createSession(doctor[1], "PHYSICAL", "IN_PROGRESS");
+        long appointment = addAppointment(session, 1, "BOOKED");
         queue.callNext(doctor[0], session);
         consultations.saveNotes(doctor[0], session, appointment,
                 new ConsultationNotesRequest("first", "advice", "rx"));
@@ -104,8 +104,8 @@ class DoctorConsultationServiceTest {
     void otherDoctorCannotReadOrWriteNotesOrChat() {
         long[] owner = createDoctor();
         long[] intruder = createDoctor();
-        long session = createSession(owner[1], "online", "in_progress");
-        long appointment = addAppointment(session, 1, "booked");
+        long session = createSession(owner[1], "ONLINE", "IN_PROGRESS");
+        long appointment = addAppointment(session, 1, "BOOKED");
         queue.callNext(owner[0], session);
         consultations.sendChatMessage(owner[0], session, appointment, "hello");
 
@@ -119,8 +119,8 @@ class DoctorConsultationServiceTest {
     @Test
     void notesAreUnavailableBeforeTheConsultationStarts() {
         long[] doctor = createDoctor();
-        long session = createSession(doctor[1], "physical", "in_progress");
-        long appointment = addAppointment(session, 1, "booked");
+        long session = createSession(doctor[1], "PHYSICAL", "IN_PROGRESS");
+        long appointment = addAppointment(session, 1, "BOOKED");
 
         assertConflict(() -> consultations.notes(doctor[0], session, appointment));
     }
@@ -128,13 +128,13 @@ class DoctorConsultationServiceTest {
     @Test
     void chatIsOnlyForOnlineSessionsAndOnlyDuringConsultation() {
         long[] doctor = createDoctor();
-        long physical = createSession(doctor[1], "physical", "in_progress");
-        long physicalAppointment = addAppointment(physical, 1, "booked");
+        long physical = createSession(doctor[1], "PHYSICAL", "IN_PROGRESS");
+        long physicalAppointment = addAppointment(physical, 1, "BOOKED");
         queue.callNext(doctor[0], physical);
         assertConflict(() -> consultations.sendChatMessage(doctor[0], physical, physicalAppointment, "hi"));
 
-        long online = createSession(doctor[1], "online", "in_progress");
-        long onlineAppointment = addAppointment(online, 1, "booked");
+        long online = createSession(doctor[1], "ONLINE", "IN_PROGRESS");
+        long onlineAppointment = addAppointment(online, 1, "BOOKED");
         assertConflict(() -> consultations.sendChatMessage(doctor[0], online, onlineAppointment, "hi"));
 
         queue.callNext(doctor[0], online);
@@ -149,8 +149,8 @@ class DoctorConsultationServiceTest {
     @Test
     void chatHistoryIsOldestFirstAndDecrypted() {
         long[] doctor = createDoctor();
-        long session = createSession(doctor[1], "online", "in_progress");
-        long appointment = addAppointment(session, 1, "booked");
+        long session = createSession(doctor[1], "ONLINE", "IN_PROGRESS");
+        long appointment = addAppointment(session, 1, "BOOKED");
         queue.callNext(doctor[0], session);
         consultations.sendChatMessage(doctor[0], session, appointment, "first");
         consultations.sendChatMessage(doctor[0], session, appointment, "second");
@@ -169,8 +169,8 @@ class DoctorConsultationServiceTest {
     @Test
     void everySaveIsKeptInHistoryNewestFirst() {
         long[] doctor = createDoctor();
-        long session = createSession(doctor[1], "physical", "in_progress");
-        long appointment = addAppointment(session, 1, "booked");
+        long session = createSession(doctor[1], "PHYSICAL", "IN_PROGRESS");
+        long appointment = addAppointment(session, 1, "BOOKED");
         queue.callNext(doctor[0], session);
         consultations.saveNotes(doctor[0], session, appointment,
                 new ConsultationNotesRequest("First diagnosis", null, null));
@@ -190,8 +190,8 @@ class DoctorConsultationServiceTest {
     @Test
     void revisionRowsCannotBeChangedOrDeleted() {
         long[] doctor = createDoctor();
-        long session = createSession(doctor[1], "physical", "in_progress");
-        long appointment = addAppointment(session, 1, "booked");
+        long session = createSession(doctor[1], "PHYSICAL", "IN_PROGRESS");
+        long appointment = addAppointment(session, 1, "BOOKED");
         queue.callNext(doctor[0], session);
         consultations.saveNotes(doctor[0], session, appointment,
                 new ConsultationNotesRequest("Only version", null, null));

@@ -27,10 +27,11 @@ export function summarizeSessions(
     return {
         assigned: page.totalElements,
         today: sessions.filter((session) => session.sessionDate === today),
-        upcoming: sessions.filter(
-            (session) => session.status === "scheduled" && session.sessionDate >= today,
-        ).length,
-        completed: sessions.filter((session) => session.status === "completed").length,
+        upcoming: sessions.filter((session) => {
+            const status = session.status.toUpperCase();
+            return (status === "SCHEDULED" || status === "OPEN") && session.sessionDate >= today;
+        }).length,
+        completed: sessions.filter((session) => session.status.toUpperCase() === "COMPLETED").length,
         partial: page.totalElements > sessions.length,
     };
 }

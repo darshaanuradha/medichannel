@@ -91,7 +91,8 @@ public class StaffPasswordService {
 
         User user = userRepository.findByIdForUpdate(targetUserId)
                 .orElseThrow(AdminAccountService.AccountNotFoundException::new);
-        if (!RESETTABLE_ROLES.contains(user.getRole())) {
+        if (!RESETTABLE_ROLES.contains(user.getRole())
+                || user.getAccountStatus() == AccountStatus.PENDING_ACTIVATION) {
             throw new PasswordResetNotAllowedException();
         }
 

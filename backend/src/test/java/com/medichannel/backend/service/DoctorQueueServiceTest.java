@@ -37,20 +37,20 @@ class DoctorQueueServiceTest {
     @Test
     void sessionMovesFromScheduledToInProgressToCompleted() {
         long[] doctor = createDoctor();
-        long session = createSession(doctor[1], "scheduled");
+        long session = createSession(doctor[1], "SCHEDULED");
 
         DoctorSessionResponse started = queue.startSession(doctor[0], session);
-        assertThat(started.status()).isEqualTo("in_progress");
+        assertThat(started.status()).isEqualTo("IN_PROGRESS");
 
         DoctorSessionResponse ended = queue.endSession(doctor[0], session);
-        assertThat(ended.status()).isEqualTo("completed");
+        assertThat(ended.status()).isEqualTo("COMPLETED");
     }
 
     @Test
     void cannotStartTwiceOrCallPatientsBeforeStart() {
         long[] doctor = createDoctor();
-        long session = createSession(doctor[1], "scheduled");
-        addAppointment(session, 1, "booked");
+        long session = createSession(doctor[1], "SCHEDULED");
+        addAppointment(session, 1, "BOOKED");
 
         assertConflict(() -> queue.callNext(doctor[0], session));
         queue.startSession(doctor[0], session);
@@ -60,13 +60,13 @@ class DoctorQueueServiceTest {
     @Test
     void callNextGoesInNumberOrderAndBlocksUntilCurrentIsFinished() {
         long[] doctor = createDoctor();
-        long session = createSession(doctor[1], "in_progress");
-        addAppointment(session, 1, "booked");
-        addAppointment(session, 2, "booked");
+        long session = createSession(doctor[1], "IN_PROGRESS");
+        addAppointment(session, 1, "BOOKED");
+        addAppointment(session, 2, "BOOKED");
 
         DoctorAppointmentResponse first = queue.callNext(doctor[0], session);
         assertThat(first.appointmentNumber()).isEqualTo(1);
-        assertThat(first.status()).isEqualTo("in_consultation");
+        assertThat(first.status()).isEqualTo("IN_CONSULTATION");
 
         assertConflict(() -> queue.callNext(doctor[0], session));
 
@@ -78,24 +78,24 @@ class DoctorQueueServiceTest {
     @Test
     void onlyTheCurrentPatientCanBeCompletedOrMarkedNoShow() {
         long[] doctor = createDoctor();
-        long session = createSession(doctor[1], "in_progress");
-        long first = addAppointment(session, 1, "booked");
-        long second = addAppointment(session, 2, "booked");
+        long session = createSession(doctor[1], "IN_PROGRESS");
+        long first = addAppointment(session, 1, "BOOKED");
+        long second = addAppointment(session, 2, "BOOKED");
         queue.callNext(doctor[0], session);
 
         assertConflict(() -> queue.completeCurrent(doctor[0], session, second));
         assertConflict(() -> queue.markNoShow(doctor[0], session, second));
-        assertThat(queue.markNoShow(doctor[0], session, first).status()).isEqualTo("no_show");
+        assertThat(queue.markNoShow(doctor[0], session, first).status()).isEqualTo("NO_SHOW");
     }
 
     @Test
     void arrivedPatientIsCalledAndBookedPatientCanArriveOnce() {
         long[] doctor = createDoctor();
-        long session = createSession(doctor[1], "scheduled");
-        long first = addAppointment(session, 1, "booked");
-        addAppointment(session, 2, "booked");
+        long session = createSession(doctor[1], "SCHEDULED");
+        long first = addAppointment(session, 1, "BOOKED");
+        addAppointment(session, 2, "BOOKED");
 
-        assertThat(queue.markArrived(doctor[0], session, first).status()).isEqualTo("arrived");
+        assertThat(queue.markArrived(doctor[0], session, first).status()).isEqualTo("ARRIVED");
         assertConflict(() -> queue.markArrived(doctor[0], session, first));
 
         queue.startSession(doctor[0], session);
@@ -105,9 +105,9 @@ class DoctorQueueServiceTest {
     @Test
     void lateArrivalBelowTheCurrentNumberCanStillBeCalled() {
         long[] doctor = createDoctor();
-        long session = createSession(doctor[1], "in_progress");
-        long second = addAppointment(session, 2, "booked");
-        addAppointment(session, 3, "booked");
+        long session = createSession(doctor[1], "IN_PROGRESS");
+        long second = addAppointment(session, 2, "BOOKED");
+        addAppointment(session, 3, "BOOKED");
         jdbc.update("update sessions set current_appointment_number = 3 where id = ?", session);
 
         queue.markArrived(doctor[0], session, second);
@@ -120,20 +120,20 @@ class DoctorQueueServiceTest {
     @Test
     void cannotEndSessionWhilePatientIsInConsultation() {
         long[] doctor = createDoctor();
-        long session = createSession(doctor[1], "in_progress");
-        long first = addAppointment(session, 1, "booked");
+        long session = createSession(doctor[1], "IN_PROGRESS");
+        long first = addAppointment(session, 1, "BOOKED");
         queue.callNext(doctor[0], session);
 
         assertConflict(() -> queue.endSession(doctor[0], session));
         queue.completeCurrent(doctor[0], session, first);
-        assertThat(queue.endSession(doctor[0], session).status()).isEqualTo("completed");
+        assertThat(queue.endSession(doctor[0], session).status()).isEqualTo("COMPLETED");
     }
 
     @Test
     void callNextFailsWhenNobodyIsWaiting() {
         long[] doctor = createDoctor();
-        long session = createSession(doctor[1], "in_progress");
-        addAppointment(session, 1, "cancelled");
+        long session = createSession(doctor[1], "IN_PROGRESS");
+        addAppointment(session, 1, "CANCELLED");
 
         assertConflict(() -> queue.callNext(doctor[0], session));
     }
@@ -142,9 +142,9 @@ class DoctorQueueServiceTest {
     void otherDoctorsAndOtherSessionsAreNotFound() {
         long[] owner = createDoctor();
         long[] intruder = createDoctor();
-        long session = createSession(owner[1], "scheduled");
-        long otherSession = createSession(owner[1], "in_progress");
-        long foreignAppointment = addAppointment(otherSession, 1, "booked");
+        long session = createSession(owner[1], "SCHEDULED");
+        long otherSession = createSession(owner[1], "IN_PROGRESS");
+        long foreignAppointment = addAppointment(otherSession, 1, "BOOKED");
 
         assertNotFound(() -> queue.startSession(intruder[0], session));
         assertNotFound(() -> queue.callNext(intruder[0], otherSession));
@@ -154,8 +154,8 @@ class DoctorQueueServiceTest {
     @Test
     void callingPatientOpensConsultationAndCompletingItClosesIt() {
         long[] doctor = createDoctor();
-        long session = createSession(doctor[1], "in_progress");
-        long appointment = addAppointment(session, 1, "booked");
+        long session = createSession(doctor[1], "IN_PROGRESS");
+        long appointment = addAppointment(session, 1, "BOOKED");
 
         queue.callNext(doctor[0], session);
         Consultation opened = consultations.findByAppointmentId(appointment).orElseThrow();
@@ -202,7 +202,7 @@ class DoctorQueueServiceTest {
         return jdbc.queryForObject("""
                 insert into sessions (doctor_id, room_id, session_date, start_time, end_time,
                     session_type, max_patients, minutes_per_patient, status)
-                values (?, ?, ?, ?, ?, 'physical', 10, 10, ?) returning id
+                values (?, ?, ?, ?, ?, 'PHYSICAL', 10, 10, ?) returning id
                 """, Long.class,
                 doctorId, roomId, DATE, LocalTime.of(9, 0), LocalTime.of(11, 0), status);
     }

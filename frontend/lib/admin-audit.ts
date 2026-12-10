@@ -11,11 +11,38 @@ export const AUDIT_ACTIONS = [
   "ACCOUNT_DEACTIVATED",
   "STAFF_PASSWORD_RESET",
   "FIRST_LOGIN_PASSWORD_CHANGED",
+  "LOGIN_SUCCEEDED",
+  "LOGIN_FAILED",
+  "CONSULTATION_OPENED",
+  "SESSION_CREATED",
+  "SESSION_UPDATED",
+  "SESSION_DELAYED",
+  "SESSION_CANCELLED",
+  "APPOINTMENT_ARRIVED",
+  "PAYMENT_RECORDED",
+  "WALK_IN_APPOINTMENT_CREATED",
+  "NOTICE_CREATED",
+  "NOTICE_UPDATED",
+  "NOTICE_PUBLISHED",
+  "NOTICE_UNPUBLISHED",
+  "NOTICE_DELETED",
+  "FEEDBACK_APPROVED",
+  "FEEDBACK_HIDDEN",
+  "FEEDBACK_DELETED",
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 
 const ACTIONS = new Set<string>(AUDIT_ACTIONS);
+const ALLOWED_TARGET_TYPES = new Set([
+  "USER",
+  "SESSION",
+  "APPOINTMENT",
+  "CONSULTATION",
+  "PAYMENT",
+  "NOTICE",
+  "FEEDBACK",
+]);
 const ID = /^[1-9]\d{0,18}$/;
 // ISO-8601 instant with an explicit offset, e.g. 2026-12-05T00:00:00Z or ...+05:30.
 const INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?(?:Z|[+-]\d{2}:\d{2})$/;
@@ -47,7 +74,7 @@ export function auditQuery(params: URLSearchParams): URLSearchParams | null {
   }
   const targetType = params.get("targetType");
   if (targetType !== null) {
-    if (targetType !== "USER") return null;
+    if (!ALLOWED_TARGET_TYPES.has(targetType)) return null;
     query.set("targetType", targetType);
   }
   for (const key of ["actorId", "targetId"]) {
@@ -83,6 +110,24 @@ export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
   ACCOUNT_DEACTIVATED: "Account deactivated",
   STAFF_PASSWORD_RESET: "Staff password reset",
   FIRST_LOGIN_PASSWORD_CHANGED: "First-login password changed",
+  LOGIN_SUCCEEDED: "User login succeeded",
+  LOGIN_FAILED: "User login failed",
+  CONSULTATION_OPENED: "Consultation record opened",
+  SESSION_CREATED: "Session created",
+  SESSION_UPDATED: "Session updated",
+  SESSION_DELAYED: "Session delayed",
+  SESSION_CANCELLED: "Session cancelled",
+  APPOINTMENT_ARRIVED: "Appointment marked arrived",
+  PAYMENT_RECORDED: "Payment recorded",
+  WALK_IN_APPOINTMENT_CREATED: "Walk-in appointment created",
+  NOTICE_CREATED: "Notice created",
+  NOTICE_UPDATED: "Notice updated",
+  NOTICE_PUBLISHED: "Notice published",
+  NOTICE_UNPUBLISHED: "Notice unpublished",
+  NOTICE_DELETED: "Notice deleted",
+  FEEDBACK_APPROVED: "Feedback approved",
+  FEEDBACK_HIDDEN: "Feedback hidden",
+  FEEDBACK_DELETED: "Feedback deleted",
 };
 
 export function auditActionLabel(action: string): string {

@@ -43,11 +43,6 @@ export const navigationConfig: Record<UserRole, NavigationItem[]> = {
             href: "/doctor/appointments",
             icon: "▣",
         },
-        {
-            label: "My Patients",
-            href: "/doctor/patients",
-            icon: "♙",
-        },
     ],
 
     staff: [
@@ -55,6 +50,11 @@ export const navigationConfig: Record<UserRole, NavigationItem[]> = {
             label: "Dashboard",
             href: "/staff/dashboard",
             icon: "⌂",
+        },
+        {
+            label: "Specialisations",
+            href: "/staff/specialisations",
+            icon: "◈",
         },
         {
             label: "Rooms",
@@ -105,12 +105,7 @@ export const navigationConfig: Record<UserRole, NavigationItem[]> = {
             icon: "♙",
         },
         {
-            label: "Doctors",
-            href: "/admin/doctors",
-            icon: "⚕",
-        },
-        {
-            label: "Reports",
+            label: "Audit Log",
             href: "/admin/reports",
             icon: "▤",
         },

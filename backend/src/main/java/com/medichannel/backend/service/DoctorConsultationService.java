@@ -1,61 +1,75 @@
 package com.medichannel.backend.service;
 
 import com.medichannel.backend.dto.ChatMessageResponse;
-import com.medichannel.backend.dto.ConsultationNotesRequest;
 import com.medichannel.backend.dto.ConsultationNoteRevisionResponse;
+import com.medichannel.backend.dto.ConsultationNotesRequest;
 import com.medichannel.backend.dto.ConsultationNotesResponse;
 import com.medichannel.backend.entity.Appointment;
+import com.medichannel.backend.entity.AuditLog;
 import com.medichannel.backend.entity.ChatMessage;
-import com.medichannel.backend.entity.ClinicSession;
 import com.medichannel.backend.entity.Consultation;
 import com.medichannel.backend.entity.ConsultationNoteRevision;
+import com.medichannel.backend.entity.Session;
 import com.medichannel.backend.repository.AppointmentRepository;
+import com.medichannel.backend.repository.AuditLogRepository;
 import com.medichannel.backend.repository.ChatMessageRepository;
-import com.medichannel.backend.repository.ClinicSessionRepository;
 import com.medichannel.backend.repository.ConsultationNoteRevisionRepository;
 import com.medichannel.backend.repository.ConsultationRepository;
+import com.medichannel.backend.repository.SessionRepository;
 import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
+import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Consultation notes and the private online chat, for the treating doctor only.
  *
- * <p>Every method first checks that the session belongs to the signed-in
- * doctor and that the appointment is in that session. Other doctors get 404.
- * Clinical text is encrypted before it is stored and decrypted only here.
+ * <p>Uses canonical V7 UPPERCASE statuses/types (IN_CONSULTATION, ONLINE),
+ * ClinicalEncryptionService (v2: with row+field AAD), post-commit STOMP chat
+ * delivery (RT-03), and append-only CONSULTATION_OPENED audit logging (FR-021).
  */
 @Service
 public class DoctorConsultationService {
 
     static final int CHAT_HISTORY_LIMIT = 100;
     static final int NOTE_HISTORY_LIMIT = 50;
-    private static final String IN_CONSULTATION = "in_consultation";
+    private static final String IN_CONSULTATION = "IN_CONSULTATION";
 
     private final DoctorScheduleService schedule;
-    private final ClinicSessionRepository sessions;
+    private final SessionRepository sessions;
     private final AppointmentRepository appointments;
     private final ConsultationRepository consultations;
     private final ChatMessageRepository messages;
     private final ConsultationNoteRevisionRepository revisions;
     private final ClinicalEncryptionService encryption;
+    private final AuditLogRepository auditLogs;
+    private final ObjectProvider<SimpMessagingTemplate> messagingTemplateProvider;
     private final Clock clock;
 
+    @Autowired
     public DoctorConsultationService(
             DoctorScheduleService schedule,
-            ClinicSessionRepository sessions,
+            SessionRepository sessions,
             AppointmentRepository appointments,
             ConsultationRepository consultations,
             ChatMessageRepository messages,
             ConsultationNoteRevisionRepository revisions,
             ClinicalEncryptionService encryption,
+            AuditLogRepository auditLogs,
+            ObjectProvider<SimpMessagingTemplate> messagingTemplateProvider,
             Clock clinicClock) {
         this.schedule = schedule;
         this.sessions = sessions;
@@ -64,13 +78,16 @@ public class DoctorConsultationService {
         this.messages = messages;
         this.revisions = revisions;
         this.encryption = encryption;
+        this.auditLogs = auditLogs;
+        this.messagingTemplateProvider = messagingTemplateProvider;
         this.clock = clinicClock;
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public ConsultationNotesResponse notes(long userId, long sessionId, long appointmentId) {
         Appointment appointment = ownedAppointment(userId, sessionId, appointmentId);
         Consultation consultation = startedConsultation(appointment);
+        recordConsultationOpened(userId, consultation.getId());
         return new ConsultationNotesResponse(
                 consultation.getStartedAt(),
                 consultation.getEndedAt(),
@@ -148,8 +165,6 @@ public class DoctorConsultationService {
     @Transactional
     public ChatMessageResponse sendChatMessage(
             long userId, long sessionId, long appointmentId, String text) {
-        // Lock the session like the queue actions do, so a message cannot commit
-        // after the consultation has been completed.
         long doctorId = schedule.doctorIdFor(userId);
         sessions.findByIdAndDoctorIdForUpdate(sessionId, doctorId)
                 .orElseThrow(() -> notFound("Session not found"));
@@ -164,7 +179,49 @@ public class DoctorConsultationService {
         ChatMessage saved = messages.save(new ChatMessage(
                 appointment.getId(), userId,
                 encryption.encrypt(text, chatContext(appointment.getId(), userId)), sentAt));
+
+        Map<String, Object> broadcastPayload = new LinkedHashMap<>();
+        broadcastPayload.put("id", saved.getId());
+        broadcastPayload.put("appointmentId", appointment.getId());
+        broadcastPayload.put("senderUserId", userId);
+        broadcastPayload.put("senderRole", "DOCTOR");
+        broadcastPayload.put("message", text);
+        broadcastPayload.put("sentAt", sentAt);
+        publishAfterCommit("/topic/consultations/" + appointment.getId() + "/messages", broadcastPayload);
+
         return new ChatMessageResponse(saved.getId(), sentAt, true, text);
+    }
+
+    private void recordConsultationOpened(long userId, Long consultationId) {
+        if (auditLogs == null || consultationId == null) {
+            return;
+        }
+        AuditLog entry = new AuditLog();
+        entry.setUserId(userId);
+        entry.setAction("CONSULTATION_OPENED");
+        entry.setEntityType("CONSULTATION");
+        entry.setEntityId(consultationId);
+        auditLogs.save(entry);
+    }
+
+    private void publishAfterCommit(String destination, Object payload) {
+        if (messagingTemplateProvider == null) {
+            return;
+        }
+        SimpMessagingTemplate template = messagingTemplateProvider.getIfAvailable();
+        if (template == null) {
+            return;
+        }
+        if (TransactionSynchronizationManager.isActualTransactionActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    template.convertAndSend(destination, payload);
+                }
+            });
+        } else {
+            template.convertAndSend(destination, payload);
+        }
     }
 
     private Appointment ownedAppointment(long userId, long sessionId, long appointmentId) {
@@ -176,9 +233,9 @@ public class DoctorConsultationService {
     }
 
     private void requireOnlineChat(long sessionId) {
-        ClinicSession session = sessions.findById(sessionId)
+        Session session = sessions.findById(sessionId)
                 .orElseThrow(() -> notFound("Session not found"));
-        if (!"online".equals(session.getSessionType())) {
+        if (!"ONLINE".equalsIgnoreCase(session.getSessionType())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "Chat is available only for online sessions");
         }
@@ -190,8 +247,6 @@ public class DoctorConsultationService {
                         "Consultation has not started for this appointment"));
     }
 
-    // A message that cannot be decrypted (for example after a key change) is shown as a
-    // placeholder, so one bad row does not hide the rest of the chat.
     private String decryptMessage(ChatMessage message, long appointmentId) {
         try {
             return encryption.decrypt(message.getMessageCiphertext(),
@@ -201,8 +256,6 @@ public class DoctorConsultationService {
         }
     }
 
-    // The context ties each ciphertext to its row and field, so a value copied or
-    // swapped in the database fails to decrypt.
     private static String noteContext(long appointmentId, String field) {
         return "consultation:" + appointmentId + ":" + field;
     }
@@ -222,7 +275,6 @@ public class DoctorConsultationService {
         try {
             return encryption.decrypt(ciphertext, context);
         } catch (IllegalArgumentException | IllegalStateException failure) {
-            // Do not include the ciphertext or the content in the response.
             throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR,
                     "Clinical record could not be read");
         }

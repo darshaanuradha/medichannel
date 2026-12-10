@@ -119,7 +119,7 @@ class DoctorScheduleServiceTest {
         return jdbc.queryForObject("""
                 insert into sessions (doctor_id, room_id, session_date, start_time, end_time,
                     session_type, max_patients, minutes_per_patient)
-                values (?, ?, ?, ?, ?, 'physical', 10, 10) returning id
+                values (?, ?, ?, ?, ?, 'PHYSICAL', 10, 10) returning id
                 """, Long.class,
                 doctorId, roomId, DATE, LocalTime.of(9, 0), LocalTime.of(11, 0));
     }
@@ -136,7 +136,7 @@ class DoctorScheduleServiceTest {
             jdbc.update("""
                     insert into appointments (patient_id, session_id, appointment_number,
                         booking_reference, status)
-                    values (?, ?, ?, ?, 'booked')
+                    values (?, ?, ?, ?, 'BOOKED')
                     """, patientId, sessionId, number, "BK-" + UUID.randomUUID());
         }
     }

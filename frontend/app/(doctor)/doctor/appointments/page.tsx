@@ -8,10 +8,11 @@ import {
     type DoctorSession,
     type PageResponse,
 } from "@/lib/doctor-schedule";
+import { subscribeSessionQueue } from "@/lib/realtime-client";
 import { useEffect, useRef, useState } from "react";
 
 // Appointments that have been called, so a consultation exists for them.
-const CONSULTED_STATUSES = ["in_consultation", "completed", "no_show"];
+const CONSULTED_STATUSES = ["IN_CONSULTATION", "COMPLETED", "NO_SHOW"];
 
 function errorMessage(err: unknown, fallback: string): string {
     return err instanceof Error ? err.message : fallback;
@@ -63,8 +64,14 @@ export default function DoctorAppointmentsPage() {
             .finally(() => {
                 if (!cancelled) setLoadingAppointments(false);
             });
+        const unsubscribeQueue = subscribeSessionQueue(selectedId, () => {
+            if (!cancelled) {
+                void refreshAfterAction(selectedId).catch(() => undefined);
+            }
+        });
         return () => {
             cancelled = true;
+            unsubscribeQueue();
         };
     }, [selectedId]);
 
@@ -107,7 +114,7 @@ export default function DoctorAppointmentsPage() {
 
     // A patient can be completed or marked no-show only when they are the one being called now.
     function isCurrentPatient(appointment: DoctorAppointment, session: DoctorSession): boolean {
-        return appointment.status === "in_consultation"
+        return appointment.status.toUpperCase() === "IN_CONSULTATION"
             && appointment.appointmentNumber === session.currentAppointmentNumber;
     }
 
@@ -160,7 +167,7 @@ export default function DoctorAppointmentsPage() {
                                             >
                                                 View appointments
                                             </button>
-                                            {session.status === "scheduled" && (
+                                            {(session.status.toUpperCase() === "SCHEDULED" || session.status.toUpperCase() === "OPEN") && (
                                                 <button
                                                     type="button"
                                                     disabled={busy}
@@ -169,7 +176,7 @@ export default function DoctorAppointmentsPage() {
                                                     Start session
                                                 </button>
                                             )}
-                                            {session.status === "in_progress" && (
+                                            {session.status.toUpperCase() === "IN_PROGRESS" && (
                                                 <button
                                                     type="button"
                                                     disabled={busy}
@@ -201,12 +208,12 @@ export default function DoctorAppointmentsPage() {
                     </h3>
                     <p style={{ color: "#64748b" }}>
                         Session status: {selected.status}
-                        {selected.status !== "scheduled" && (
+                        {selected.status.toUpperCase() !== "SCHEDULED" && selected.status.toUpperCase() !== "OPEN" && (
                             <> · Current number: {selected.currentAppointmentNumber || "none yet"}</>
                         )}
                     </p>
 
-                    {selected.status === "in_progress" && (
+                    {selected.status.toUpperCase() === "IN_PROGRESS" && (
                         <button
                             type="button"
                             disabled={busy}
@@ -234,7 +241,8 @@ export default function DoctorAppointmentsPage() {
                                 <thead>
                                     <tr>
                                         <th scope="col">Number</th>
-                                        <th scope="col">Booking reference</th>
+                                        <th scope="col">Patient</th>
+                                        <th scope="col" className="optional-column">Booking reference</th>
                                         <th scope="col">Status</th>
                                         <th scope="col" className="optional-column">Payment</th>
                                         <th scope="col">Actions</th>
@@ -244,12 +252,15 @@ export default function DoctorAppointmentsPage() {
                                     {appointments.content.map((appointment) => (
                                         <tr key={appointment.id}>
                                             <td>{appointment.appointmentNumber}</td>
-                                            <td>{appointment.bookingReference}</td>
+                                            <td>{appointment.patientName ?? "Patient"}</td>
+                                            <td className="optional-column">{appointment.bookingReference}</td>
                                             <td>{appointment.status}</td>
                                             <td className="optional-column">{appointment.paymentStatus}</td>
                                             <td>
                                                 <div className="row-actions">
-                                                {appointment.status === "booked" && selected.status !== "completed" && selected.status !== "cancelled" && (
+                                                {appointment.status.toUpperCase() === "BOOKED"
+                                                    && selected.status.toUpperCase() !== "COMPLETED"
+                                                    && selected.status.toUpperCase() !== "CANCELLED" && (
                                                     <button
                                                         type="button"
                                                         disabled={busy}
@@ -261,7 +272,7 @@ export default function DoctorAppointmentsPage() {
                                                         Mark arrived
                                                     </button>
                                                 )}
-                                                {CONSULTED_STATUSES.includes(appointment.status) && (
+                                                {CONSULTED_STATUSES.includes(appointment.status.toUpperCase()) && (
                                                     <button
                                                         type="button"
                                                         aria-pressed={openConsultationId === appointment.id}
@@ -321,8 +332,8 @@ export default function DoctorAppointmentsPage() {
                                 key={appointment.id}
                                 sessionId={selected.id}
                                 appointmentId={appointment.id}
-                                isOnline={selected.sessionType === "online"}
-                                canSendMessages={appointment.status === "in_consultation"}
+                                isOnline={selected.sessionType.toUpperCase() === "ONLINE"}
+                                canSendMessages={appointment.status.toUpperCase() === "IN_CONSULTATION"}
                             />
                         );
                     })()}

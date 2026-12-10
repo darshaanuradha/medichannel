@@ -67,8 +67,7 @@ public class SecurityConfig {
                         .requestMatchers(
                                 HttpMethod.POST,
                                 "/api/v1/appointments/*/messages",
-                                "/api/v1/appointments/*/feedback",
-                                "/api/v1/customer/feedback")
+                                "/api/v1/appointments/*/feedback")
                         .hasRole("CUSTOMER")
                         .requestMatchers("/ws", "/ws/**", "/ws-sockjs", "/ws-sockjs/**")
                         .permitAll()

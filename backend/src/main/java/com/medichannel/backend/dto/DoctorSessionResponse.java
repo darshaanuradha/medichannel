@@ -1,6 +1,6 @@
 package com.medichannel.backend.dto;
 
-import com.medichannel.backend.entity.ClinicSession;
+import com.medichannel.backend.entity.Session;
 import java.time.LocalDate;
 import java.time.LocalTime;
 
@@ -13,7 +13,7 @@ public record DoctorSessionResponse(
         int currentAppointmentNumber,
         String status) {
 
-    public static DoctorSessionResponse from(ClinicSession session) {
+    public static DoctorSessionResponse from(Session session) {
         return new DoctorSessionResponse(
                 session.getId(),
                 session.getSessionDate(),

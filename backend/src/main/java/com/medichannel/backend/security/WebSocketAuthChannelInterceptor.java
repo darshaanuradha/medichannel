@@ -36,7 +36,9 @@ import org.springframework.stereotype.Component;
 public class WebSocketAuthChannelInterceptor implements ChannelInterceptor {
 
     private static final Pattern CONSULTATION_TOPIC =
-            Pattern.compile("^/topic/consultations/(\\d+)/messages$");
+            Pattern.compile("^/topic/consultations/(\\d+)/(?:messages|typing)$");
+    private static final Pattern CONSULTATION_APP_SEND =
+            Pattern.compile("^/app/consultations/(\\d+)/typing$");
     private static final Pattern SESSION_QUEUE_TOPIC =
             Pattern.compile("^/topic/sessions/(\\d+)/queue$");
     private static final Pattern SESSION_AVAILABILITY_TOPIC =
@@ -156,10 +158,15 @@ public class WebSocketAuthChannelInterceptor implements ChannelInterceptor {
     }
 
     private void authorizeSend(StompHeaderAccessor accessor) {
-        requireAuthenticatedActor(accessor);
+        AuthenticatedActor actor = requireAuthenticatedActor(accessor);
         String destination = accessor.getDestination();
         if (destination == null || destination.isBlank() || !destination.startsWith("/app/")) {
             throw new AccessDeniedException("Direct client publishing to broker topics is forbidden");
+        }
+        Matcher typingMatcher = CONSULTATION_APP_SEND.matcher(destination);
+        if (typingMatcher.matches()) {
+            long appointmentId = Long.parseLong(typingMatcher.group(1));
+            authorizeConsultationSubscription(actor, appointmentId);
         }
     }
 

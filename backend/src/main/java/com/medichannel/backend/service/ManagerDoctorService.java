@@ -25,6 +25,8 @@ import java.util.stream.Collectors;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import com.medichannel.backend.config.CacheConfig;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -97,6 +99,7 @@ public class ManagerDoctorService {
                 specNamesById.getOrDefault(doctor.getSpecialisationId(), ""))));
     }
 
+    @CacheEvict(cacheNames = CacheConfig.CACHE_PUBLIC_DOCTORS, allEntries = true)
     @Transactional
     public ManagerDoctorResponse create(CreateManagerDoctorRequest request) {
         Objects.requireNonNull(request, "Doctor request must not be null");
@@ -136,6 +139,7 @@ public class ManagerDoctorService {
         return saveAndMap(doctor, specialisation.getName());
     }
 
+    @CacheEvict(cacheNames = CacheConfig.CACHE_PUBLIC_DOCTORS, allEntries = true)
     @Transactional
     public ManagerDoctorResponse update(Long id, UpdateManagerDoctorRequest request) {
         Objects.requireNonNull(request, "Doctor request must not be null");
@@ -167,6 +171,7 @@ public class ManagerDoctorService {
         return saveAndMap(doctor, specialisation.getName());
     }
 
+    @CacheEvict(cacheNames = CacheConfig.CACHE_PUBLIC_DOCTORS, allEntries = true)
     @Transactional
     public ManagerDoctorResponse updateStatus(Long id, boolean active) {
         Doctor doctor = findByIdOrThrow(id);

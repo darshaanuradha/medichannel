@@ -63,7 +63,7 @@ public class Appointment {
         this.sessionId = sessionId;
         this.appointmentNumber = appointmentNumber;
         this.bookingReference = bookingReference;
-        this.status = "booked";
+        this.status = "BOOKED";
         this.paymentStatus = "pending";
         this.bookedAt = bookedAt;
     }

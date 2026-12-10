@@ -17,6 +17,8 @@ import java.util.Objects;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import com.medichannel.backend.config.CacheConfig;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -70,6 +72,7 @@ public class ManagerNoticeService {
         return PageResponse.from(results.map(ManagerNoticeService::toResponse));
     }
 
+    @CacheEvict(cacheNames = CacheConfig.CACHE_PUBLIC_NOTICES, allEntries = true)
     @Transactional
     public ManagerNoticeResponse create(
             ManagerNoticeRequest request,
@@ -91,6 +94,7 @@ public class ManagerNoticeService {
         return toResponse(saved);
     }
 
+    @CacheEvict(cacheNames = CacheConfig.CACHE_PUBLIC_NOTICES, allEntries = true)
     @Transactional
     public ManagerNoticeResponse update(
             Long id,
@@ -118,6 +122,7 @@ public class ManagerNoticeService {
         return toResponse(saved);
     }
 
+    @CacheEvict(cacheNames = CacheConfig.CACHE_PUBLIC_NOTICES, allEntries = true)
     @Transactional
     public ManagerNoticeResponse updatePublishStatus(
             Long id,
@@ -138,6 +143,7 @@ public class ManagerNoticeService {
         return toResponse(saved);
     }
 
+    @CacheEvict(cacheNames = CacheConfig.CACHE_PUBLIC_NOTICES, allEntries = true)
     @Transactional
     public void delete(
             Long id,

@@ -2,7 +2,14 @@
 
 import { apiGet, apiPost, apiPut } from "@/lib/api";
 import type { ChatMessage, ConsultationNoteRevision, ConsultationNotes } from "@/lib/doctor-schedule";
-import { useEffect, useState, type FormEvent } from "react";
+import {
+    sendConsultationTyping,
+    sharedRealtimeClient,
+    subscribeConsultationMessages,
+    subscribeConsultationTyping,
+    type RealtimeConnectionState,
+} from "@/lib/realtime-client";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 
 const CHAT_REFRESH_MS = 5000;
 const NOTE_MAX = 4000;
@@ -42,6 +49,12 @@ export default function ConsultationPanel({
     const [chatError, setChatError] = useState("");
     const [draft, setDraft] = useState("");
     const [sending, setSending] = useState(false);
+    const [connectionState, setConnectionState] = useState<RealtimeConnectionState>(
+        sharedRealtimeClient.getConnectionState(),
+    );
+    const [patientTyping, setPatientTyping] = useState(false);
+    const typingResetRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const localTypingRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
     // Load notes once per appointment. The form is filled from the server copy.
     useEffect(() => {
@@ -62,7 +75,7 @@ export default function ConsultationPanel({
         };
     }, [base]);
 
-    // Refresh chat while the panel is open. Polling, not realtime: see the DR-04 notes.
+    // Live STOMP subscription for online chat + typing indicator, with fallback refresh.
     useEffect(() => {
         if (!isOnline) return;
         let cancelled = false;
@@ -79,12 +92,44 @@ export default function ConsultationPanel({
                 });
         }
         load();
-        const timer = setInterval(load, CHAT_REFRESH_MS);
+        const unsubState = sharedRealtimeClient.onConnectionStateChange(setConnectionState);
+        const unsubMessages = subscribeConsultationMessages(appointmentId, (incoming) => {
+            if (cancelled) return;
+            setMessages((prev) => {
+                if (prev.some((m) => m.id === incoming.id)) return prev;
+                return [
+                    ...prev,
+                    {
+                        id: incoming.id,
+                        sentAt: incoming.sentAt,
+                        mine: incoming.senderRole === "DOCTOR",
+                        message: incoming.message,
+                    },
+                ];
+            });
+            if (incoming.senderRole !== "DOCTOR") {
+                setPatientTyping(false);
+            }
+        });
+        const unsubTyping = subscribeConsultationTyping(appointmentId, (event) => {
+            if (cancelled || event.senderRole === "DOCTOR") return;
+            setPatientTyping(event.typing);
+            if (typingResetRef.current) clearTimeout(typingResetRef.current);
+            if (event.typing) {
+                typingResetRef.current = setTimeout(() => setPatientTyping(false), 4000);
+            }
+        });
+        const timer = setInterval(load, CHAT_REFRESH_MS * 3);
         return () => {
             cancelled = true;
+            unsubState();
+            unsubMessages();
+            unsubTyping();
             clearInterval(timer);
+            if (typingResetRef.current) clearTimeout(typingResetRef.current);
+            if (localTypingRef.current) clearTimeout(localTypingRef.current);
         };
-    }, [base, isOnline]);
+    }, [appointmentId, base, isOnline]);
 
     async function loadHistory() {
         setHistoryError("");
@@ -136,6 +181,7 @@ export default function ConsultationPanel({
             return;
         }
         // The message is saved, so clear the draft before refreshing. A failed refresh must not look like a failed send.
+        sendConsultationTyping(appointmentId, false);
         setDraft("");
         setSending(false);
         try {
@@ -218,8 +264,13 @@ export default function ConsultationPanel({
                 <>
                     <h4>Private chat</h4>
                     <p style={{ color: "#64748b", fontSize: "14px" }}>
-                        Updates every few seconds. Messages are visible only to you and this patient.
+                        Connection: <strong>{connectionState === "connected" ? "Live" : connectionState}</strong> · Messages are encrypted and visible only to you and this patient.
                     </p>
+                    {patientTyping && (
+                        <p role="status" style={{ color: "#2563eb", fontSize: "13px" }}>
+                            Patient is typing...
+                        </p>
+                    )}
                     {chatError && <p role="alert" style={{ color: "#b91c1c" }}>{chatError}</p>}
                     <ul aria-label="Chat messages" style={{ listStyle: "none", padding: 0 }}>
                         {messages.length === 0 && <li style={{ color: "#64748b" }}>No messages yet.</li>}
@@ -237,7 +288,16 @@ export default function ConsultationPanel({
                             value={draft}
                             maxLength={MESSAGE_MAX}
                             disabled={!canSendMessages || sending}
-                            onChange={(e) => setDraft(e.target.value)}
+                            onChange={(e) => {
+                                setDraft(e.target.value);
+                                if (canSendMessages) {
+                                    sendConsultationTyping(appointmentId, e.target.value.trim().length > 0);
+                                    if (localTypingRef.current) clearTimeout(localTypingRef.current);
+                                    localTypingRef.current = setTimeout(() => {
+                                        sendConsultationTyping(appointmentId, false);
+                                    }, 3000);
+                                }
+                            }}
                             placeholder={canSendMessages ? "Type a message" : "Chat opens while the patient is in consultation"}
                             style={{ width: "70%" }}
                         />

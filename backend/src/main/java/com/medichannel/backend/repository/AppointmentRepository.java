@@ -34,8 +34,8 @@ public interface AppointmentRepository extends JpaRepository<Appointment, Long> 
     @Query("""
             select a from Appointment a
             where a.sessionId = :sessionId
-              and (a.status = 'arrived'
-                   or (a.status = 'booked' and a.appointmentNumber > :afterNumber))
+              and (a.status = 'ARRIVED'
+                   or (a.status = 'BOOKED' and a.appointmentNumber > :afterNumber))
             order by a.appointmentNumber asc
             """)
     List<Appointment> findNextWaiting(
@@ -44,6 +44,11 @@ public interface AppointmentRepository extends JpaRepository<Appointment, Long> 
             Pageable pageable);
 
     Optional<Appointment> findFirstBySessionIdAndAppointmentNumber(Long sessionId, int appointmentNumber);
+
+    List<Appointment> findBySessionIdAndAppointmentNumberGreaterThanAndStatusInOrderByAppointmentNumberAsc(
+            Long sessionId,
+            int appointmentNumber,
+            Collection<String> statuses);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("""

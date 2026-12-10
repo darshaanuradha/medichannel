@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import SessionDetailModal from "@/components/public/SessionDetailModal";
 import { apiGet } from "@/lib/api";
+import { subscribeSessionAvailability } from "@/lib/realtime-client";
 import {
   formatFeeLkr,
   formatSessionTime,
@@ -104,6 +105,40 @@ export default function DoctorSearchSection() {
       cancelled = true;
     };
   }, [appliedFilters, reloadNonce]);
+
+  useEffect(() => {
+    const sessionIds = Array.from(
+      new Set((results?.items ?? []).flatMap((doctor) => doctor.sessions.map((s) => s.id))),
+    );
+    if (sessionIds.length === 0) {
+      return;
+    }
+    const cleanups = sessionIds.map((sessionId) =>
+      subscribeSessionAvailability(sessionId, (payload) => {
+        setResults((prev) => {
+          if (!prev) return prev;
+          return {
+            ...prev,
+            items: prev.items.map((doctor) => ({
+              ...doctor,
+              sessions: doctor.sessions.map((session) =>
+                session.id === payload.sessionId
+                  ? {
+                    ...session,
+                    status: payload.sessionStatus,
+                    numbersRemaining: payload.remainingSlots,
+                  }
+                  : session,
+              ),
+            })),
+          };
+        });
+      }),
+    );
+    return () => {
+      cleanups.forEach((cleanup) => cleanup());
+    };
+  }, [results?.items.length]);
 
   function handleSearchSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

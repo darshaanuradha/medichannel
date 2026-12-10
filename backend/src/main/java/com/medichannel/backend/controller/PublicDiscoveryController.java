@@ -5,6 +5,7 @@ import com.medichannel.backend.dto.PublicNoticeResponse;
 import com.medichannel.backend.dto.PublicSessionDetailResponse;
 import com.medichannel.backend.dto.PublicSpecialisationResponse;
 import com.medichannel.backend.service.PublicDiscoveryService;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -32,14 +33,14 @@ public class PublicDiscoveryController {
     @GetMapping("/specialisations")
     public ResponseEntity<List<PublicSpecialisationResponse>> listSpecialisations() {
         return ResponseEntity.ok()
-                .cacheControl(CacheControl.noStore())
+                .cacheControl(CacheControl.maxAge(Duration.ofSeconds(60)).cachePublic())
                 .body(publicDiscoveryService.listActiveSpecialisations());
     }
 
     @GetMapping("/notices")
     public ResponseEntity<List<PublicNoticeResponse>> listNotices() {
         return ResponseEntity.ok()
-                .cacheControl(CacheControl.noStore())
+                .cacheControl(CacheControl.maxAge(Duration.ofSeconds(60)).cachePublic())
                 .body(publicDiscoveryService.listPublishedNotices());
     }
 
@@ -55,7 +56,7 @@ public class PublicDiscoveryController {
         PublicDoctorSearchResponse results = publicDiscoveryService.searchDoctors(
                 name, specialisation, date, sessionType, page, size, sort);
         return ResponseEntity.ok()
-                .cacheControl(CacheControl.noStore())
+                .cacheControl(CacheControl.maxAge(Duration.ofSeconds(30)).cachePublic())
                 .body(results);
     }
 

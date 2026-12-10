@@ -34,7 +34,9 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import com.medichannel.backend.config.CacheConfig;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -95,6 +97,7 @@ public class PublicDiscoveryService {
         this.clock = Objects.requireNonNull(clock);
     }
 
+    @Cacheable(cacheNames = CacheConfig.CACHE_PUBLIC_SPECIALISATIONS)
     @Transactional(readOnly = true)
     public List<PublicSpecialisationResponse> listActiveSpecialisations() {
         return specialisationRepository.findByActiveTrueOrderByNameAsc()
@@ -106,6 +109,7 @@ public class PublicDiscoveryService {
                 .toList();
     }
 
+    @Cacheable(cacheNames = CacheConfig.CACHE_PUBLIC_NOTICES)
     @Transactional(readOnly = true)
     public List<PublicNoticeResponse> listPublishedNotices() {
         return noticeRepository.findAllPublishedOrderByLatest()
@@ -118,6 +122,7 @@ public class PublicDiscoveryService {
                 .toList();
     }
 
+    @Cacheable(cacheNames = CacheConfig.CACHE_PUBLIC_DOCTORS)
     @Transactional(readOnly = true)
     public PublicDoctorSearchResponse searchDoctors(
             String name,

@@ -40,11 +40,19 @@ export async function GET(request: NextRequest) {
       );
     }
 
+    const numericUserId = Number(currentUser.userId);
+    if (!Number.isSafeInteger(numericUserId) || numericUserId <= 0) {
+      return noStoreJson(
+        { error: "Authentication service returned an invalid response" },
+        502,
+      );
+    }
+
     return noStoreJson(
       {
         wsUrl: backendWebSocketUrl(),
         token,
-        userId: currentUser.userId,
+        userId: numericUserId,
         role: currentUser.role,
       },
       200,

@@ -33,6 +33,8 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import com.medichannel.backend.config.CacheConfig;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -102,6 +104,7 @@ public class AppointmentService {
                 this.eventPublisher = eventPublisher;
         }
 
+        @CacheEvict(cacheNames = CacheConfig.CACHE_PUBLIC_DOCTORS, allEntries = true)
         @Transactional
         public AppointmentResponse book(Long authenticatedUserId, BookAppointmentRequest request) {
                 Patient patient = patientRepository.findByUserId(authenticatedUserId)
@@ -179,6 +182,7 @@ public class AppointmentService {
                                 patientsAhead);
         }
 
+        @CacheEvict(cacheNames = CacheConfig.CACHE_PUBLIC_DOCTORS, allEntries = true)
         @Transactional
         public void cancel(Long authenticatedUserId, Long appointmentId) {
                 Patient patient = patientRepository.findByUserId(authenticatedUserId)

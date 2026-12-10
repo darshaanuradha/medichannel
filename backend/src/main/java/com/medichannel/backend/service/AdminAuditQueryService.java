@@ -58,7 +58,7 @@ public class AdminAuditQueryService {
         if (action != null && !isKnownAction(action)) {
             throw new InvalidAuditQueryException();
         }
-        if (targetType != null && !AdminAuditAction.TARGET_USER.equals(targetType)) {
+        if (targetType != null && !AdminAuditAction.ALLOWED_TARGET_TYPES.contains(targetType)) {
             throw new InvalidAuditQueryException();
         }
         if ((actorId != null && actorId < 1) || (targetId != null && targetId < 1)) {

@@ -54,7 +54,7 @@ class DoctorQueueConcurrencyTest {
         long sessionId = jdbc.queryForObject("""
                 insert into sessions (doctor_id, room_id, session_date, start_time, end_time,
                     session_type, max_patients, minutes_per_patient, status)
-                values (?, ?, ?, ?, ?, 'physical', 10, 10, 'in_progress') returning id
+                values (?, ?, ?, ?, ?, 'PHYSICAL', 10, 10, 'IN_PROGRESS') returning id
                 """, Long.class, doctorId, roomId, DATE, LocalTime.of(9, 0), LocalTime.of(11, 0));
         for (int number = 1; number <= 5; number++) {
             long patientUser = jdbc.queryForObject("""
@@ -67,7 +67,7 @@ class DoctorQueueConcurrencyTest {
             jdbc.update("""
                     insert into appointments (patient_id, session_id, appointment_number,
                         booking_reference, status)
-                    values (?, ?, ?, ?, 'booked')
+                    values (?, ?, ?, ?, 'BOOKED')
                     """, patientId, sessionId, number, "BK-" + UUID.randomUUID());
         }
 

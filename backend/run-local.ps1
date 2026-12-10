@@ -168,6 +168,15 @@ $rateLimitKeyRing = Read-VersionedKeyRing `
 
 # Map files to Spring Boot environment variables.
 $env:MEDICHANNEL_SECURITY_EMAIL_ENCRYPTION_KEY = $aesKey
+$clinicalKeyFile = Join-Path $SecretsDir "clinical-encryption-key.txt"
+if (Test-Path $clinicalKeyFile) {
+    $env:MEDICHANNEL_SECURITY_CLINICAL_ENCRYPTION_KEY = (Get-Content -Raw $clinicalKeyFile).Trim()
+} elseif ([string]::IsNullOrWhiteSpace($env:MEDICHANNEL_SECURITY_CLINICAL_ENCRYPTION_KEY)) {
+    $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+    $bytes = New-Object byte[] 32
+    $rng.GetBytes($bytes)
+    $env:MEDICHANNEL_SECURITY_CLINICAL_ENCRYPTION_KEY = [Convert]::ToBase64String($bytes)
+}
 $env:MEDICHANNEL_SECURITY_EMAIL_HMAC_KEY = $hmacKey
 $env:MEDICHANNEL_SECURITY_JWT_PRIVATEKEYPEM = $privatePem
 $env:MEDICHANNEL_SECURITY_JWT_PUBLICKEYPEM = $publicPem

@@ -25,6 +25,23 @@ export interface SessionAvailabilityUpdatePayload {
     updatedAt: string;
 }
 
+export interface ConsultationMessagePayload {
+    id: number;
+    appointmentId: number;
+    senderUserId: number;
+    senderRole: "CUSTOMER" | "DOCTOR";
+    message: string;
+    sentAt: string;
+}
+
+export interface ConsultationTypingPayload {
+    appointmentId: number;
+    senderUserId: number;
+    senderRole: "CUSTOMER" | "DOCTOR";
+    typing: boolean;
+    sentAt: string;
+}
+
 export type RealtimeSubscriptionCleanup = () => void;
 
 type FrameListener = (body: string, headers: Record<string, string>) => void;
@@ -124,16 +141,20 @@ function normalizeBrowserWsUrl(wsUrl: string): string {
 }
 
 function isRealtimeSessionCredentials(value: unknown): value is RealtimeSessionCredentials {
-    return !!value
-        && typeof value === "object"
-        && "wsUrl" in value
-        && typeof value.wsUrl === "string"
-        && "token" in value
-        && typeof value.token === "string"
-        && "userId" in value
-        && typeof value.userId === "number"
-        && "role" in value
-        && typeof value.role === "string";
+    if (!value || typeof value !== "object") {
+        return false;
+    }
+    const candidate = value as Record<string, unknown>;
+    const numericUserId = typeof candidate.userId === "number"
+        ? candidate.userId
+        : (typeof candidate.userId === "string" && /^[1-9]\d*$/.test(candidate.userId)
+            ? Number(candidate.userId)
+            : NaN);
+    return typeof candidate.wsUrl === "string"
+        && typeof candidate.token === "string"
+        && Number.isSafeInteger(numericUserId)
+        && numericUserId > 0
+        && typeof candidate.role === "string";
 }
 
 export class StompRealtimeClient {
@@ -155,6 +176,27 @@ export class StompRealtimeClient {
 
     getConnectionState(): RealtimeConnectionState {
         return this.state;
+    }
+
+    send(destination: string, payload: unknown): boolean {
+        if (!this.socket || this.socket.readyState !== WebSocket.OPEN || !this.stompConnected) {
+            return false;
+        }
+        try {
+            this.socket.send(
+                encodeStompFrame(
+                    "SEND",
+                    {
+                        destination,
+                        "content-type": "application/json",
+                    },
+                    JSON.stringify(payload),
+                ),
+            );
+            return true;
+        } catch {
+            return false;
+        }
     }
 
     onConnectionStateChange(listener: ConnectionStateListener): RealtimeSubscriptionCleanup {
@@ -529,4 +571,28 @@ export function subscribeSessionQueue(
         `/topic/sessions/${sessionId}/queue`,
         onUpdate,
     );
+}
+
+export function subscribeConsultationMessages(
+    appointmentId: number,
+    onMessage: (payload: ConsultationMessagePayload) => void,
+): RealtimeSubscriptionCleanup {
+    return sharedRealtimeClient.subscribeJson<ConsultationMessagePayload>(
+        `/topic/consultations/${appointmentId}/messages`,
+        onMessage,
+    );
+}
+
+export function subscribeConsultationTyping(
+    appointmentId: number,
+    onTyping: (payload: ConsultationTypingPayload) => void,
+): RealtimeSubscriptionCleanup {
+    return sharedRealtimeClient.subscribeJson<ConsultationTypingPayload>(
+        `/topic/consultations/${appointmentId}/typing`,
+        onTyping,
+    );
+}
+
+export function sendConsultationTyping(appointmentId: number, typing: boolean): boolean {
+    return sharedRealtimeClient.send(`/app/consultations/${appointmentId}/typing`, { typing });
 }

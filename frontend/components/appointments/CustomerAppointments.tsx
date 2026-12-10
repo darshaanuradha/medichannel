@@ -8,6 +8,10 @@ import AppointmentConsultationPanels, {
 } from "@/components/appointments/AppointmentConsultationPanels";
 import { ApiError } from "@/lib/api";
 import {
+    subscribeSessionAvailability,
+    subscribeSessionQueue,
+} from "@/lib/realtime-client";
+import {
     cancelAppointment,
     createAppointment,
     fetchAppointmentHistory,
@@ -586,6 +590,62 @@ export default function CustomerAppointments() {
     }, [historyPage, historyRevision, router]);
 
     useEffect(() => {
+        const visibleSessionIds = Array.from(
+            new Set((sessions?.content ?? []).map((s) => s.sessionId)),
+        );
+        if (visibleSessionIds.length === 0) {
+            return;
+        }
+        const cleanups = visibleSessionIds.map((sessionId) =>
+            subscribeSessionAvailability(sessionId, (payload) => {
+                setSessions((prev) => {
+                    if (!prev) return prev;
+                    return {
+                        ...prev,
+                        content: prev.content.map((item) =>
+                            item.sessionId === payload.sessionId
+                                ? {
+                                    ...item,
+                                    availableAppointments: payload.remainingSlots,
+                                }
+                                : item,
+                        ),
+                    };
+                });
+            }),
+        );
+        return () => {
+            cleanups.forEach((cleanup) => cleanup());
+        };
+    }, [sessions?.content.length]);
+
+    useEffect(() => {
+        const activeSessionIds = Array.from(
+            new Set(
+                (history?.content ?? [])
+                    .filter(
+                        (item) =>
+                            item.status === "BOOKED"
+                            || item.status === "ARRIVED"
+                            || item.status === "IN_CONSULTATION",
+                    )
+                    .map((item) => item.sessionId),
+            ),
+        );
+        if (activeSessionIds.length === 0) {
+            return;
+        }
+        const cleanups = activeSessionIds.map((sessionId) =>
+            subscribeSessionQueue(sessionId, () => {
+                setHistoryRevision((current) => current + 1);
+            }),
+        );
+        return () => {
+            cleanups.forEach((cleanup) => cleanup());
+        };
+    }, [history?.content.length]);
+
+    useEffect(() => {
         const hasLiveQueue = history?.content.some(
             (item) =>
                 item.sessionStatus === "IN_PROGRESS"
@@ -598,7 +658,7 @@ export default function CustomerAppointments() {
             if (typeof document === "undefined" || document.visibilityState === "visible") {
                 setHistoryRevision((current) => current + 1);
             }
-        }, 5000);
+        }, 15000);
         return () => window.clearInterval(intervalId);
     }, [history]);
 

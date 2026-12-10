@@ -68,6 +68,8 @@ class CustomerConsultationServiceTest {
     @Mock
     private PersonalDataEncryptionService personalDataEncryptionService;
     @Mock
+    private ClinicalEncryptionService clinicalEncryptionService;
+    @Mock
     private ObjectProvider<SimpMessagingTemplate> messagingTemplateProvider;
 
     private CustomerConsultationService service;
@@ -85,6 +87,7 @@ class CustomerConsultationServiceTest {
                 chatMessageRepository,
                 feedbackRepository,
                 personalDataEncryptionService,
+                clinicalEncryptionService,
                 messagingTemplateProvider,
                 CLOCK);
 
@@ -110,6 +113,10 @@ class CustomerConsultationServiceTest {
                 .thenAnswer(inv -> "enc:" + inv.getArgument(0, String.class));
         Mockito.lenient().when(personalDataEncryptionService.decrypt(any()))
                 .thenAnswer(inv -> inv.getArgument(0, String.class).replace("enc:", ""));
+        Mockito.lenient().when(clinicalEncryptionService.encrypt(any(), any()))
+                .thenAnswer(inv -> "v2:" + inv.getArgument(0, String.class));
+        Mockito.lenient().when(clinicalEncryptionService.decrypt(any(), any()))
+                .thenAnswer(inv -> inv.getArgument(0, String.class).replace("v2:", "").replace("enc:", ""));
         Mockito.lenient().when(patientRepository.findByUserId(USER_ID))
                 .thenReturn(Optional.of(patient));
     }

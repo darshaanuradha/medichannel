@@ -106,7 +106,7 @@ class AdminAuditQueryServiceTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"", "user", "APPOINTMENT", "PRESCRIPTION"})
+    @ValueSource(strings = {"", "user", "UNKNOWN_ENTITY", "PRESCRIPTION"})
     void unknownTargetTypeIsRejected(String targetType) {
         assertThrows(AdminAuditQueryService.InvalidAuditQueryException.class,
                 () -> service.listEvents(0, 20, null, null, targetType, null, null, null));
