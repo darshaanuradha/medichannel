@@ -74,7 +74,8 @@ public class SecurityConfig {
                         .permitAll()
                         .requestMatchers(
                                 HttpMethod.GET,
-                                "/api/v1/customers/me/profile")
+                                "/api/v1/customers/me/profile",
+                                "/api/v1/customers/me/dashboard")
                         .hasRole("CUSTOMER")
                         .requestMatchers(
                                 HttpMethod.PUT,

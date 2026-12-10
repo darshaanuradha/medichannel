@@ -21,6 +21,11 @@ export const navigationConfig: Record<UserRole, NavigationItem[]> = {
             icon: "▣",
         },
         {
+            label: "Notifications",
+            href: "/patient/notifications",
+            icon: "🔔",
+        },
+        {
             label: "My Profile",
             href: "/patient/profile",
             icon: "◉",
