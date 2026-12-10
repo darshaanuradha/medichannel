@@ -6,11 +6,8 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import java.math.BigDecimal;
 
-/**
- * Maps the {@code doctors} table. Only the link to the login account is mapped
- * here; profile fields keep their database values.
- */
 @Entity
 @Table(name = "doctors", schema = "public")
 public class Doctor {
@@ -22,10 +19,28 @@ public class Doctor {
     @Column(name = "user_id", nullable = false, unique = true)
     private Long userId;
 
+    @Column(name = "specialisation_id", nullable = false)
+    private Long specialisationId;
+
+    @Column(name = "display_name", nullable = false, length = 200)
+    private String displayName;
+
+    @Column(name = "slmc_number", nullable = false, length = 80, unique = true)
+    private String slmcNumber;
+
+    @Column(name = "qualifications", columnDefinition = "text")
+    private String qualifications;
+
+    @Column(name = "consultation_fee", nullable = false, precision = 12, scale = 2)
+    private BigDecimal consultationFee;
+
+    @Column(name = "bio", columnDefinition = "text")
+    private String bio;
+
     @Column(name = "active", nullable = false)
     private boolean active;
 
-    protected Doctor() {
+    public Doctor() {
     }
 
     public Long getId() {
@@ -34,6 +49,30 @@ public class Doctor {
 
     public Long getUserId() {
         return userId;
+    }
+
+    public Long getSpecialisationId() {
+        return specialisationId;
+    }
+
+    public String getDisplayName() {
+        return displayName;
+    }
+
+    public String getSlmcNumber() {
+        return slmcNumber;
+    }
+
+    public String getQualifications() {
+        return qualifications;
+    }
+
+    public BigDecimal getConsultationFee() {
+        return consultationFee;
+    }
+
+    public String getBio() {
+        return bio;
     }
 
     public boolean isActive() {

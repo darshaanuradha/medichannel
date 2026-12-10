@@ -142,18 +142,97 @@ function isAllowedBackendUrl(configuredUrl: string): boolean {
 }
 
 function isAllowedBackendPath(path: string): boolean {
-  return /^(?:auth\/(?:login|register|me|logout)|crud-tests(?:\/[1-9]\d{0,18})?|doctor\/sessions(?:\/[1-9]\d{0,18}\/appointments|\/[1-9]\d{0,18}\/(?:start|call-next|end)|\/[1-9]\d{0,18}\/appointments\/[1-9]\d{0,18}\/(?:arrive|complete|no-show|consultation|consultation\/history|messages))?)$/.test(path)
-    // AD-05 (proposed — pending TL-04 review): ADMIN account administration paths.
-    // AD-03 (proposed — pending TL-04 review): reset-password and first-login password change.
-    || /^admin\/accounts(?:\/[1-9]\d{0,18}\/(?:activate|deactivate|reset-password))?$/.test(path)
-    || path === "auth/first-login-password"
-    // AD-04 (proposed — pending TL-04 review): read-only ADMIN audit log and system overview.
-    || path === "admin/audit-events"
-    || path === "admin/system-overview";
+  return /^(?:auth\/(?:login|register|me|logout|activate-staff|first-login-password)|customers\/me\/profile|public\/(?:specialisations|doctors|notices|sessions\/[1-9]\d{0,18})|admin\/staff-accounts(?:\/[1-9]\d{0,18}\/activation-code)?|admin\/accounts(?:\/[1-9]\d{0,18}\/(?:activate|deactivate|reset-password))?|admin\/(?:audit-events|system-overview)|crud-tests(?:\/[1-9]\d{0,18})?|sessions|appointments(?:\/me|\/[1-9]\d{0,18}\/(?:cancel|consultation|messages|feedback))?|doctor\/sessions(?:\/[1-9]\d{0,18}\/appointments|\/[1-9]\d{0,18}\/(?:start|call-next|end)|\/[1-9]\d{0,18}\/appointments\/[1-9]\d{0,18}\/(?:arrive|complete|no-show|consultation|consultation\/history|messages))?|doctor\/appointments\/[1-9]\d{0,18}\/status)$/.test(path);
 }
 
-// AD-05/AD-04 (proposed — pending TL-04 review): the only backend paths that may carry a query string.
-const QUERY_ALLOWED_BACKEND_PATHS = new Set(["admin/accounts", "admin/audit-events"]);
+function allowedBackendQueryKeys(path: string): Set<string> | null {
+  if (path === "admin/staff-accounts") {
+    return new Set(["page", "size", "status"]);
+  }
+  if (path === "admin/accounts") {
+    return new Set(["page", "size", "role", "active"]);
+  }
+  if (path === "admin/audit-events") {
+    return new Set(["page", "size", "action", "actorId", "targetType", "targetId", "from", "to"]);
+  }
+  if (path === "public/doctors") {
+    return new Set(["name", "specialisation", "date", "sessionType", "page", "size", "sort"]);
+  }
+  if (path === "sessions") {
+    return new Set(["doctorId", "specialisationId", "date", "type", "page", "size"]);
+  }
+  if (path === "appointments/me"
+    || path === "doctor/sessions"
+    || /^doctor\/sessions\/[1-9]\d{0,18}\/appointments$/.test(path)) {
+    return new Set(["page", "size"]);
+  }
+  return null;
+}
+
+function isValidBookingQueryValue(key: string, value: string): boolean {
+  if (key === "page") {
+    return /^\d{1,9}$/.test(value);
+  }
+  if (key === "size") {
+    return /^[1-9]\d{0,2}$/.test(value) && Number(value) <= 100;
+  }
+  if (key === "doctorId" || key === "specialisationId") {
+    return /^[1-9]\d{0,18}$/.test(value);
+  }
+  if (key === "type" || key === "sessionType") {
+    return value === "PHYSICAL" || value === "ONLINE";
+  }
+  if (key === "name") {
+    return value.trim().length > 0 && value.trim().length <= 100;
+  }
+  if (key === "specialisation") {
+    return value.trim().length > 0 && value.trim().length <= 150;
+  }
+  if (key === "sort") {
+    return value === "name_asc"
+      || value === "name_desc"
+      || value === "fee_asc"
+      || value === "fee_desc";
+  }
+  if (key === "date") {
+    const parts = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+    if (!parts) {
+      return false;
+    }
+    const date = new Date(Date.UTC(Number(parts[1]), Number(parts[2]) - 1, Number(parts[3])));
+    return date.getUTCFullYear() === Number(parts[1])
+      && date.getUTCMonth() === Number(parts[2]) - 1
+      && date.getUTCDate() === Number(parts[3]);
+  }
+  return false;
+}
+
+const ADMIN_PASSTHROUGH_QUERY_PATHS = new Set([
+  "admin/staff-accounts",
+  "admin/accounts",
+  "admin/audit-events",
+]);
+
+export function isAllowedBackendQuery(path: string, query?: URLSearchParams): boolean {
+  if (!query || Array.from(query.keys()).length === 0) {
+    return true;
+  }
+  const allowedKeys = allowedBackendQueryKeys(path);
+  if (!allowedKeys) {
+    return false;
+  }
+  const seen = new Set<string>();
+  for (const [key, value] of query.entries()) {
+    if (!allowedKeys.has(key) || !value || seen.has(key)) {
+      return false;
+    }
+    if (!ADMIN_PASSTHROUGH_QUERY_PATHS.has(path) && !isValidBookingQueryValue(key, value)) {
+      return false;
+    }
+    seen.add(key);
+  }
+  return true;
+}
 
 export async function requestBackend(
   path: string,
@@ -163,10 +242,10 @@ export async function requestBackend(
   let url: URL;
   try {
     url = backendUrl(path);
-    if (query && query.size > 0) {
-      if (!QUERY_ALLOWED_BACKEND_PATHS.has(path)) {
-        throw new BackendConfigurationError();
-      }
+    if (!isAllowedBackendQuery(path, query)) {
+      throw new BackendConfigurationError();
+    }
+    if (query && Array.from(query.keys()).length > 0) {
       url.search = query.toString();
     }
   } catch {

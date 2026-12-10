@@ -21,12 +21,14 @@ import com.medichannel.backend.controller.CrudTestController;
 import com.medichannel.backend.controller.HealthController;
 import com.medichannel.backend.dto.AuthenticationResult;
 import com.medichannel.backend.dto.LoginRequest;
+import com.medichannel.backend.dto.RegistrationRequest;
 import com.medichannel.backend.exception.PasswordComplexityException;
 import com.medichannel.backend.entity.AccountStatus;
 import com.medichannel.backend.repository.AuthenticatedUserView;
 import com.medichannel.backend.repository.UserRepository;
 import com.medichannel.backend.service.AuthenticationService;
 import com.medichannel.backend.service.CrudTestService;
+import com.medichannel.backend.service.CustomerRegistrationService;
 import com.medichannel.backend.service.JwtService;
 import com.medichannel.backend.service.RevokedTokenService;
 import com.medichannel.backend.service.UserCreationService;
@@ -67,7 +69,7 @@ class SecurityConfigAuthorizationTest {
     private AuthenticationService authenticationService;
 
     @MockitoBean
-    private UserCreationService userCreationService;
+    private CustomerRegistrationService customerRegistrationService;
 
     @MockitoBean
     private RevokedTokenService revokedTokenService;
@@ -140,7 +142,16 @@ class SecurityConfigAuthorizationTest {
         String response = mockMvc.perform(post("/api/v1/auth/register")
                         .contentType(APPLICATION_JSON)
                         .content("""
-                                {"email":"synthetic.customer@example.invalid","password":"Synthetic-Password1"}
+                                {
+                                  "fullName":"Synthetic Patient",
+                                  "nic":"912345678V",
+                                  "dateOfBirth":"1991-05-14",
+                                  "gender":"FEMALE",
+                                  "phone":"0771234567",
+                                  "email":"synthetic.customer@example.invalid",
+                                  "address":"12 Sample Road, Colombo",
+                                  "password":"Synthetic-Password1"
+                                }
                                 """))
                 .andExpect(status().isCreated())
                 .andReturn()
@@ -152,7 +163,15 @@ class SecurityConfigAuthorizationTest {
         assertFalse(response.contains("passwordHash"));
         assertFalse(response.contains("emailCiphertext"));
         assertFalse(response.contains("emailHmac"));
-        verify(userCreationService).createUser(email, password, "CUSTOMER");
+        verify(customerRegistrationService).registerCustomer(new RegistrationRequest(
+                "Synthetic Patient",
+                "912345678V",
+                "1991-05-14",
+                "FEMALE",
+                "0771234567",
+                email,
+                "12 Sample Road, Colombo",
+                password));
     }
 
     @ParameterizedTest
@@ -161,26 +180,41 @@ class SecurityConfigAuthorizationTest {
         mockMvc.perform(post("/api/v1/auth/register")
                         .contentType(APPLICATION_JSON)
                         .content("""
-                                {"email":"synthetic.customer@example.invalid","password":"Synthetic-Password1","role":"%s"}
+                                {
+                                  "fullName":"Synthetic Patient",
+                                  "nic":"912345678V",
+                                  "dateOfBirth":"1991-05-14",
+                                  "gender":"FEMALE",
+                                  "phone":"0771234567",
+                                  "email":"synthetic.customer@example.invalid",
+                                  "address":"12 Sample Road, Colombo",
+                                  "password":"Synthetic-Password1",
+                                  "role":"%s"
+                                }
                                 """.formatted(role)))
                 .andExpect(status().isCreated());
 
-        verify(userCreationService)
-                .createUser("synthetic.customer@example.invalid", "Synthetic-Password1", "CUSTOMER");
+        verify(customerRegistrationService).registerCustomer(any(RegistrationRequest.class));
     }
 
     @Test
     void duplicateEmailReturnsGenericConflict() throws Exception {
-        when(userCreationService.createUser(
-                        "synthetic.customer@example.invalid",
-                        "Synthetic-Password1",
-                        "CUSTOMER"))
+        when(customerRegistrationService.registerCustomer(any(RegistrationRequest.class)))
                 .thenThrow(new UserCreationService.DuplicateEmailException());
 
         String response = mockMvc.perform(post("/api/v1/auth/register")
                         .contentType(APPLICATION_JSON)
                         .content("""
-                                {"email":"synthetic.customer@example.invalid","password":"Synthetic-Password1"}
+                                {
+                                  "fullName":"Synthetic Patient",
+                                  "nic":"912345678V",
+                                  "dateOfBirth":"1991-05-14",
+                                  "gender":"FEMALE",
+                                  "phone":"0771234567",
+                                  "email":"synthetic.customer@example.invalid",
+                                  "address":"12 Sample Road, Colombo",
+                                  "password":"Synthetic-Password1"
+                                }
                                 """))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.error").value("Registration could not be completed"))
@@ -194,16 +228,22 @@ class SecurityConfigAuthorizationTest {
 
     @Test
     void invalidPasswordReturnsGenericValidationError() throws Exception {
-        when(userCreationService.createUser(
-                        "synthetic.customer@example.invalid",
-                        "weak",
-                        "CUSTOMER"))
+        when(customerRegistrationService.registerCustomer(any(RegistrationRequest.class)))
                 .thenThrow(new PasswordComplexityException());
 
         String response = mockMvc.perform(post("/api/v1/auth/register")
                         .contentType(APPLICATION_JSON)
                         .content("""
-                                {"email":"synthetic.customer@example.invalid","password":"weak"}
+                                {
+                                  "fullName":"Synthetic Patient",
+                                  "nic":"912345678V",
+                                  "dateOfBirth":"1991-05-14",
+                                  "gender":"FEMALE",
+                                  "phone":"0771234567",
+                                  "email":"synthetic.customer@example.invalid",
+                                  "address":"12 Sample Road, Colombo",
+                                  "password":"weak"
+                                }
                                 """))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value("Invalid registration request"))
@@ -231,7 +271,7 @@ class SecurityConfigAuthorizationTest {
                 .getContentAsString();
 
         assertFalse(response.contains("Synthetic-Password1"));
-        verify(userCreationService, never()).createUser(any(), any(), any());
+        verify(customerRegistrationService, never()).registerCustomer(any());
     }
 
     @Test
@@ -239,7 +279,16 @@ class SecurityConfigAuthorizationTest {
         String response = mockMvc.perform(post("/api/v1/auth/register")
                         .contentType(APPLICATION_JSON)
                         .content("""
-                                {"email":"not-an-email","password":"Synthetic-Password1"}
+                                {
+                                  "fullName":"Synthetic Patient",
+                                  "nic":"912345678V",
+                                  "dateOfBirth":"1991-05-14",
+                                  "gender":"FEMALE",
+                                  "phone":"0771234567",
+                                  "email":"not-an-email",
+                                  "address":"12 Sample Road, Colombo",
+                                  "password":"Synthetic-Password1"
+                                }
                                 """))
                 .andExpect(status().isBadRequest())
                 .andReturn()
@@ -248,7 +297,7 @@ class SecurityConfigAuthorizationTest {
 
         assertFalse(response.contains("not-an-email"));
         assertFalse(response.contains("Synthetic-Password1"));
-        verify(userCreationService, never()).createUser(any(), any(), any());
+        verify(customerRegistrationService, never()).registerCustomer(any());
     }
 
     @Test

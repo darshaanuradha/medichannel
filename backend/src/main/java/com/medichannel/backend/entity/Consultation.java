@@ -23,13 +23,13 @@ public class Consultation {
     @Column(name = "appointment_id", nullable = false, unique = true)
     private Long appointmentId;
 
-    @Column(name = "diagnosis_ciphertext")
+    @Column(name = "diagnosis_ciphertext", columnDefinition = "text")
     private String diagnosisCiphertext;
 
-    @Column(name = "advice_ciphertext")
+    @Column(name = "advice_ciphertext", columnDefinition = "text")
     private String adviceCiphertext;
 
-    @Column(name = "prescription_ciphertext")
+    @Column(name = "prescription_ciphertext", columnDefinition = "text")
     private String prescriptionCiphertext;
 
     @Column(name = "started_at")
@@ -38,7 +38,7 @@ public class Consultation {
     @Column(name = "ended_at")
     private OffsetDateTime endedAt;
 
-    protected Consultation() {
+    public Consultation() {
     }
 
     public Consultation(Long appointmentId, OffsetDateTime startedAt) {
@@ -54,20 +54,40 @@ public class Consultation {
         return appointmentId;
     }
 
+    public void setAppointmentId(Long appointmentId) {
+        this.appointmentId = appointmentId;
+    }
+
     public String getDiagnosisCiphertext() {
         return diagnosisCiphertext;
+    }
+
+    public void setDiagnosisCiphertext(String diagnosisCiphertext) {
+        this.diagnosisCiphertext = diagnosisCiphertext;
     }
 
     public String getAdviceCiphertext() {
         return adviceCiphertext;
     }
 
+    public void setAdviceCiphertext(String adviceCiphertext) {
+        this.adviceCiphertext = adviceCiphertext;
+    }
+
     public String getPrescriptionCiphertext() {
         return prescriptionCiphertext;
     }
 
+    public void setPrescriptionCiphertext(String prescriptionCiphertext) {
+        this.prescriptionCiphertext = prescriptionCiphertext;
+    }
+
     public OffsetDateTime getStartedAt() {
         return startedAt;
+    }
+
+    public void setStartedAt(OffsetDateTime startedAt) {
+        this.startedAt = startedAt;
     }
 
     public OffsetDateTime getEndedAt() {
@@ -81,6 +101,10 @@ public class Consultation {
     }
 
     public void end(OffsetDateTime endedAt) {
+        this.endedAt = endedAt;
+    }
+
+    public void setEndedAt(OffsetDateTime endedAt) {
         this.endedAt = endedAt;
     }
 }
