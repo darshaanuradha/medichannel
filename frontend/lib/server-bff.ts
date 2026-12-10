@@ -318,6 +318,9 @@ export function isAllowedBackendQuery(path: string, query?: URLSearchParams): bo
   return true;
 }
 
+// AD-05 (proposed — pending TL-04 review): the only backend path that may carry a query string.
+const QUERY_ALLOWED_BACKEND_PATH = "admin/accounts";
+
 export async function requestBackend(
   path: string,
   init: RequestInit = {},
@@ -579,17 +582,10 @@ export function safeBackendFailure(status: number, retryAfter: string | null = n
     return noStoreJson({ error: "Requested resource was not found" }, 404);
   }
   if (status === 409) {
-    return noStoreJson({ error: "Request could not be completed" }, 409);
-  }
-  if (status === 429) {
-    const headers = retryAfter ? { "Retry-After": retryAfter } : undefined;
-    return noStoreJson({ error: "Too many requests" }, 429, headers);
-  }
-  if (status === 503) {
-    return noStoreJson({ error: "Staff account operation is temporarily unavailable" }, 503);
+    return NextResponse.json({ error: "The request conflicts with the current state" }, { status: 409 });
   }
 
-  return noStoreJson({ error: "Staff account operation is unavailable" }, 502);
+  return NextResponse.json({ error: "The request could not be completed" }, { status: 502 });
 }
 
 function tokensMatch(left: string, right: string): boolean {

@@ -50,6 +50,15 @@ public interface UserRepository extends JpaRepository<User, Long> {
     @Query("select user from User user where user.emailHmac = :emailHmac")
     Optional<User> findByEmailHmacForUpdate(@Param("emailHmac") String emailHmac);
 
+    // AD-02 (proposed — pending TL-01 approval): ADMIN account listing and lifecycle.
+    Page<User> findByRole(String role, Pageable pageable);
+
+    Page<User> findByActive(boolean active, Pageable pageable);
+
+    Page<User> findByRoleAndActive(String role, boolean active, Pageable pageable);
+
+    long countByRoleAndActive(String role, boolean active);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select user from User user where user.id = :userId")
     Optional<User> findByIdForUpdate(@Param("userId") Long userId);

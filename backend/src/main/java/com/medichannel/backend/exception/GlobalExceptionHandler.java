@@ -114,7 +114,7 @@ public class GlobalExceptionHandler {
             RuntimeException exception) {
 
         return ResponseEntity.status(HttpStatus.NOT_FOUND)
-                .body(Map.of("error", exception.getMessage()));
+                .body(Map.of("error", Objects.toString(exception.getMessage(), "Request failed")));
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
