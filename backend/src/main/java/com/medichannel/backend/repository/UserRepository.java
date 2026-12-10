@@ -3,6 +3,9 @@ package com.medichannel.backend.repository;
 import com.medichannel.backend.entity.AccountStatus;
 import com.medichannel.backend.entity.User;
 import jakarta.persistence.LockModeType;
+import java.util.Collection;
+import java.util.List;
+import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -10,9 +13,6 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.transaction.annotation.Transactional;
-
-import java.util.Collection;
-import java.util.Optional;
 
 public interface UserRepository extends JpaRepository<User, Long> {
 
@@ -65,6 +65,20 @@ public interface UserRepository extends JpaRepository<User, Long> {
     long countByRoleAndAccountStatus(String role, AccountStatus accountStatus);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("select user from User user where user.id = :id")
-    Optional<User> findByIdForUpdate(@Param("id") Long id);
+    @Query("select user from User user where user.id = :userId")
+    Optional<User> findByIdForUpdate(@Param("userId") Long userId);
+
+    @Query("""
+            select user
+            from User user
+            where user.role = 'DOCTOR'
+              and user.accountStatus in :statuses
+              and not exists (
+                  select 1
+                  from Doctor doctor
+                  where doctor.userId = user.id
+              )
+            order by user.id asc
+            """)
+    List<User> findEligibleDoctorUsers(@Param("statuses") Collection<AccountStatus> statuses);
 }

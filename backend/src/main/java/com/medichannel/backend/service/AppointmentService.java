@@ -3,6 +3,7 @@ package com.medichannel.backend.service;
 import com.medichannel.backend.dto.AppointmentResponse;
 import com.medichannel.backend.dto.BookAppointmentRequest;
 import com.medichannel.backend.dto.PageResponse;
+import com.medichannel.backend.dto.SessionAvailabilityUpdatePayload;
 import com.medichannel.backend.entity.Appointment;
 import com.medichannel.backend.entity.Patient;
 import com.medichannel.backend.entity.Payment;
@@ -11,6 +12,7 @@ import com.medichannel.backend.exception.AppointmentNotFoundException;
 import com.medichannel.backend.exception.BookingConflictException;
 import com.medichannel.backend.exception.PatientProfileMissingException;
 import com.medichannel.backend.exception.SessionNotFoundException;
+import com.medichannel.backend.realtime.SessionAvailabilityUpdateEvent;
 import com.medichannel.backend.repository.AppointmentRepository;
 import com.medichannel.backend.repository.PaymentRepository;
 import com.medichannel.backend.repository.PatientRepository;
@@ -27,6 +29,7 @@ import java.util.Objects;
 import java.util.UUID;
 import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -45,6 +48,7 @@ public class AppointmentService {
         private final PaymentRepository paymentRepository;
         private final PersonalDataEncryptionService personalDataEncryptionService;
         private final Clock clock;
+        private final ApplicationEventPublisher eventPublisher;
 
         @Autowired
         public AppointmentService(
@@ -52,14 +56,16 @@ public class AppointmentService {
                         SessionRepository sessionRepository,
                         AppointmentRepository appointmentRepository,
                         PaymentRepository paymentRepository,
-                        PersonalDataEncryptionService personalDataEncryptionService) {
+                        PersonalDataEncryptionService personalDataEncryptionService,
+                        ApplicationEventPublisher eventPublisher) {
                 this(
                                 patientRepository,
                                 sessionRepository,
                                 appointmentRepository,
                                 paymentRepository,
                                 personalDataEncryptionService,
-                                Clock.systemUTC());
+                                Clock.systemUTC(),
+                                eventPublisher);
         }
 
         AppointmentService(
@@ -69,12 +75,31 @@ public class AppointmentService {
                         PaymentRepository paymentRepository,
                         PersonalDataEncryptionService personalDataEncryptionService,
                         Clock clock) {
+                this(
+                                patientRepository,
+                                sessionRepository,
+                                appointmentRepository,
+                                paymentRepository,
+                                personalDataEncryptionService,
+                                clock,
+                                null);
+        }
+
+        AppointmentService(
+                        PatientRepository patientRepository,
+                        SessionRepository sessionRepository,
+                        AppointmentRepository appointmentRepository,
+                        PaymentRepository paymentRepository,
+                        PersonalDataEncryptionService personalDataEncryptionService,
+                        Clock clock,
+                        ApplicationEventPublisher eventPublisher) {
                 this.patientRepository = Objects.requireNonNull(patientRepository);
                 this.sessionRepository = Objects.requireNonNull(sessionRepository);
                 this.appointmentRepository = Objects.requireNonNull(appointmentRepository);
                 this.paymentRepository = Objects.requireNonNull(paymentRepository);
                 this.personalDataEncryptionService = Objects.requireNonNull(personalDataEncryptionService);
                 this.clock = Objects.requireNonNull(clock);
+                this.eventPublisher = eventPublisher;
         }
 
         @Transactional
@@ -129,6 +154,8 @@ public class AppointmentService {
                         }
                         throw exception;
                 }
+
+                publishSessionAvailabilityUpdate(session, nextNumber, bookedAt);
 
                 Integer nowServing = resolveNowServing(
                                 details.getSessionStatus(),
@@ -195,6 +222,35 @@ public class AppointmentService {
                 appointment.setStatus("CANCELLED");
                 appointment.setCancelledAt(cancelledAt);
                 appointmentRepository.saveAndFlush(appointment);
+
+                Integer highestObj = appointmentRepository.findHighestAppointmentNumberForSession(session.getId());
+                int highestNumber = highestObj != null ? highestObj : 0;
+                publishSessionAvailabilityUpdate(session, highestNumber, cancelledAt);
+        }
+
+        private void publishSessionAvailabilityUpdate(
+                        Session session,
+                        int highestNumber,
+                        OffsetDateTime updatedAt) {
+                if (eventPublisher == null || session.getId() == null) {
+                        return;
+                }
+                long bookedCount = appointmentRepository.countActiveBySessionIds(List.of(session.getId())).stream()
+                                .mapToLong(row -> row.getBookedCount() != null ? row.getBookedCount() : 0L)
+                                .sum();
+                int maxPatients = session.getMaxPatients() != null ? session.getMaxPatients() : 0;
+                int remainingSlots = "CANCELLED".equals(session.getStatus())
+                                ? 0
+                                : Math.max(maxPatients - highestNumber, 0);
+                eventPublisher.publishEvent(new SessionAvailabilityUpdateEvent(
+                                new SessionAvailabilityUpdatePayload(
+                                                session.getId(),
+                                                session.getStatus(),
+                                                maxPatients,
+                                                highestNumber,
+                                                bookedCount,
+                                                remainingSlots,
+                                                updatedAt)));
         }
 
         @Transactional(readOnly = true)

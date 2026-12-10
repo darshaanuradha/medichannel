@@ -27,6 +27,90 @@ public interface SessionRepository extends JpaRepository<Session, Long> {
     @Query("select session from Session session where session.id = :sessionId")
     Optional<Session> findByIdForUpdate(@Param("sessionId") Long sessionId);
 
+    @Query("""
+            select session
+            from Session session
+            where (:dateFilter = false or session.sessionDate = :sessionDate)
+              and (:doctorFilter = false or session.doctorId = :doctorId)
+              and (:roomFilter = false or session.roomId = :roomId)
+              and (:statusFilter = false or session.status = :status)
+            order by session.sessionDate asc, session.startTime asc, session.id asc
+            """)
+    Page<Session> findManagerSessions(
+            @Param("dateFilter") boolean dateFilter,
+            @Param("sessionDate") LocalDate sessionDate,
+            @Param("doctorFilter") boolean doctorFilter,
+            @Param("doctorId") long doctorId,
+            @Param("roomFilter") boolean roomFilter,
+            @Param("roomId") long roomId,
+            @Param("statusFilter") boolean statusFilter,
+            @Param("status") String status,
+            Pageable pageable);
+
+    @Query("""
+            select count(session) > 0
+            from Session session
+            where session.doctorId = :doctorId
+              and session.sessionDate = :sessionDate
+              and session.status <> 'CANCELLED'
+              and session.startTime < :endTime
+              and session.endTime > :startTime
+            """)
+    boolean existsDoctorOverlap(
+            @Param("doctorId") Long doctorId,
+            @Param("sessionDate") LocalDate sessionDate,
+            @Param("startTime") LocalTime startTime,
+            @Param("endTime") LocalTime endTime);
+
+    @Query("""
+            select count(session) > 0
+            from Session session
+            where session.doctorId = :doctorId
+              and session.sessionDate = :sessionDate
+              and session.id <> :excludeSessionId
+              and session.status <> 'CANCELLED'
+              and session.startTime < :endTime
+              and session.endTime > :startTime
+            """)
+    boolean existsDoctorOverlapExcludingSession(
+            @Param("doctorId") Long doctorId,
+            @Param("sessionDate") LocalDate sessionDate,
+            @Param("startTime") LocalTime startTime,
+            @Param("endTime") LocalTime endTime,
+            @Param("excludeSessionId") Long excludeSessionId);
+
+    @Query("""
+            select count(session) > 0
+            from Session session
+            where session.roomId = :roomId
+              and session.sessionDate = :sessionDate
+              and session.status <> 'CANCELLED'
+              and session.startTime < :endTime
+              and session.endTime > :startTime
+            """)
+    boolean existsRoomOverlap(
+            @Param("roomId") Long roomId,
+            @Param("sessionDate") LocalDate sessionDate,
+            @Param("startTime") LocalTime startTime,
+            @Param("endTime") LocalTime endTime);
+
+    @Query("""
+            select count(session) > 0
+            from Session session
+            where session.roomId = :roomId
+              and session.sessionDate = :sessionDate
+              and session.id <> :excludeSessionId
+              and session.status <> 'CANCELLED'
+              and session.startTime < :endTime
+              and session.endTime > :startTime
+            """)
+    boolean existsRoomOverlapExcludingSession(
+            @Param("roomId") Long roomId,
+            @Param("sessionDate") LocalDate sessionDate,
+            @Param("startTime") LocalTime startTime,
+            @Param("endTime") LocalTime endTime,
+            @Param("excludeSessionId") Long excludeSessionId);
+
     @Query(value = """
             SELECT s.id AS "sessionId",
                    s.session_date AS "sessionDate",
@@ -147,6 +231,74 @@ public interface SessionRepository extends JpaRepository<Session, Long> {
             nativeQuery = true)
     Optional<SessionDetailsProjection> findDetailsById(
             @Param("sessionId") Long sessionId);
+
+    @Query("""
+            select session
+            from Session session
+            where session.status <> 'CANCELLED'
+              and session.sessionDate >= :fromDate
+              and session.sessionDate <= :toDate
+              and (:doctorFilter = false or session.doctorId = :doctorId)
+            order by session.doctorId asc, session.sessionDate asc, session.startTime asc, session.id asc
+            """)
+    List<Session> findNonCancelledSessionsInRange(
+            @Param("fromDate") LocalDate fromDate,
+            @Param("toDate") LocalDate toDate,
+            @Param("doctorFilter") boolean doctorFilter,
+            @Param("doctorId") long doctorId);
+
+    @Query(value = """
+            SELECT a.session_id AS "sessionId",
+                   COUNT(*) FILTER (WHERE a.status <> 'CANCELLED') AS "bookedCount",
+                   COUNT(*) FILTER (WHERE a.status IN ('BOOKED', 'ARRIVED', 'IN_CONSULTATION')) AS "activeCount",
+                   COUNT(*) FILTER (WHERE a.status = 'COMPLETED') AS "completedCount",
+                   COUNT(*) FILTER (WHERE a.status = 'NO_SHOW') AS "noShowCount"
+            FROM public.appointments a
+            WHERE a.session_id IN (:sessionIds)
+            GROUP BY a.session_id
+            """, nativeQuery = true)
+    List<SessionAppointmentLoadProjection> findAppointmentLoadCountsBySessionIds(
+            @Param("sessionIds") Collection<Long> sessionIds);
+
+    interface SessionAppointmentLoadProjection {
+
+        Long getSessionId();
+
+        Long getBookedCount();
+
+        Long getActiveCount();
+
+        Long getCompletedCount();
+
+        Long getNoShowCount();
+    }
+
+    @Query(value = """
+            SELECT s.session_type AS "sessionType",
+                   COUNT(DISTINCT s.id) AS "sessionCount",
+                   COUNT(a.id) AS "bookingCount"
+            FROM public.sessions s
+            LEFT JOIN public.appointments a
+                   ON a.session_id = s.id
+                  AND a.status <> 'CANCELLED'
+            WHERE s.status <> 'CANCELLED'
+              AND s.session_date >= :fromDate
+              AND s.session_date <= :toDate
+            GROUP BY s.session_type
+            ORDER BY s.session_type ASC
+            """, nativeQuery = true)
+    List<SessionModeSplitProjection> findModeSplitBetween(
+            @Param("fromDate") LocalDate fromDate,
+            @Param("toDate") LocalDate toDate);
+
+    interface SessionModeSplitProjection {
+
+        String getSessionType();
+
+        Long getSessionCount();
+
+        Long getBookingCount();
+    }
 
     interface SessionDetailsProjection {
 

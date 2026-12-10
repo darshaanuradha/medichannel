@@ -152,6 +152,10 @@ public class Session {
         return nextAppointmentNumber;
     }
 
+    public void setNextAppointmentNumber(Integer nextAppointmentNumber) {
+        this.nextAppointmentNumber = nextAppointmentNumber;
+    }
+
     public Integer getCurrentAppointmentNumber() {
         return currentAppointmentNumber;
     }

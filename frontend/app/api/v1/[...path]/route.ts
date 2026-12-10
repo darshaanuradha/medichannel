@@ -4,6 +4,7 @@ import {
   BackendUnavailableError,
   clearSessionCookie,
   readSessionToken,
+  requireManagerSession,
   requestBackend,
   safeBackendFailure,
   stateChangingRequestError,
@@ -66,9 +67,20 @@ async function forward(
   const isPublicSessionDiscovery = method === "GET"
     && path.length === 1
     && path[0] === "sessions";
-  const token = readSessionToken(request);
-  if (!token && !isPublicSessionDiscovery) {
-    return noStoreJson({ error: "Authentication required" }, 401);
+  const isManagerRoute = path[0] === "manager";
+
+  let token: string | null = null;
+  if (isManagerRoute) {
+    const manager = await requireManagerSession(request);
+    if (manager.response) {
+      return manager.response;
+    }
+    token = manager.token;
+  } else if (!isPublicSessionDiscovery) {
+    token = readSessionToken(request);
+    if (!token) {
+      return noStoreJson({ error: "Authentication required" }, 401);
+    }
   }
 
   const headers: Record<string, string> = {};
@@ -81,10 +93,33 @@ async function forward(
       && path[0] === "appointments"
       && path.length === 3
       && path[2] === "cancel";
-    if (!bodylessCancellation
-      && !request.headers.get("content-type")?.toLowerCase().startsWith("application/json")) {
-      return noStoreJson({ error: "JSON request body required" }, 415);
-    }
+    const bodylessManagerArrive = method === "PATCH"
+      && path[0] === "manager"
+      && path.length === 4
+      && path[1] === "appointments"
+      && /^[1-9]\d{0,18}$/.test(path[2])
+      && path[3] === "arrive";
+    const optionalBodyManagerSessionCancel = method === "PATCH"
+      && path[0] === "manager"
+      && path.length === 4
+      && path[1] === "sessions"
+      && /^[1-9]\d{0,18}$/.test(path[2])
+      && path[3] === "cancel";
+    const bodylessManagerFeedbackModeration = method === "PATCH"
+      && path[0] === "manager"
+      && path.length === 4
+      && path[1] === "feedback"
+      && /^[1-9]\d{0,18}$/.test(path[2])
+      && (path[3] === "approve" || path[3] === "hide");
+    const bodylessNotificationAck = method === "PATCH"
+      && path[0] === "notifications"
+      && ((path.length === 2 && path[1] === "read-all")
+        || (path.length === 3 && /^[1-9]\d{0,18}$/.test(path[1]) && path[2] === "read"));
+    const mustBeEmpty = bodylessCancellation
+      || bodylessManagerArrive
+      || bodylessManagerFeedbackModeration
+      || bodylessNotificationAck;
+
     const maxBytes = path[0] === "doctor" ? 65_536 : 16_384;
     const bodyResult = await readBoundedRequestBytes(request, maxBytes);
     if ("error" in bodyResult) {
@@ -96,11 +131,16 @@ async function forward(
     } catch {
       return noStoreJson({ error: "Request body is not valid UTF-8" }, 400);
     }
-    if (bodylessCancellation) {
+    if (mustBeEmpty) {
       if (requestBody.length > 0) {
         return noStoreJson({ error: "This request must not include a body" }, 400);
       }
+    } else if (optionalBodyManagerSessionCancel && requestBody.length === 0) {
+      // Allow bodyless PATCH /api/v1/manager/sessions/{id}/cancel when no reason is supplied.
     } else {
+      if (!request.headers.get("content-type")?.toLowerCase().startsWith("application/json")) {
+        return noStoreJson({ error: "JSON request body required" }, 415);
+      }
       if (requestBody.length === 0) {
         return noStoreJson({ error: "JSON request body required" }, 400);
       }
@@ -108,8 +148,6 @@ async function forward(
       if (!isValidBookingBody(path, method, body)) {
         return noStoreJson({ error: "Invalid request body" }, 400);
       }
-    }
-    if (!bodylessCancellation) {
       headers["Content-Type"] = "application/json";
     }
   }
@@ -207,6 +245,93 @@ function isAllowedApiRequest(
     && /^[1-9]\d{0,18}$/.test(path[2])
     && path[3] === "status";
 
+  const managerReferenceCollection = path.length === 2
+    && path[0] === "manager"
+    && (path[1] === "specialisations" || path[1] === "rooms" || path[1] === "doctors");
+  const managerReferenceResource = path.length === 3
+    && path[0] === "manager"
+    && (path[1] === "specialisations" || path[1] === "rooms" || path[1] === "doctors")
+    && /^[1-9]\d{0,18}$/.test(path[2]);
+  const managerReferenceStatus = path.length === 4
+    && path[0] === "manager"
+    && (path[1] === "specialisations" || path[1] === "rooms" || path[1] === "doctors")
+    && /^[1-9]\d{0,18}$/.test(path[2])
+    && path[3] === "status";
+  const managerEligibleDoctors = path.length === 3
+    && path[0] === "manager"
+    && path[1] === "doctors"
+    && path[2] === "eligible-users";
+  const managerSessionsCollection = path.length === 2
+    && path[0] === "manager"
+    && path[1] === "sessions";
+  const managerSessionResource = path.length === 3
+    && path[0] === "manager"
+    && path[1] === "sessions"
+    && /^[1-9]\d{0,18}$/.test(path[2]);
+  const managerSessionAction = path.length === 4
+    && path[0] === "manager"
+    && path[1] === "sessions"
+    && /^[1-9]\d{0,18}$/.test(path[2])
+    && (path[3] === "delay" || path[3] === "cancel");
+  const managerAppointmentsCollection = path.length === 2
+    && path[0] === "manager"
+    && path[1] === "appointments";
+  const managerWalkInAppointment = path.length === 3
+    && path[0] === "manager"
+    && path[1] === "appointments"
+    && path[2] === "walk-in";
+  const managerAppointmentArrive = path.length === 4
+    && path[0] === "manager"
+    && path[1] === "appointments"
+    && /^[1-9]\d{0,18}$/.test(path[2])
+    && path[3] === "arrive";
+  const managerAppointmentPayment = path.length === 4
+    && path[0] === "manager"
+    && path[1] === "appointments"
+    && /^[1-9]\d{0,18}$/.test(path[2])
+    && path[3] === "payment";
+  const managerReports = path.length === 3
+    && path[0] === "manager"
+    && path[1] === "reports"
+    && (path[2] === "daily-revenue"
+      || path[2] === "doctor-load"
+      || path[2] === "operational-summary");
+  const managerNoticesCollection = path.length === 2
+    && path[0] === "manager"
+    && path[1] === "notices";
+  const managerNoticeResource = path.length === 3
+    && path[0] === "manager"
+    && path[1] === "notices"
+    && /^[1-9]\d{0,18}$/.test(path[2]);
+  const managerNoticePublish = path.length === 4
+    && path[0] === "manager"
+    && path[1] === "notices"
+    && /^[1-9]\d{0,18}$/.test(path[2])
+    && path[3] === "publish";
+  const managerFeedbackCollection = path.length === 2
+    && path[0] === "manager"
+    && path[1] === "feedback";
+  const managerFeedbackResource = path.length === 3
+    && path[0] === "manager"
+    && path[1] === "feedback"
+    && /^[1-9]\d{0,18}$/.test(path[2]);
+  const managerFeedbackAction = path.length === 4
+    && path[0] === "manager"
+    && path[1] === "feedback"
+    && /^[1-9]\d{0,18}$/.test(path[2])
+    && (path[3] === "approve" || path[3] === "hide");
+  const notificationsCollection = path.length === 1 && path[0] === "notifications";
+  const notificationsUnreadCount = path.length === 2
+    && path[0] === "notifications"
+    && path[1] === "unread-count";
+  const notificationsReadAll = path.length === 2
+    && path[0] === "notifications"
+    && path[1] === "read-all";
+  const notificationsMarkRead = path.length === 3
+    && path[0] === "notifications"
+    && /^[1-9]\d{0,18}$/.test(path[1])
+    && path[2] === "read";
+
   return (collectionPath && (method === "GET" || method === "POST"))
     || (resourcePath && (method === "GET" || method === "PUT" || method === "DELETE"))
     || (sessionsPath && method === "GET")
@@ -222,7 +347,29 @@ function isAllowedApiRequest(
     || (method === "GET" && isDoctorAppointmentResource(path))
     || (method === "GET" && isDoctorConsultationHistory(path))
     || (method === "PUT" && isDoctorAppointmentResource(path, "consultation"))
-    || (method === "POST" && isDoctorAppointmentResource(path, "messages"));
+    || (method === "POST" && isDoctorAppointmentResource(path, "messages"))
+    || (managerReferenceCollection && (method === "GET" || method === "POST"))
+    || (managerReferenceResource && method === "PUT")
+    || (managerReferenceStatus && method === "PATCH")
+    || (managerEligibleDoctors && method === "GET")
+    || (managerSessionsCollection && (method === "GET" || method === "POST"))
+    || (managerSessionResource && method === "PUT")
+    || (managerSessionAction && method === "PATCH")
+    || (managerAppointmentsCollection && method === "GET")
+    || (managerWalkInAppointment && method === "POST")
+    || (managerAppointmentArrive && method === "PATCH")
+    || (managerAppointmentPayment && method === "POST")
+    || (managerReports && method === "GET")
+    || (managerNoticesCollection && (method === "GET" || method === "POST"))
+    || (managerNoticeResource && (method === "PUT" || method === "DELETE"))
+    || (managerNoticePublish && method === "PATCH")
+    || (managerFeedbackCollection && method === "GET")
+    || (managerFeedbackResource && method === "DELETE")
+    || (managerFeedbackAction && method === "PATCH")
+    || (notificationsCollection && method === "GET")
+    || (notificationsUnreadCount && method === "GET")
+    || (notificationsReadAll && method === "PATCH")
+    || (notificationsMarkRead && method === "PATCH");
 }
 
 // GET /doctor/sessions/{id}/appointments/{id}/consultation/history
@@ -293,7 +440,8 @@ function isValidBookingBody(
     && path[0] === "doctor"
     && path[1] === "appointments"
     && path[3] === "status";
-  if (!isBookingRequest && !isChatMessageRequest && !isFeedbackRequest && !isDoctorStatusRequest) {
+  const isManagerJsonBody = path[0] === "manager";
+  if (!isBookingRequest && !isChatMessageRequest && !isFeedbackRequest && !isDoctorStatusRequest && !isManagerJsonBody) {
     return true;
   }
 
@@ -305,6 +453,13 @@ function isValidBookingBody(
   }
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     return false;
+  }
+  if (isManagerJsonBody) {
+    const isCancelSession = method === "PATCH"
+      && path.length === 4
+      && path[1] === "sessions"
+      && path[3] === "cancel";
+    return isCancelSession || Object.keys(value).length > 0;
   }
   const request = value as Record<string, unknown>;
   const keys = Object.keys(request);
@@ -363,6 +518,36 @@ async function safeBookingFailure(
       return noStoreJson({
         error: "Your account has no linked customer profile. Booking and appointment history are unavailable until the clinic creates one. This page cannot create a patient profile.",
       }, 409);
+    }
+  }
+  if (
+    path[0] === "manager"
+    && (backendResponse.status === 400
+      || backendResponse.status === 404
+      || backendResponse.status === 409)
+  ) {
+    const body: unknown = await backendResponse.clone().json().catch(() => null);
+    if (body && typeof body === "object" && "error" in body && typeof body.error === "string" && body.error.trim().length > 0) {
+      const sanitized: { error: string; fieldErrors?: Record<string, string> } = {
+        error: body.error.trim(),
+      };
+      if (
+        "fieldErrors" in body
+        && body.fieldErrors
+        && typeof body.fieldErrors === "object"
+        && !Array.isArray(body.fieldErrors)
+      ) {
+        const fieldErrors: Record<string, string> = {};
+        for (const [k, v] of Object.entries(body.fieldErrors as Record<string, unknown>)) {
+          if (typeof v === "string" && v.trim().length > 0) {
+            fieldErrors[k] = v.trim();
+          }
+        }
+        if (Object.keys(fieldErrors).length > 0) {
+          sanitized.fieldErrors = fieldErrors;
+        }
+      }
+      return noStoreJson(sanitized, backendResponse.status);
     }
   }
   return safeBackendFailure(backendResponse.status);

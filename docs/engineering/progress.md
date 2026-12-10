@@ -1,6 +1,6 @@
 # MediChannel Project Progress
 
-**Last updated:** 4 December 2026
+**Last updated:** 10 December 2026
 **Current branch:** `feture/booking`
 **Assignment authority:** The user-selected populated Markdown specification; the Section 15 choice over DEP-002 and the DOCX is recorded in [decision-log.md](./decision-log.md).
 
@@ -9,16 +9,41 @@
 | Work area | Status | Verified state |
 |---|---|---|
 | Health/CRUD foundation | PARTIALLY COMPLETED | Backend source contains health and CRUD-test routes; backend `clean verify` is recorded as passing, but these routes are not healthcare workflows. |
-| MediChannel domain workflows | PARTIALLY COMPLETED | Stages 1-2 add backend session discovery, customer booking/history/cancellation, and a doctor-owned appointment queue with lifecycle transitions. Customer booking/history/cancellation and doctor queue/status UI now use the BFF. Patient-profile onboarding, doctor session listing, live DB verification, reception check-in/session actions, patient-name decryption, and realtime workflows remain outstanding. |
-| Authentication, authorization, privacy, and encryption | PARTIALLY COMPLETED | Login, random JWT `jti`, revocation-aware filtering, current-token logout, route authorization, five-failure/15-minute lockout, public CUSTOMER registration, first-ADMIN bootstrap, V6 account-status mapping/login enforcement, ADMIN staff provisioning/activation/reissue, PostgreSQL rate limits, frontend auth routes, CSRF/Origin, and bounded BFF forwarding have focused or disposable-PostgreSQL tests. Synthetic local CUSTOMER account flow was verified. Production proxy/key/cleanup configuration remains unverified. Per-request JWT status/role refresh, domain ownership/privacy enforcement, full-field encryption, and NIC/phone validation remain incomplete. |
-| Authentication/security contract | PARTIALLY COMPLETED | The conditional approval is recorded in [authentication-security-contract.md](./authentication-security-contract.md). Auth route handlers, CSRF/Origin validation, Secure-by-default cookies, and gated demo HTTP config have focused tests; WebSocket hand-off, production systemd/Nginx configuration, and database-backed bootstrap remain outstanding. |
-| Sessions, booking, payments, medical records, and realtime | PARTIALLY COMPLETED | Session discovery, booking/history/cancellation, doctor queue, and appointment lifecycle APIs now exist. No payment recording workflow, medical records, STOMP flow, or V7/database runtime verification was performed. |
+| MediChannel Manager workflows (`MN-01`–`MN-04`, `FR-018`, `FR-019`) | IMPLEMENTED BUT NOT VERIFIED | Full backend REST endpoints (`/api/v1/manager/**`, `/api/v1/public/feedback`, `/api/v1/customer/feedback`), BFF allowlists, JUnit 5 unit/security test suites, and Next.js `/staff/**` UI pages (`dashboard`, `rooms`, `doctors`, `sessions`, `appointments`, `reports`, `notices`, `feedback`) are implemented; end-to-end Maven/Vitest/PostgreSQL/browser execution remains pending. |
+| Real-time STOMP/WebSockets & Notifications (`RT-01`, `RT-02`, `RT-04`, `RT-SEC`) | PARTIALLY COMPLETED | STOMP `/ws` + `/ws-sockjs` broker, JWT `CONNECT` + destination `SUBSCRIBE`/`SEND` authorization, `Notification` entity/API (`/api/v1/notifications/**`), post-commit `@TransactionalEventListener(AFTER_COMMIT)` publishers, browser `realtime-client.ts`, shared `NotificationBell.tsx` in `Header.tsx`, and live `/staff/sessions` + `/staff/appointments` listeners are implemented with unit/security tests; doctor/customer real-time UI triggers and live runtime tests remain open. |
+| MediChannel domain workflows (Customer / Doctor) | PARTIALLY COMPLETED | Stages 1-2 add backend session discovery, customer booking/history/cancellation, feedback submission, and a doctor-owned appointment queue with lifecycle transitions. Patient-profile onboarding, doctor session listing, patient-name decryption, and consultation chat UI remain incomplete/unverified. |
+| Authentication, authorization, privacy, and encryption | PARTIALLY COMPLETED | Login, random JWT `jti`, revocation-aware filtering, current-token logout, route authorization across all four roles + STOMP channels, five-failure/15-minute lockout, public CUSTOMER registration, first-ADMIN bootstrap, V6 account-status mapping, ADMIN staff provisioning/activation/reissue, PostgreSQL rate limits, frontend auth routes, CSRF/Origin, `PRIV-001` masking/redaction, and bounded BFF forwarding are implemented with focused tests. Production proxy/key/cleanup configuration remains unverified. |
+| Authentication/security contract | PARTIALLY COMPLETED | The conditional approval is recorded in [authentication-security-contract.md](./authentication-security-contract.md). Auth route handlers, CSRF/Origin validation, Secure-by-default cookies, WebSocket `/api/v1/realtime/session` hand-off, and gated demo HTTP config exist; production systemd/Nginx TLS/`wss://` configuration remains unverified. |
+| Sessions, booking, payments, medical records, and realtime | PARTIALLY COMPLETED | Session CRUD/delay/cancel with overlap locks, booking/history/cancellation, reception check-in, cash/card payment recording, walk-in booking, doctor queue/status, and queue/availability/notification STOMP streams now exist; live PostgreSQL/V7 runtime verification and clinical consultation records remain open. |
 | Database schema/source reconciliation | COMPLETED | The user-supplied schema-only dump was structurally compared with V1/V2 and `database/schema.sql` and matches. V1–V5 are verified successful on local `medichannel_dev`; no migration was run in this task. |
-| Current database rows and other environments | PARTIALLY COMPLETED | Read-only verification found zero users in local `medichannel_dev`; other table contents and other environments remain unverified. |
-| Assignment test/delivery evidence | PARTIALLY COMPLETED | Added 18 focused booking/session API and service tests; the assignment's documented 30-case evidence matrix and external delivery artifacts remain absent. |
-| Documentation audit and synchronization | COMPLETED | Maintained documentation was updated from repository evidence; no application, SQL, CI/CD, hosting, or infrastructure files were changed. |
+| Assignment test/delivery evidence | PARTIALLY COMPLETED | Added 32-case Manager & Real-Time test evidence matrix in [manager-test-evidence.md](./manager-test-evidence.md) referencing JUnit 5 suites and manual/live verification steps; test suite execution and final PDF report assembly remain open. |
+| Documentation audit and synchronization | COMPLETED | Maintained engineering documentation (`requirements-traceability.md`, `progress.md`, `manager-test-evidence.md`) synchronized to checked-in source. |
 
 These are project progress statuses, not claims that assignment requirements are complete. Detailed requirement-by-requirement statuses are in [requirements-traceability.md](./requirements-traceability.md).
+
+## Phase 6–10 Manager Portal & Real-Time Notifications — 10 December 2026
+
+- **Status:** IMPLEMENTED BUT NOT VERIFIED — source, tests, and documentation completed; terminal/Maven/Vitest execution and live PostgreSQL/browser verification remain to be run locally.
+- **MN-01 Master Data (Specialisations, Rooms, Doctor Profiles):**
+  - Backend: `ManagerSpecialisationController`, `ManagerRoomController`, `ManagerDoctorController`, `ManagerSpecialisationService`, `ManagerRoomService`, `ManagerDoctorService`, plus unit/security suites (`ManagerMasterDataServiceTest`, `ManagerCatalogAndSessionSecurityTest`).
+  - Frontend: `/staff/rooms` (`ManagerRoomsPanel.tsx`) and `/staff/doctors` (`ManagerDoctorsPanel.tsx`) wired through `manager-api.ts` and `server-bff.ts`.
+- **MN-02 Clinic Sessions, Delays & Cancellations:**
+  - Backend: `ManagerSessionController`, `ManagerSessionService` (`BR-01` constraints, `BR-02` pessimistic-locked doctor/room overlap checks, `BR-06` delay recalculation, cascading active-appointment cancellation, `AuditLog` entries, and affected-patient notifications), tested in `ManagerSessionServiceTest` and `ManagerCatalogAndSessionSecurityTest`.
+  - Frontend: `/staff/sessions` (`ManagerSessionsPanel.tsx`) with live `/topic/sessions/{sessionId}/availability` (`RT-02`) updates.
+- **MN-03 Reception Operations (Arrivals, Payments & Walk-ins):**
+  - Backend: `ManagerReceptionController`, `ManagerReceptionService` (masked patient phones, `BOOKED -> ARRIVED`, exact-fee `CASH`/`CARD` `Payment` creation, `createWalkIn` delegating to `AppointmentService.book`, `AuditLog` records, zero clinical/reason data), tested in `ManagerReceptionServiceTest` and `ManagerReceptionAndReportSecurityTest`.
+  - Frontend: `/staff/appointments` (`ManagerReceptionPanel.tsx`) with live `/topic/sessions/{sessionId}/queue` (`RT-01`) status and "Now Serving" updates.
+- **MN-04 / FR-019 Operational Reports & Manager Dashboard:**
+  - Backend: `ManagerReportController`, `ManagerReportService` implementing `/api/v1/manager/reports/daily-revenue`, `doctor-load`, and `operational-summary` (appointments per day, physical vs. online split, no-show rate, top doctors ranking, approved average ratings) across `Asia/Colombo` date ranges, tested in `ManagerReportServiceTest` and `ManagerReceptionAndReportSecurityTest`.
+  - Frontend: `/staff/dashboard` (live `Asia/Colombo` today KPIs) and `/staff/reports` (`ManagerReportsPanel.tsx`).
+- **FR-018 / FR-14 Notices & Feedback Moderation:**
+  - Backend: `ManagerNoticeController`, `ManagerFeedbackController`, `PublicDiscoveryController` (`/api/v1/public/notices`), `PublicFeedbackController` (`/api/v1/public/feedback`), `CustomerFeedbackController` (`/api/v1/customer/feedback`), `ManagerNoticeService`, `ManagerFeedbackService`, `PublicFeedbackService`, tested in `ManagerNoticeAndFeedbackServiceTest` and `ManagerNoticeAndFeedbackSecurityTest`.
+  - Frontend: `/staff/notices` (`ManagerNoticesPanel.tsx`) and `/staff/feedback` (`ManagerFeedbackPanel.tsx`).
+- **FR-016 / RT-01 / RT-02 / RT-04 / RT-SEC Real-Time STOMP & Notifications:**
+  - Backend: `Notification`, `NotificationRepository`, `NotificationService`, `NotificationController` (`/api/v1/notifications/**`), `WebSocketConfig` (`/ws`, `/ws-sockjs`, `/topic`, `/queue`, `/user`), `WebSocketAuthChannelInterceptor` (JWT `CONNECT`, destination/ownership/cross-user `SUBSCRIBE` checks, `SEND` topic-forgery denial), and `RealtimeEventListener` (`@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)`), hooked into `ManagerSessionService`, `ManagerReceptionService`, `AppointmentService`, and `DoctorAppointmentService`. Covered by `RealtimeNotificationAndWebSocketTest` and `NotificationControllerSecurityTest`.
+  - Frontend: `GET /api/v1/realtime/session`, `frontend/lib/notifications-api.ts`, zero-dependency STOMP 1.2 client `frontend/lib/realtime-client.ts`, `NotificationBell.tsx` mounted in `Header.tsx` (`DashboardLayout.tsx`), and live session/queue listeners in `ManagerSessionsPanel.tsx` / `ManagerReceptionPanel.tsx`.
+- **Documentation & Test Evidence:**
+  - Created [manager-test-evidence.md](./manager-test-evidence.md) (32 structured test cases) and updated [requirements-traceability.md](./requirements-traceability.md) and this log.
 
 ## Spring constructor-injection correction — 4 December 2026
 
