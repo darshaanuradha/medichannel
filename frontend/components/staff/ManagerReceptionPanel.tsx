@@ -14,8 +14,13 @@ import {
     type ManagerPaymentMethod,
     type ManagerReceptionAppointment,
     type ManagerSession,
+    type ManagerSessionStatus,
     type PageResponse,
 } from "@/lib/manager-api";
+import {
+    subscribeSessionQueue,
+    type SessionQueueUpdatePayload,
+} from "@/lib/realtime-client";
 
 type StatusFilter = "ALL" | ManagerAppointmentStatus;
 type PaymentFilter = "ALL" | "paid" | "unpaid";
@@ -95,6 +100,7 @@ export default function ManagerReceptionPanel() {
     const [listError, setListError] = useState("");
     const [bannerMessage, setBannerMessage] = useState("");
     const [arrivingId, setArrivingId] = useState<number | null>(null);
+    const [nowServingBySessionId, setNowServingBySessionId] = useState<Record<number, number>>({});
 
     const [paymentTarget, setPaymentTarget] = useState<ManagerReceptionAppointment | null>(null);
     const [paymentAmount, setPaymentAmount] = useState("");
@@ -202,6 +208,91 @@ export default function ManagerReceptionPanel() {
             ),
         [sessions],
     );
+
+    const queueSubscriptionIdsKey = useMemo(() => {
+        if (sessionFilter) {
+            const parsed = Number(sessionFilter);
+            return Number.isInteger(parsed) && parsed > 0 ? String(parsed) : "";
+        }
+        return walkInSessions
+            .map((session) => session.id)
+            .sort((left, right) => left - right)
+            .join(",");
+    }, [sessionFilter, walkInSessions]);
+
+    useEffect(() => {
+        if (!queueSubscriptionIdsKey) {
+            return;
+        }
+        const sessionIds = queueSubscriptionIdsKey
+            .split(",")
+            .map((value) => Number(value))
+            .filter((value) => Number.isInteger(value) && value > 0);
+
+        const cleanups = sessionIds.map((sessionId) =>
+            subscribeSessionQueue(sessionId, (payload: SessionQueueUpdatePayload) => {
+                if (
+                    payload.currentAppointmentNumber !== null
+                    && payload.currentAppointmentNumber > 0
+                ) {
+                    setNowServingBySessionId((current) => ({
+                        ...current,
+                        [payload.sessionId]: payload.currentAppointmentNumber as number,
+                    }));
+                }
+
+                setSessions((current) =>
+                    current.map((session) =>
+                        session.id === payload.sessionId
+                            ? {
+                                  ...session,
+                                  status: payload.sessionStatus as ManagerSessionStatus,
+                                  delayMinutes: payload.delayMinutes ?? session.delayMinutes,
+                              }
+                            : session,
+                    ),
+                );
+
+                setAppointmentsPage((current) => {
+                    if (!current) {
+                        return current;
+                    }
+                    let changed = false;
+                    const nextContent = current.content.map((row) => {
+                        if (
+                            payload.updatedAppointmentId !== null
+                            && row.appointmentId === payload.updatedAppointmentId
+                            && payload.updatedAppointmentStatus !== null
+                        ) {
+                            changed = true;
+                            return {
+                                ...row,
+                                status: payload.updatedAppointmentStatus as ManagerAppointmentStatus,
+                            };
+                        }
+                        if (
+                            row.sessionId === payload.sessionId
+                            && payload.sessionStatus === "CANCELLED"
+                            && (row.status === "BOOKED"
+                                || row.status === "ARRIVED"
+                                || row.status === "IN_CONSULTATION")
+                        ) {
+                            changed = true;
+                            return { ...row, status: "CANCELLED" as ManagerAppointmentStatus };
+                        }
+                        return row;
+                    });
+                    return changed ? { ...current, content: nextContent } : current;
+                });
+            }),
+        );
+
+        return () => {
+            for (const cleanup of cleanups) {
+                cleanup();
+            }
+        };
+    }, [queueSubscriptionIdsKey]);
 
     async function handleMarkArrived(appointment: ManagerReceptionAppointment) {
         if (arrivingId !== null || appointment.status !== "BOOKED") {
@@ -403,6 +494,11 @@ export default function ManagerReceptionPanel() {
         ? sessionsById.get(paymentTarget.sessionId)?.fee
         : undefined;
 
+    const selectedSessionNumber = sessionFilter ? Number(sessionFilter) : null;
+    const activeNowServing = selectedSessionNumber
+        ? nowServingBySessionId[selectedSessionNumber] ?? null
+        : null;
+
     return (
         <>
             <PageHeader
@@ -419,7 +515,14 @@ export default function ManagerReceptionPanel() {
             <section className="content-panel booking-panel" aria-labelledby="manager-reception-heading">
                 <div className="staff-list-header">
                     <div>
-                        <h3 id="manager-reception-heading">Front-desk appointments</h3>
+                        <div className="flex flex-wrap items-center gap-2">
+                            <h3 id="manager-reception-heading">Front-desk appointments</h3>
+                            {activeNowServing !== null && (
+                                <span className="booking-status !bg-emerald-50 !text-emerald-700">
+                                    Live · Now Serving #{activeNowServing}
+                                </span>
+                            )}
+                        </div>
                         <p className="text-sm text-slate-500">
                             Showing queue numbers, masked phone numbers, estimated times, and payment status.
                         </p>

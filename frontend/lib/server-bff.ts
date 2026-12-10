@@ -142,10 +142,48 @@ function isAllowedBackendUrl(configuredUrl: string): boolean {
 }
 
 function isAllowedBackendPath(path: string): boolean {
-  return /^(?:auth\/(?:login|register|me|logout|activate-staff)|customers\/me\/profile|public\/(?:specialisations|doctors|notices|feedback|sessions\/[1-9]\d{0,18})|admin\/staff-accounts(?:\/[1-9]\d{0,18}\/activation-code)?|manager\/(?:specialisations(?:\/[1-9]\d{0,18}(?:\/status)?)?|rooms(?:\/[1-9]\d{0,18}(?:\/status)?)?|doctors(?:\/eligible-users|\/[1-9]\d{0,18}(?:\/status)?)?|sessions(?:\/[1-9]\d{0,18}(?:\/(?:delay|cancel))?)?|appointments(?:\/walk-in|\/[1-9]\d{0,18}\/(?:arrive|payment))?|reports\/(?:daily-revenue|doctor-load|operational-summary)|notices(?:\/[1-9]\d{0,18}(?:\/publish)?)?|feedback(?:\/[1-9]\d{0,18}(?:\/(?:approve|hide))?)?)|crud-tests(?:\/[1-9]\d{0,18})?|sessions|appointments(?:\/me|\/[1-9]\d{0,18}\/(?:cancel|consultation|messages|feedback))?|doctor\/sessions\/[1-9]\d{0,18}\/appointments|doctor\/appointments\/[1-9]\d{0,18}\/status)$/.test(path);
+  return /^(?:auth\/(?:login|register|me|logout|activate-staff)|customers\/me\/profile|public\/(?:specialisations|doctors|notices|feedback|sessions\/[1-9]\d{0,18})|admin\/staff-accounts(?:\/[1-9]\d{0,18}\/activation-code)?|manager\/(?:specialisations(?:\/[1-9]\d{0,18}(?:\/status)?)?|rooms(?:\/[1-9]\d{0,18}(?:\/status)?)?|doctors(?:\/eligible-users|\/[1-9]\d{0,18}(?:\/status)?)?|sessions(?:\/[1-9]\d{0,18}(?:\/(?:delay|cancel))?)?|appointments(?:\/walk-in|\/[1-9]\d{0,18}\/(?:arrive|payment))?|reports\/(?:daily-revenue|doctor-load|operational-summary)|notices(?:\/[1-9]\d{0,18}(?:\/publish)?)?|feedback(?:\/[1-9]\d{0,18}(?:\/(?:approve|hide))?)?)|notifications(?:\/(?:unread-count|read-all|[1-9]\d{0,18}\/read))?|crud-tests(?:\/[1-9]\d{0,18})?|sessions|appointments(?:\/me|\/[1-9]\d{0,18}\/(?:cancel|consultation|messages|feedback))?|doctor\/sessions\/[1-9]\d{0,18}\/appointments|doctor\/appointments\/[1-9]\d{0,18}\/status)$/.test(path);
+}
+
+export function backendWebSocketUrl(): string {
+  const configuredWsUrl = process.env.MEDICHANNEL_WS_URL;
+  if (configuredWsUrl !== undefined) {
+    if (
+      !configuredWsUrl
+      || configuredWsUrl !== configuredWsUrl.trim()
+      || /[\u0000-\u001f]/.test(configuredWsUrl)
+    ) {
+      throw new BackendConfigurationError();
+    }
+    let parsedWs: URL;
+    try {
+      parsedWs = new URL(configuredWsUrl);
+    } catch {
+      throw new BackendConfigurationError();
+    }
+    const requireWss = IS_PRODUCTION && !DEMO_HTTP_ENABLED;
+    if (
+      (requireWss && parsedWs.protocol !== "wss:")
+      || (!requireWss && parsedWs.protocol !== "ws:" && parsedWs.protocol !== "wss:")
+      || parsedWs.username
+      || parsedWs.password
+      || parsedWs.search
+      || parsedWs.hash
+    ) {
+      throw new BackendConfigurationError();
+    }
+    return parsedWs.toString();
+  }
+
+  const baseApiUrl = backendUrl("auth/me");
+  const wsProtocol = baseApiUrl.protocol === "https:" ? "wss:" : "ws:";
+  return `${wsProtocol}//${baseApiUrl.host}/ws`;
 }
 
 function allowedBackendQueryKeys(path: string): Set<string> | null {
+  if (path === "notifications") {
+    return new Set(["unreadOnly", "page", "size"]);
+  }
   if (path === "admin/staff-accounts") {
     return new Set(["page", "size", "status"]);
   }
@@ -225,7 +263,7 @@ function isValidBookingQueryValue(key: string, value: string, path: string): boo
       || value === "COMPLETED"
       || value === "CANCELLED";
   }
-  if (key === "active" || key === "published") {
+  if (key === "active" || key === "published" || key === "unreadOnly") {
     return value === "true" || value === "false";
   }
   if (key === "search") {

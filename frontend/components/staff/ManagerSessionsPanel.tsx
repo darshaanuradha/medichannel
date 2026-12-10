@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import PageHeader from "@/components/common/PageHeader";
 import {
@@ -20,6 +20,10 @@ import {
     type ManagerSessionType,
     type PageResponse,
 } from "@/lib/manager-api";
+import {
+    subscribeSessionAvailability,
+    type SessionAvailabilityUpdatePayload,
+} from "@/lib/realtime-client";
 
 type ModeFilter = "ALL" | ManagerSessionType;
 type StatusFilter = "ALL" | ManagerSessionStatus;
@@ -452,11 +456,71 @@ export default function ManagerSessionsPanel() {
     const selectableRooms = rooms.filter(
         (room) => room.active || (editingSession !== null && room.id === editingSession.roomId),
     );
-    const visibleSessions = sessionsPage
-        ? sessionsPage.content.filter(
-              (session) => modeFilter === "ALL" || session.sessionType === modeFilter,
-          )
-        : [];
+    const visibleSessions = useMemo(
+        () =>
+            sessionsPage
+                ? sessionsPage.content.filter(
+                      (session) => modeFilter === "ALL" || session.sessionType === modeFilter,
+                  )
+                : [],
+        [modeFilter, sessionsPage],
+    );
+
+    const activeAvailabilitySessionIdsKey = useMemo(
+        () =>
+            visibleSessions
+                .filter(
+                    (session) =>
+                        session.status !== "CANCELLED" && session.status !== "COMPLETED",
+                )
+                .map((session) => session.id)
+                .sort((left, right) => left - right)
+                .join(","),
+        [visibleSessions],
+    );
+
+    useEffect(() => {
+        if (!activeAvailabilitySessionIdsKey) {
+            return;
+        }
+        const sessionIds = activeAvailabilitySessionIdsKey
+            .split(",")
+            .map((value) => Number(value))
+            .filter((value) => Number.isInteger(value) && value > 0);
+
+        const cleanups = sessionIds.map((sessionId) =>
+            subscribeSessionAvailability(
+                sessionId,
+                (payload: SessionAvailabilityUpdatePayload) => {
+                    setSessionsPage((current) => {
+                        if (!current) {
+                            return current;
+                        }
+                        let changed = false;
+                        const nextContent = current.content.map((row) => {
+                            if (row.id !== payload.sessionId) {
+                                return row;
+                            }
+                            changed = true;
+                            return {
+                                ...row,
+                                bookedCount: payload.bookedCount,
+                                maxPatients: payload.maxPatients,
+                                status: payload.sessionStatus as ManagerSessionStatus,
+                            };
+                        });
+                        return changed ? { ...current, content: nextContent } : current;
+                    });
+                },
+            ),
+        );
+
+        return () => {
+            for (const cleanup of cleanups) {
+                cleanup();
+            }
+        };
+    }, [activeAvailabilitySessionIdsKey]);
     const totalPages = sessionsPage ? Math.max(sessionsPage.totalPages, 1) : 1;
     const hasPreviousPage = page > 0;
     const hasNextPage = sessionsPage !== null && page + 1 < sessionsPage.totalPages;
@@ -660,7 +724,17 @@ export default function ManagerSessionsPanel() {
                                                     </div>
                                                 </td>
                                                 <td data-label="Capacity">
-                                                    {session.bookedCount} / {session.maxPatients}
+                                                    <div>
+                                                        {session.bookedCount} / {session.maxPatients}
+                                                    </div>
+                                                    <div className="text-xs text-slate-500">
+                                                        {session.status === "CANCELLED"
+                                                            ? "0 slots open"
+                                                            : `${Math.max(
+                                                                  session.maxPatients - session.bookedCount,
+                                                                  0,
+                                                              )} slots remaining`}
+                                                    </div>
                                                 </td>
                                                 <td data-label="Fee">{formatFee(session.fee)}</td>
                                                 <td data-label="Status">

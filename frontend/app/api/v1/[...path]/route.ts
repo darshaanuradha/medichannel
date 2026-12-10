@@ -111,9 +111,14 @@ async function forward(
       && path[1] === "feedback"
       && /^[1-9]\d{0,18}$/.test(path[2])
       && (path[3] === "approve" || path[3] === "hide");
+    const bodylessNotificationAck = method === "PATCH"
+      && path[0] === "notifications"
+      && ((path.length === 2 && path[1] === "read-all")
+        || (path.length === 3 && /^[1-9]\d{0,18}$/.test(path[1]) && path[2] === "read"));
     const mustBeEmpty = bodylessCancellation
       || bodylessManagerArrive
-      || bodylessManagerFeedbackModeration;
+      || bodylessManagerFeedbackModeration
+      || bodylessNotificationAck;
 
     const bodyResult = await readBoundedRequestBytes(request, 16_384);
     if ("error" in bodyResult) {
@@ -311,6 +316,17 @@ function isAllowedApiRequest(
     && path[1] === "feedback"
     && /^[1-9]\d{0,18}$/.test(path[2])
     && (path[3] === "approve" || path[3] === "hide");
+  const notificationsCollection = path.length === 1 && path[0] === "notifications";
+  const notificationsUnreadCount = path.length === 2
+    && path[0] === "notifications"
+    && path[1] === "unread-count";
+  const notificationsReadAll = path.length === 2
+    && path[0] === "notifications"
+    && path[1] === "read-all";
+  const notificationsMarkRead = path.length === 3
+    && path[0] === "notifications"
+    && /^[1-9]\d{0,18}$/.test(path[1])
+    && path[2] === "read";
 
   return (collectionPath && (method === "GET" || method === "POST"))
     || (resourcePath && (method === "GET" || method === "PUT" || method === "DELETE"))
@@ -340,7 +356,11 @@ function isAllowedApiRequest(
     || (managerNoticePublish && method === "PATCH")
     || (managerFeedbackCollection && method === "GET")
     || (managerFeedbackResource && method === "DELETE")
-    || (managerFeedbackAction && method === "PATCH");
+    || (managerFeedbackAction && method === "PATCH")
+    || (notificationsCollection && method === "GET")
+    || (notificationsUnreadCount && method === "GET")
+    || (notificationsReadAll && method === "PATCH")
+    || (notificationsMarkRead && method === "PATCH");
 }
 
 function isValidBookingBody(
