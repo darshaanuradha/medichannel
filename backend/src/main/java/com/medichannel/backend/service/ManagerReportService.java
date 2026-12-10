@@ -1,14 +1,22 @@
 package com.medichannel.backend.service;
 
+import com.medichannel.backend.dto.DailyAppointmentSummaryItem;
 import com.medichannel.backend.dto.DailyRevenueDayItem;
+import com.medichannel.backend.dto.DoctorAverageRatingItem;
 import com.medichannel.backend.dto.DoctorLoadReportItem;
 import com.medichannel.backend.dto.ManagerDailyRevenueReportResponse;
 import com.medichannel.backend.dto.ManagerDoctorLoadReportResponse;
+import com.medichannel.backend.dto.ManagerOperationalSummaryReportResponse;
+import com.medichannel.backend.dto.NoShowRateSummary;
+import com.medichannel.backend.dto.SessionModeSplitSummary;
+import com.medichannel.backend.dto.TopDoctorReportItem;
 import com.medichannel.backend.entity.Doctor;
 import com.medichannel.backend.entity.Session;
 import com.medichannel.backend.entity.Specialisation;
 import com.medichannel.backend.exception.InvalidRequestException;
+import com.medichannel.backend.repository.AppointmentRepository;
 import com.medichannel.backend.repository.DoctorRepository;
+import com.medichannel.backend.repository.FeedbackRepository;
 import com.medichannel.backend.repository.PaymentRepository;
 import com.medichannel.backend.repository.SessionRepository;
 import com.medichannel.backend.repository.SpecialisationRepository;
@@ -45,6 +53,8 @@ public class ManagerReportService {
     private final SessionRepository sessionRepository;
     private final DoctorRepository doctorRepository;
     private final SpecialisationRepository specialisationRepository;
+    private final AppointmentRepository appointmentRepository;
+    private final FeedbackRepository feedbackRepository;
     private final Clock clock;
 
     @Autowired
@@ -52,12 +62,16 @@ public class ManagerReportService {
             PaymentRepository paymentRepository,
             SessionRepository sessionRepository,
             DoctorRepository doctorRepository,
-            SpecialisationRepository specialisationRepository) {
+            SpecialisationRepository specialisationRepository,
+            AppointmentRepository appointmentRepository,
+            FeedbackRepository feedbackRepository) {
         this(
                 paymentRepository,
                 sessionRepository,
                 doctorRepository,
                 specialisationRepository,
+                appointmentRepository,
+                feedbackRepository,
                 Clock.systemUTC());
     }
 
@@ -66,11 +80,15 @@ public class ManagerReportService {
             SessionRepository sessionRepository,
             DoctorRepository doctorRepository,
             SpecialisationRepository specialisationRepository,
+            AppointmentRepository appointmentRepository,
+            FeedbackRepository feedbackRepository,
             Clock clock) {
         this.paymentRepository = Objects.requireNonNull(paymentRepository);
         this.sessionRepository = Objects.requireNonNull(sessionRepository);
         this.doctorRepository = Objects.requireNonNull(doctorRepository);
         this.specialisationRepository = Objects.requireNonNull(specialisationRepository);
+        this.appointmentRepository = Objects.requireNonNull(appointmentRepository);
+        this.feedbackRepository = Objects.requireNonNull(feedbackRepository);
         this.clock = Objects.requireNonNull(clock);
     }
 
@@ -194,11 +212,9 @@ public class ManagerReportService {
                     String specName = doctor != null && doctor.getSpecialisationId() != null
                             ? specNamesById.getOrDefault(doctor.getSpecialisationId(), "")
                             : "";
-                    BigDecimal utilizationPercentage = accumulator.totalCapacity <= 0L
-                            ? BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP)
-                            : BigDecimal.valueOf(accumulator.bookedCount)
-                                    .multiply(ONE_HUNDRED)
-                                    .divide(BigDecimal.valueOf(accumulator.totalCapacity), 2, RoundingMode.HALF_UP);
+                    BigDecimal utilizationPercentage = computePercentage(
+                            accumulator.bookedCount,
+                            accumulator.totalCapacity);
 
                     return new DoctorLoadReportItem(
                             entryDoctorId,
@@ -218,6 +234,112 @@ public class ManagerReportService {
                 .toList();
 
         return new ManagerDoctorLoadReportResponse(range.fromDate(), range.toDate(), items);
+    }
+
+    @Transactional(readOnly = true)
+    public ManagerOperationalSummaryReportResponse getOperationalSummary(
+            LocalDate fromDate,
+            LocalDate toDate) {
+        DateRange range = resolveAndValidateDateRange(fromDate, toDate);
+
+        List<DailyAppointmentSummaryItem> appointmentsPerDay = appointmentRepository
+                .findDailyAppointmentCountsBetween(range.fromDate(), range.toDate())
+                .stream()
+                .map(row -> new DailyAppointmentSummaryItem(
+                        row.getReportDate(),
+                        nonNullCount(row.getTotalAppointments()),
+                        nonNullCount(row.getCompletedCount()),
+                        nonNullCount(row.getCancelledCount()),
+                        nonNullCount(row.getNoShowCount())))
+                .toList();
+
+        long totalEligibleAppointments = 0L;
+        long totalNoShowCount = 0L;
+        for (DailyAppointmentSummaryItem day : appointmentsPerDay) {
+            totalEligibleAppointments += Math.max(day.totalAppointments() - day.cancelledCount(), 0L);
+            totalNoShowCount += day.noShowCount();
+        }
+        NoShowRateSummary noShowRate = new NoShowRateSummary(
+                totalEligibleAppointments,
+                totalNoShowCount,
+                computePercentage(totalNoShowCount, totalEligibleAppointments));
+
+        long physicalSessions = 0L;
+        long onlineSessions = 0L;
+        long physicalBookings = 0L;
+        long onlineBookings = 0L;
+        for (SessionRepository.SessionModeSplitProjection row :
+                sessionRepository.findModeSplitBetween(range.fromDate(), range.toDate())) {
+            if ("PHYSICAL".equalsIgnoreCase(row.getSessionType())) {
+                physicalSessions += nonNullCount(row.getSessionCount());
+                physicalBookings += nonNullCount(row.getBookingCount());
+            } else if ("ONLINE".equalsIgnoreCase(row.getSessionType())) {
+                onlineSessions += nonNullCount(row.getSessionCount());
+                onlineBookings += nonNullCount(row.getBookingCount());
+            }
+        }
+        long totalSessions = physicalSessions + onlineSessions;
+        long totalBookings = physicalBookings + onlineBookings;
+        SessionModeSplitSummary modeSplit = new SessionModeSplitSummary(
+                physicalSessions,
+                onlineSessions,
+                physicalBookings,
+                onlineBookings,
+                computePercentage(physicalSessions, totalSessions),
+                computePercentage(onlineSessions, totalSessions),
+                computePercentage(physicalBookings, totalBookings),
+                computePercentage(onlineBookings, totalBookings));
+
+        List<TopDoctorReportItem> topDoctors = appointmentRepository
+                .findTopDoctorMetricsBetween(range.fromDate(), range.toDate())
+                .stream()
+                .map(row -> new TopDoctorReportItem(
+                        row.getDoctorId(),
+                        row.getDoctorName() != null ? row.getDoctorName() : "",
+                        row.getSpecialisationName() != null ? row.getSpecialisationName() : "",
+                        nonNullCount(row.getAppointmentCount()),
+                        nonNullCount(row.getCompletedCount()),
+                        scaleCurrency(row.getRevenue())))
+                .sorted(Comparator
+                        .comparingLong(TopDoctorReportItem::completedCount).reversed()
+                        .thenComparing(Comparator.comparingLong(TopDoctorReportItem::appointmentCount).reversed())
+                        .thenComparing(TopDoctorReportItem::revenue, Comparator.reverseOrder())
+                        .thenComparing(TopDoctorReportItem::doctorName, String.CASE_INSENSITIVE_ORDER)
+                        .thenComparing(TopDoctorReportItem::doctorId))
+                .toList();
+
+        List<DoctorAverageRatingItem> doctorRatings = feedbackRepository
+                .findApprovedDoctorRatingsBetween(range.fromDate(), range.toDate())
+                .stream()
+                .map(row -> {
+                    long count = nonNullCount(row.getApprovedReviewCount());
+                    long sum = nonNullCount(row.getRatingSum());
+                    BigDecimal average = count <= 0L
+                            ? BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP)
+                            : BigDecimal.valueOf(sum)
+                                    .divide(BigDecimal.valueOf(count), 2, RoundingMode.HALF_UP);
+                    return new DoctorAverageRatingItem(
+                            row.getDoctorId(),
+                            row.getDoctorName() != null ? row.getDoctorName() : "",
+                            row.getSpecialisationName() != null ? row.getSpecialisationName() : "",
+                            count,
+                            average);
+                })
+                .sorted(Comparator
+                        .comparing(DoctorAverageRatingItem::averageRating, Comparator.reverseOrder())
+                        .thenComparing(Comparator.comparingLong(DoctorAverageRatingItem::approvedReviewCount).reversed())
+                        .thenComparing(DoctorAverageRatingItem::doctorName, String.CASE_INSENSITIVE_ORDER)
+                        .thenComparing(DoctorAverageRatingItem::doctorId))
+                .toList();
+
+        return new ManagerOperationalSummaryReportResponse(
+                range.fromDate(),
+                range.toDate(),
+                appointmentsPerDay,
+                modeSplit,
+                noShowRate,
+                topDoctors,
+                doctorRatings);
     }
 
     private DateRange resolveAndValidateDateRange(LocalDate fromDate, LocalDate toDate) {
@@ -245,6 +367,19 @@ public class ManagerReportService {
 
     private static BigDecimal scaleCurrency(BigDecimal amount) {
         return (amount != null ? amount : BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP);
+    }
+
+    private static BigDecimal computePercentage(long numerator, long denominator) {
+        if (denominator <= 0L) {
+            return BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        }
+        return BigDecimal.valueOf(numerator)
+                .multiply(ONE_HUNDRED)
+                .divide(BigDecimal.valueOf(denominator), 2, RoundingMode.HALF_UP);
+    }
+
+    private static long nonNullCount(Long value) {
+        return value != null ? value : 0L;
     }
 
     private record DateRange(LocalDate fromDate, LocalDate toDate) {

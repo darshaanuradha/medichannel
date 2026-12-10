@@ -19,8 +19,11 @@ import com.medichannel.backend.controller.ManagerReceptionController;
 import com.medichannel.backend.controller.ManagerReportController;
 import com.medichannel.backend.dto.ManagerDailyRevenueReportResponse;
 import com.medichannel.backend.dto.ManagerDoctorLoadReportResponse;
+import com.medichannel.backend.dto.ManagerOperationalSummaryReportResponse;
 import com.medichannel.backend.dto.ManagerReceptionAppointmentResponse;
+import com.medichannel.backend.dto.NoShowRateSummary;
 import com.medichannel.backend.dto.PageResponse;
+import com.medichannel.backend.dto.SessionModeSplitSummary;
 import com.medichannel.backend.entity.AccountStatus;
 import com.medichannel.backend.repository.AuthenticatedUserView;
 import com.medichannel.backend.repository.UserRepository;
@@ -80,10 +83,13 @@ class ManagerReceptionAndReportSecurityTest {
                 .andExpect(status().isUnauthorized());
         mockMvc.perform(get("/api/v1/manager/reports/doctor-load"))
                 .andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/v1/manager/reports/operational-summary"))
+                .andExpect(status().isUnauthorized());
 
         verify(receptionService, never()).list(anyInt(), anyInt(), any(), any(), any(), any());
         verify(reportService, never()).getDailyRevenue(any(), any());
         verify(reportService, never()).getDoctorLoad(any(), any(), any());
+        verify(reportService, never()).getOperationalSummary(any(), any());
     }
 
     @Test
@@ -113,6 +119,9 @@ class ManagerReceptionAndReportSecurityTest {
             mockMvc.perform(get("/api/v1/manager/reports/doctor-load")
                             .header("Authorization", "Bearer " + token))
                     .andExpect(status().isForbidden());
+            mockMvc.perform(get("/api/v1/manager/reports/operational-summary")
+                            .header("Authorization", "Bearer " + token))
+                    .andExpect(status().isForbidden());
         }
 
         verify(receptionService, never()).markArrived(anyLong(), anyLong(), any());
@@ -120,6 +129,7 @@ class ManagerReceptionAndReportSecurityTest {
         verify(receptionService, never()).createWalkIn(any(), anyLong(), any());
         verify(reportService, never()).getDailyRevenue(any(), any());
         verify(reportService, never()).getDoctorLoad(any(), any(), any());
+        verify(reportService, never()).getOperationalSummary(any(), any());
     }
 
     @Test
@@ -142,6 +152,18 @@ class ManagerReceptionAndReportSecurityTest {
                         LocalDate.of(2026, 12, 5),
                         LocalDate.of(2026, 12, 11),
                         List.of()));
+        when(reportService.getOperationalSummary(null, null))
+                .thenReturn(new ManagerOperationalSummaryReportResponse(
+                        LocalDate.of(2026, 12, 5),
+                        LocalDate.of(2026, 12, 11),
+                        List.of(),
+                        new SessionModeSplitSummary(
+                                0L, 0L, 0L, 0L,
+                                BigDecimal.ZERO.setScale(2), BigDecimal.ZERO.setScale(2),
+                                BigDecimal.ZERO.setScale(2), BigDecimal.ZERO.setScale(2)),
+                        new NoShowRateSummary(0L, 0L, BigDecimal.ZERO.setScale(2)),
+                        List.of(),
+                        List.of()));
 
         mockMvc.perform(get("/api/v1/manager/appointments")
                         .header("Authorization", "Bearer " + managerToken))
@@ -161,6 +183,11 @@ class ManagerReceptionAndReportSecurityTest {
                 .andExpect(header().string(HttpHeaders.CACHE_CONTROL, containsString("no-store")));
 
         mockMvc.perform(get("/api/v1/manager/reports/doctor-load")
+                        .header("Authorization", "Bearer " + managerToken))
+                .andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.CACHE_CONTROL, containsString("no-store")));
+
+        mockMvc.perform(get("/api/v1/manager/reports/operational-summary")
                         .header("Authorization", "Bearer " + managerToken))
                 .andExpect(status().isOk())
                 .andExpect(header().string(HttpHeaders.CACHE_CONTROL, containsString("no-store")));

@@ -2,6 +2,7 @@ package com.medichannel.backend.controller;
 
 import com.medichannel.backend.dto.ManagerDailyRevenueReportResponse;
 import com.medichannel.backend.dto.ManagerDoctorLoadReportResponse;
+import com.medichannel.backend.dto.ManagerOperationalSummaryReportResponse;
 import com.medichannel.backend.service.ManagerReportService;
 import jakarta.validation.constraints.Positive;
 import java.time.LocalDate;
@@ -54,5 +55,18 @@ public class ManagerReportController {
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())
                 .body(reportService.getDoctorLoad(fromDate, toDate, doctorId));
+    }
+
+    @GetMapping("/operational-summary")
+    public ResponseEntity<ManagerOperationalSummaryReportResponse> getOperationalSummary(
+            @RequestParam(required = false)
+                    @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
+                    LocalDate fromDate,
+            @RequestParam(required = false)
+                    @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
+                    LocalDate toDate) {
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .body(reportService.getOperationalSummary(fromDate, toDate));
     }
 }

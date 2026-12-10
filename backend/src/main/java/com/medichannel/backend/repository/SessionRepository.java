@@ -273,6 +273,33 @@ public interface SessionRepository extends JpaRepository<Session, Long> {
         Long getNoShowCount();
     }
 
+    @Query(value = """
+            SELECT s.session_type AS "sessionType",
+                   COUNT(DISTINCT s.id) AS "sessionCount",
+                   COUNT(a.id) AS "bookingCount"
+            FROM public.sessions s
+            LEFT JOIN public.appointments a
+                   ON a.session_id = s.id
+                  AND a.status <> 'CANCELLED'
+            WHERE s.status <> 'CANCELLED'
+              AND s.session_date >= :fromDate
+              AND s.session_date <= :toDate
+            GROUP BY s.session_type
+            ORDER BY s.session_type ASC
+            """, nativeQuery = true)
+    List<SessionModeSplitProjection> findModeSplitBetween(
+            @Param("fromDate") LocalDate fromDate,
+            @Param("toDate") LocalDate toDate);
+
+    interface SessionModeSplitProjection {
+
+        String getSessionType();
+
+        Long getSessionCount();
+
+        Long getBookingCount();
+    }
+
     interface SessionDetailsProjection {
 
         Long getSessionId();

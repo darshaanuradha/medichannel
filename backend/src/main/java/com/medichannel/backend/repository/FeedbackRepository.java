@@ -2,6 +2,8 @@ package com.medichannel.backend.repository;
 
 import com.medichannel.backend.entity.Feedback;
 import jakarta.persistence.LockModeType;
+import java.time.LocalDate;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -45,4 +47,39 @@ public interface FeedbackRepository extends JpaRepository<Feedback, Long> {
             @Param("doctorFilter") boolean doctorFilter,
             @Param("doctorId") long doctorId,
             Pageable pageable);
+
+    @Query(value = """
+            SELECT d.id AS "doctorId",
+                   d.display_name AS "doctorName",
+                   sp.name AS "specialisationName",
+                   COUNT(f.id) AS "approvedReviewCount",
+                   COALESCE(SUM(f.rating), 0) AS "ratingSum"
+            FROM public.doctors d
+            JOIN public.specialisations sp ON sp.id = d.specialisation_id
+            LEFT JOIN public.feedback f
+                   ON f.doctor_id = d.id
+                  AND f.status = 'approved'
+                  AND CAST(timezone('Asia/Colombo', f.created_at) AS date) >= :fromDate
+                  AND CAST(timezone('Asia/Colombo', f.created_at) AS date) <= :toDate
+            WHERE d.active = TRUE
+               OR f.id IS NOT NULL
+            GROUP BY d.id, d.display_name, sp.name
+            ORDER BY "approvedReviewCount" DESC, d.display_name ASC, d.id ASC
+            """, nativeQuery = true)
+    List<DoctorApprovedRatingProjection> findApprovedDoctorRatingsBetween(
+            @Param("fromDate") LocalDate fromDate,
+            @Param("toDate") LocalDate toDate);
+
+    interface DoctorApprovedRatingProjection {
+
+        Long getDoctorId();
+
+        String getDoctorName();
+
+        String getSpecialisationName();
+
+        Long getApprovedReviewCount();
+
+        Long getRatingSum();
+    }
 }
