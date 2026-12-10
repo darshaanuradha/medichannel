@@ -76,6 +76,16 @@ export const navigationConfig: Record<UserRole, NavigationItem[]> = {
             href: "/staff/reports",
             icon: "▤",
         },
+        {
+            label: "Notices",
+            href: "/staff/notices",
+            icon: "◪",
+        },
+        {
+            label: "Feedback",
+            href: "/staff/feedback",
+            icon: "★",
+        },
     ],
 
     admin: [

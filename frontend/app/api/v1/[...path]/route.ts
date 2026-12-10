@@ -105,7 +105,15 @@ async function forward(
       && path[1] === "sessions"
       && /^[1-9]\d{0,18}$/.test(path[2])
       && path[3] === "cancel";
-    const mustBeEmpty = bodylessCancellation || bodylessManagerArrive;
+    const bodylessManagerFeedbackModeration = method === "PATCH"
+      && path[0] === "manager"
+      && path.length === 4
+      && path[1] === "feedback"
+      && /^[1-9]\d{0,18}$/.test(path[2])
+      && (path[3] === "approve" || path[3] === "hide");
+    const mustBeEmpty = bodylessCancellation
+      || bodylessManagerArrive
+      || bodylessManagerFeedbackModeration;
 
     const bodyResult = await readBoundedRequestBytes(request, 16_384);
     if ("error" in bodyResult) {
@@ -277,6 +285,30 @@ function isAllowedApiRequest(
     && path[0] === "manager"
     && path[1] === "reports"
     && (path[2] === "daily-revenue" || path[2] === "doctor-load");
+  const managerNoticesCollection = path.length === 2
+    && path[0] === "manager"
+    && path[1] === "notices";
+  const managerNoticeResource = path.length === 3
+    && path[0] === "manager"
+    && path[1] === "notices"
+    && /^[1-9]\d{0,18}$/.test(path[2]);
+  const managerNoticePublish = path.length === 4
+    && path[0] === "manager"
+    && path[1] === "notices"
+    && /^[1-9]\d{0,18}$/.test(path[2])
+    && path[3] === "publish";
+  const managerFeedbackCollection = path.length === 2
+    && path[0] === "manager"
+    && path[1] === "feedback";
+  const managerFeedbackResource = path.length === 3
+    && path[0] === "manager"
+    && path[1] === "feedback"
+    && /^[1-9]\d{0,18}$/.test(path[2]);
+  const managerFeedbackAction = path.length === 4
+    && path[0] === "manager"
+    && path[1] === "feedback"
+    && /^[1-9]\d{0,18}$/.test(path[2])
+    && (path[3] === "approve" || path[3] === "hide");
 
   return (collectionPath && (method === "GET" || method === "POST"))
     || (resourcePath && (method === "GET" || method === "PUT" || method === "DELETE"))
@@ -300,7 +332,13 @@ function isAllowedApiRequest(
     || (managerWalkInAppointment && method === "POST")
     || (managerAppointmentArrive && method === "PATCH")
     || (managerAppointmentPayment && method === "POST")
-    || (managerReports && method === "GET");
+    || (managerReports && method === "GET")
+    || (managerNoticesCollection && (method === "GET" || method === "POST"))
+    || (managerNoticeResource && (method === "PUT" || method === "DELETE"))
+    || (managerNoticePublish && method === "PATCH")
+    || (managerFeedbackCollection && method === "GET")
+    || (managerFeedbackResource && method === "DELETE")
+    || (managerFeedbackAction && method === "PATCH");
 }
 
 function isValidBookingBody(

@@ -1,4 +1,4 @@
-import { ApiError, apiGet, apiPatch, apiPost, apiPut } from "@/lib/api";
+import { ApiError, apiDelete, apiGet, apiPatch, apiPost, apiPut } from "@/lib/api";
 
 export interface PageResponse<T> {
     content: T[];
@@ -508,4 +508,100 @@ export function getDoctorLoadReport(
 ): Promise<ManagerDoctorLoadReport> {
     const qs = buildQueryString({ ...query });
     return apiGet<ManagerDoctorLoadReport>(`/manager/reports/doctor-load${qs}`);
+}
+
+// ============================================================================
+// FR-018 / FR-14: Notices & Feedback Moderation
+// ============================================================================
+
+export interface ManagerNotice {
+    id: number;
+    createdBy: number | null;
+    title: string;
+    content: string;
+    published: boolean;
+    publishedAt: string | null;
+    createdAt: string | null;
+}
+
+export interface ManagerNoticeRequest {
+    title: string;
+    content: string;
+    published?: boolean | null;
+}
+
+export interface ManagerNoticePublishRequest {
+    published: boolean;
+}
+
+export interface ManagerNoticesQuery {
+    page?: number;
+    size?: number;
+    published?: boolean;
+    search?: string;
+}
+
+export type ManagerFeedbackStatus = "pending" | "approved" | "hidden" | "rejected";
+
+export interface ManagerFeedback {
+    id: number;
+    appointmentId: number;
+    doctorId: number;
+    doctorName: string;
+    specialisationName: string;
+    patientName: string | null;
+    rating: number;
+    comment: string | null;
+    status: ManagerFeedbackStatus;
+    createdAt: string;
+}
+
+export interface ManagerFeedbackQuery {
+    page?: number;
+    size?: number;
+    status?: ManagerFeedbackStatus;
+    doctorId?: number;
+}
+
+export function listNotices(
+    query: ManagerNoticesQuery = {},
+): Promise<PageResponse<ManagerNotice>> {
+    const qs = buildQueryString({ ...query });
+    return apiGet<PageResponse<ManagerNotice>>(`/manager/notices${qs}`);
+}
+
+export function createNotice(request: ManagerNoticeRequest): Promise<ManagerNotice> {
+    return apiPost<ManagerNotice>("/manager/notices", request);
+}
+
+export function updateNotice(id: number, request: ManagerNoticeRequest): Promise<ManagerNotice> {
+    return apiPut<ManagerNotice>(`/manager/notices/${id}`, request);
+}
+
+export function publishNotice(id: number, published: boolean): Promise<ManagerNotice> {
+    const payload: ManagerNoticePublishRequest = { published };
+    return apiPatch<ManagerNotice>(`/manager/notices/${id}/publish`, payload);
+}
+
+export function deleteNotice(id: number): Promise<void> {
+    return apiDelete(`/manager/notices/${id}`);
+}
+
+export function listFeedback(
+    query: ManagerFeedbackQuery = {},
+): Promise<PageResponse<ManagerFeedback>> {
+    const qs = buildQueryString({ ...query });
+    return apiGet<PageResponse<ManagerFeedback>>(`/manager/feedback${qs}`);
+}
+
+export function approveFeedback(id: number): Promise<ManagerFeedback> {
+    return apiPatch<ManagerFeedback>(`/manager/feedback/${id}/approve`);
+}
+
+export function hideFeedback(id: number): Promise<ManagerFeedback> {
+    return apiPatch<ManagerFeedback>(`/manager/feedback/${id}/hide`);
+}
+
+export function deleteFeedback(id: number): Promise<void> {
+    return apiDelete(`/manager/feedback/${id}`);
 }
