@@ -1,7 +1,9 @@
 package com.medichannel.backend.controller;
 
 import com.medichannel.backend.dto.ManagerDailyRevenueReportResponse;
+import com.medichannel.backend.dto.ManagerDoctorLoadReportResponse;
 import com.medichannel.backend.service.ManagerReportService;
+import jakarta.validation.constraints.Positive;
 import java.time.LocalDate;
 import java.util.Objects;
 import org.springframework.format.annotation.DateTimeFormat;
@@ -38,5 +40,19 @@ public class ManagerReportController {
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())
                 .body(reportService.getDailyRevenue(fromDate, toDate));
+    }
+
+    @GetMapping("/doctor-load")
+    public ResponseEntity<ManagerDoctorLoadReportResponse> getDoctorLoad(
+            @RequestParam(required = false)
+                    @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
+                    LocalDate fromDate,
+            @RequestParam(required = false)
+                    @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
+                    LocalDate toDate,
+            @RequestParam(required = false) @Positive Long doctorId) {
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .body(reportService.getDoctorLoad(fromDate, toDate, doctorId));
     }
 }
