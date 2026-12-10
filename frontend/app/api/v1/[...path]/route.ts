@@ -284,7 +284,9 @@ function isAllowedApiRequest(
   const managerReports = path.length === 3
     && path[0] === "manager"
     && path[1] === "reports"
-    && (path[2] === "daily-revenue" || path[2] === "doctor-load");
+    && (path[2] === "daily-revenue"
+      || path[2] === "doctor-load"
+      || path[2] === "operational-summary");
   const managerNoticesCollection = path.length === 2
     && path[0] === "manager"
     && path[1] === "notices";

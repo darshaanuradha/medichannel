@@ -142,7 +142,7 @@ function isAllowedBackendUrl(configuredUrl: string): boolean {
 }
 
 function isAllowedBackendPath(path: string): boolean {
-  return /^(?:auth\/(?:login|register|me|logout|activate-staff)|customers\/me\/profile|public\/(?:specialisations|doctors|notices|feedback|sessions\/[1-9]\d{0,18})|admin\/staff-accounts(?:\/[1-9]\d{0,18}\/activation-code)?|manager\/(?:specialisations(?:\/[1-9]\d{0,18}(?:\/status)?)?|rooms(?:\/[1-9]\d{0,18}(?:\/status)?)?|doctors(?:\/eligible-users|\/[1-9]\d{0,18}(?:\/status)?)?|sessions(?:\/[1-9]\d{0,18}(?:\/(?:delay|cancel))?)?|appointments(?:\/walk-in|\/[1-9]\d{0,18}\/(?:arrive|payment))?|reports\/(?:daily-revenue|doctor-load)|notices(?:\/[1-9]\d{0,18}(?:\/publish)?)?|feedback(?:\/[1-9]\d{0,18}(?:\/(?:approve|hide))?)?)|crud-tests(?:\/[1-9]\d{0,18})?|sessions|appointments(?:\/me|\/[1-9]\d{0,18}\/(?:cancel|consultation|messages|feedback))?|doctor\/sessions\/[1-9]\d{0,18}\/appointments|doctor\/appointments\/[1-9]\d{0,18}\/status)$/.test(path);
+  return /^(?:auth\/(?:login|register|me|logout|activate-staff)|customers\/me\/profile|public\/(?:specialisations|doctors|notices|feedback|sessions\/[1-9]\d{0,18})|admin\/staff-accounts(?:\/[1-9]\d{0,18}\/activation-code)?|manager\/(?:specialisations(?:\/[1-9]\d{0,18}(?:\/status)?)?|rooms(?:\/[1-9]\d{0,18}(?:\/status)?)?|doctors(?:\/eligible-users|\/[1-9]\d{0,18}(?:\/status)?)?|sessions(?:\/[1-9]\d{0,18}(?:\/(?:delay|cancel))?)?|appointments(?:\/walk-in|\/[1-9]\d{0,18}\/(?:arrive|payment))?|reports\/(?:daily-revenue|doctor-load|operational-summary)|notices(?:\/[1-9]\d{0,18}(?:\/publish)?)?|feedback(?:\/[1-9]\d{0,18}(?:\/(?:approve|hide))?)?)|crud-tests(?:\/[1-9]\d{0,18})?|sessions|appointments(?:\/me|\/[1-9]\d{0,18}\/(?:cancel|consultation|messages|feedback))?|doctor\/sessions\/[1-9]\d{0,18}\/appointments|doctor\/appointments\/[1-9]\d{0,18}\/status)$/.test(path);
 }
 
 function allowedBackendQueryKeys(path: string): Set<string> | null {
@@ -161,7 +161,8 @@ function allowedBackendQueryKeys(path: string): Set<string> | null {
   if (path === "manager/appointments") {
     return new Set(["date", "sessionId", "status", "appointmentNumber", "page", "size"]);
   }
-  if (path === "manager/reports/daily-revenue") {
+  if (path === "manager/reports/daily-revenue"
+    || path === "manager/reports/operational-summary") {
     return new Set(["fromDate", "toDate"]);
   }
   if (path === "manager/reports/doctor-load") {

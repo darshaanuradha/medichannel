@@ -8,13 +8,15 @@ import {
     extractManagerApiError,
     getDailyRevenueReport,
     getDoctorLoadReport,
+    getOperationalSummaryReport,
     listDoctors,
     type ManagerDailyRevenueReport,
     type ManagerDoctor,
     type ManagerDoctorLoadReport,
+    type ManagerOperationalSummaryReportResponse,
 } from "@/lib/manager-api";
 
-type ReportTab = "revenue" | "doctorLoad";
+type ReportTab = "summary" | "revenue" | "doctorLoad";
 
 const MAX_RANGE_DAYS = 366;
 
@@ -81,12 +83,17 @@ function utilizationBadgeClass(percent: number): string {
     return "!bg-slate-100 !text-slate-700";
 }
 
+function renderRatingStars(rating: number): string {
+    const filled = Math.min(Math.max(Math.round(rating), 0), 5);
+    return `${"★".repeat(filled)}${"☆".repeat(5 - filled)}`;
+}
+
 export default function ManagerReportsPanel() {
     const router = useRouter();
     const initialToDate = getColomboToday();
     const initialFromDate = shiftIsoDate(initialToDate, -6);
 
-    const [activeTab, setActiveTab] = useState<ReportTab>("revenue");
+    const [activeTab, setActiveTab] = useState<ReportTab>("summary");
     const [fromDateInput, setFromDateInput] = useState(initialFromDate);
     const [toDateInput, setToDateInput] = useState(initialToDate);
     const [appliedFromDate, setAppliedFromDate] = useState(initialFromDate);
@@ -103,6 +110,11 @@ export default function ManagerReportsPanel() {
     const [doctorLoadReport, setDoctorLoadReport] = useState<ManagerDoctorLoadReport | null>(null);
     const [doctorLoadLoading, setDoctorLoadLoading] = useState(true);
     const [doctorLoadError, setDoctorLoadError] = useState("");
+
+    const [summaryReport, setSummaryReport] =
+        useState<ManagerOperationalSummaryReportResponse | null>(null);
+    const [summaryLoading, setSummaryLoading] = useState(true);
+    const [summaryError, setSummaryError] = useState("");
 
     const refreshReports = useCallback(() => {
         setRefreshKey((current) => current + 1);
@@ -218,6 +230,49 @@ export default function ManagerReportsPanel() {
             activeRequest = false;
         };
     }, [appliedFromDate, appliedToDate, doctorFilter, refreshKey, router]);
+
+    useEffect(() => {
+        let activeRequest = true;
+        setSummaryLoading(true);
+        setSummaryError("");
+
+        void getOperationalSummaryReport({
+            fromDate: appliedFromDate,
+            toDate: appliedToDate,
+        })
+            .then((report) => {
+                if (activeRequest) {
+                    setSummaryReport(report);
+                }
+            })
+            .catch((error: unknown) => {
+                if (!activeRequest) {
+                    return;
+                }
+                const info = extractManagerApiError(
+                    error,
+                    "Operational summary report could not be loaded.",
+                );
+                if (info.unauthorized) {
+                    router.replace("/login");
+                    router.refresh();
+                    return;
+                }
+                setSummaryError(info.message);
+                if (Object.keys(info.fieldErrors).length > 0) {
+                    setRangeFieldErrors(info.fieldErrors);
+                }
+            })
+            .finally(() => {
+                if (activeRequest) {
+                    setSummaryLoading(false);
+                }
+            });
+
+        return () => {
+            activeRequest = false;
+        };
+    }, [appliedFromDate, appliedToDate, refreshKey, router]);
 
     function applyPreset(daysMinusOne: number) {
         const today = getColomboToday();
@@ -349,6 +404,19 @@ export default function ManagerReportsPanel() {
                     aria-label="Operational report views"
                     className="flex flex-wrap gap-2 border-t border-slate-200 pt-4"
                 >
+                    <button
+                        type="button"
+                        role="tab"
+                        aria-selected={activeTab === "summary"}
+                        className={
+                            activeTab === "summary"
+                                ? "booking-button booking-button-primary"
+                                : "booking-button"
+                        }
+                        onClick={() => setActiveTab("summary")}
+                    >
+                        Operational Summary
+                    </button>
                     <button
                         type="button"
                         role="tab"
@@ -578,6 +646,209 @@ export default function ManagerReportsPanel() {
                             </table>
                         </div>
                     )}
+                </section>
+            )}
+
+            {activeTab === "summary" && (
+                <section className="grid gap-5" aria-labelledby="operational-summary-heading">
+                    {summaryError && (
+                        <div className="content-panel staff-list-error" role="alert">
+                            <p>{summaryError}</p>
+                            <button type="button" className="booking-button" onClick={refreshReports}>
+                                Retry
+                            </button>
+                        </div>
+                    )}
+
+                    {summaryReport && (
+                        <div className="stats-grid mt-6">
+                            <StatCard
+                                title="No-Show Rate"
+                                value={`${summaryReport.noShowRate.noShowRatePercentage.toFixed(2)}%`}
+                                description={`${summaryReport.noShowRate.noShowCount} no-shows / ${summaryReport.noShowRate.totalEligibleAppointments} eligible`}
+                                icon="◷"
+                            />
+                            <StatCard
+                                title="Physical Split"
+                                value={`${summaryReport.modeSplit.physicalSessionPercentage.toFixed(2)}%`}
+                                description={`${summaryReport.modeSplit.physicalSessionCount} sessions · ${summaryReport.modeSplit.physicalBookingCount} bookings (${summaryReport.modeSplit.physicalBookingPercentage.toFixed(2)}%)`}
+                                icon="◫"
+                            />
+                            <StatCard
+                                title="Online Split"
+                                value={`${summaryReport.modeSplit.onlineSessionPercentage.toFixed(2)}%`}
+                                description={`${summaryReport.modeSplit.onlineSessionCount} sessions · ${summaryReport.modeSplit.onlineBookingCount} bookings (${summaryReport.modeSplit.onlineBookingPercentage.toFixed(2)}%)`}
+                                icon="◈"
+                            />
+                            <StatCard
+                                title="Top Doctors Ranked"
+                                value={summaryReport.topDoctors.length}
+                                description={`${summaryReport.fromDate} to ${summaryReport.toDate}`}
+                                icon="⚕"
+                            />
+                        </div>
+                    )}
+
+                    <div className="content-panel booking-panel">
+                        <h3 id="operational-summary-heading">Appointments per day</h3>
+
+                        {summaryLoading && (
+                            <p className="staff-list-state" role="status">
+                                Loading operational summary...
+                            </p>
+                        )}
+
+                        {!summaryLoading &&
+                            !summaryError &&
+                            summaryReport &&
+                            summaryReport.appointmentsPerDay.length === 0 && (
+                                <p className="booking-empty">
+                                    No appointments were recorded between {summaryReport.fromDate} and{" "}
+                                    {summaryReport.toDate}.
+                                </p>
+                            )}
+
+                        {!summaryLoading &&
+                            summaryReport &&
+                            summaryReport.appointmentsPerDay.length > 0 && (
+                                <div className="staff-table-scroll">
+                                    <table className="staff-table">
+                                        <caption className="staff-table-caption">
+                                            Daily appointments breakdown
+                                        </caption>
+                                        <thead>
+                                            <tr>
+                                                <th scope="col">Date</th>
+                                                <th scope="col">Total Appointments</th>
+                                                <th scope="col">Completed</th>
+                                                <th scope="col">Cancelled</th>
+                                                <th scope="col">No-show</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            {summaryReport.appointmentsPerDay.map((row) => (
+                                                <tr key={row.date}>
+                                                    <td data-label="Date" className="font-semibold">
+                                                        {row.date}
+                                                    </td>
+                                                    <td data-label="Total Appointments">
+                                                        {row.totalAppointments}
+                                                    </td>
+                                                    <td data-label="Completed">{row.completedCount}</td>
+                                                    <td data-label="Cancelled">{row.cancelledCount}</td>
+                                                    <td data-label="No-show">{row.noShowCount}</td>
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            )}
+                    </div>
+
+                    <div className="content-panel booking-panel">
+                        <h3>Top doctors ranking</h3>
+
+                        {!summaryLoading &&
+                            !summaryError &&
+                            summaryReport &&
+                            summaryReport.topDoctors.length === 0 && (
+                                <p className="booking-empty">
+                                    No non-cancelled doctor activity found in this date range.
+                                </p>
+                            )}
+
+                        {!summaryLoading && summaryReport && summaryReport.topDoctors.length > 0 && (
+                            <div className="staff-table-scroll">
+                                <table className="staff-table">
+                                    <caption className="staff-table-caption">
+                                        Top doctors ranking
+                                    </caption>
+                                    <thead>
+                                        <tr>
+                                            <th scope="col">Doctor</th>
+                                            <th scope="col">Specialisation</th>
+                                            <th scope="col">Appointments</th>
+                                            <th scope="col">Completed</th>
+                                            <th scope="col">Revenue</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {summaryReport.topDoctors.map((doctor) => (
+                                            <tr key={doctor.doctorId}>
+                                                <td data-label="Doctor" className="font-semibold">
+                                                    {doctor.doctorName}
+                                                </td>
+                                                <td data-label="Specialisation">
+                                                    {doctor.specialisationName}
+                                                </td>
+                                                <td data-label="Appointments">{doctor.appointmentCount}</td>
+                                                <td data-label="Completed">{doctor.completedCount}</td>
+                                                <td data-label="Revenue" className="font-semibold">
+                                                    {formatLkr(doctor.revenue)}
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                        )}
+                    </div>
+
+                    <div className="content-panel booking-panel">
+                        <h3>Average rating per doctor (approved feedback)</h3>
+
+                        {!summaryLoading &&
+                            !summaryError &&
+                            summaryReport &&
+                            summaryReport.doctorRatings.length === 0 && (
+                                <p className="booking-empty">
+                                    No doctor rating data available for the selected range.
+                                </p>
+                            )}
+
+                        {!summaryLoading &&
+                            summaryReport &&
+                            summaryReport.doctorRatings.length > 0 && (
+                                <div className="staff-table-scroll">
+                                    <table className="staff-table">
+                                        <caption className="staff-table-caption">
+                                            Average approved rating per doctor
+                                        </caption>
+                                        <thead>
+                                            <tr>
+                                                <th scope="col">Doctor</th>
+                                                <th scope="col">Specialisation</th>
+                                                <th scope="col">Approved Reviews</th>
+                                                <th scope="col">Average Rating</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            {summaryReport.doctorRatings.map((item) => (
+                                                <tr key={item.doctorId}>
+                                                    <td data-label="Doctor" className="font-semibold">
+                                                        {item.doctorName}
+                                                    </td>
+                                                    <td data-label="Specialisation">
+                                                        {item.specialisationName}
+                                                    </td>
+                                                    <td data-label="Approved Reviews">
+                                                        {item.approvedReviewCount}
+                                                    </td>
+                                                    <td data-label="Average Rating">
+                                                        <span className="font-semibold text-amber-600">
+                                                            {renderRatingStars(item.averageRating)}
+                                                        </span>{" "}
+                                                        <span className="text-xs font-semibold text-slate-700">
+                                                            ({item.averageRating.toFixed(2)} / 5.00)
+                                                        </span>
+                                                    </td>
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            )}
+                    </div>
                 </section>
             )}
         </>

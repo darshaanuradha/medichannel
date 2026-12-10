@@ -510,6 +510,72 @@ export function getDoctorLoadReport(
     return apiGet<ManagerDoctorLoadReport>(`/manager/reports/doctor-load${qs}`);
 }
 
+export interface DailyAppointmentSummaryItem {
+    date: string;
+    totalAppointments: number;
+    completedCount: number;
+    cancelledCount: number;
+    noShowCount: number;
+}
+
+export interface SessionModeSplitSummary {
+    physicalSessionCount: number;
+    onlineSessionCount: number;
+    physicalBookingCount: number;
+    onlineBookingCount: number;
+    physicalSessionPercentage: number;
+    onlineSessionPercentage: number;
+    physicalBookingPercentage: number;
+    onlineBookingPercentage: number;
+}
+
+export interface NoShowRateSummary {
+    totalEligibleAppointments: number;
+    noShowCount: number;
+    noShowRatePercentage: number;
+}
+
+export interface TopDoctorReportItem {
+    doctorId: number;
+    doctorName: string;
+    specialisationName: string;
+    appointmentCount: number;
+    completedCount: number;
+    revenue: number;
+}
+
+export interface DoctorAverageRatingItem {
+    doctorId: number;
+    doctorName: string;
+    specialisationName: string;
+    approvedReviewCount: number;
+    averageRating: number;
+}
+
+export interface ManagerOperationalSummaryReportResponse {
+    fromDate: string;
+    toDate: string;
+    appointmentsPerDay: DailyAppointmentSummaryItem[];
+    modeSplit: SessionModeSplitSummary;
+    noShowRate: NoShowRateSummary;
+    topDoctors: TopDoctorReportItem[];
+    doctorRatings: DoctorAverageRatingItem[];
+}
+
+export interface ManagerOperationalSummaryQuery {
+    fromDate?: string;
+    toDate?: string;
+}
+
+export function getOperationalSummaryReport(
+    query: ManagerOperationalSummaryQuery = {},
+): Promise<ManagerOperationalSummaryReportResponse> {
+    const qs = buildQueryString({ ...query });
+    return apiGet<ManagerOperationalSummaryReportResponse>(
+        `/manager/reports/operational-summary${qs}`,
+    );
+}
+
 // ============================================================================
 // FR-018 / FR-14: Notices & Feedback Moderation
 // ============================================================================
