@@ -244,3 +244,36 @@ Record significant project decisions with their reason and effect. Each entry st
 - **Validation:** Validate creation and list response shapes at the frontend staff feature boundary; preserve the shared API helper, contracts, BFF, and backend behavior.
 - **Verification:** Focused staff tests passed 93 cases and full frontend Vitest passed 247 tests. `npx tsc --noEmit --incremental false`, `npm run lint`, and `git diff --check` passed. Tests use Node Vitest; browser interaction and live-backend behavior remain unverified.
 - **Boundary:** No dependencies, shared API/contracts, BFF, backend, database, migrations, CI/CD, deployment, hosting, or infrastructure were changed; no commit or push was created.
+
+## DEC-024 — Approve the first customer booking API contract
+
+- **Date:** 4 December 2026
+- **Decision maker:** User, through the Stage 1 API-contract clarification.
+- **Status:** IMPLEMENTED IN BACKEND SOURCE; DATABASE AND FRONTEND INTEGRATION NOT VERIFIED.
+- **Routes:** Public `GET /api/v1/sessions`; CUSTOMER-only `POST /api/v1/appointments`; CUSTOMER-only `GET /api/v1/appointments/me`.
+- **Discovery filters:** Optional `doctorId`, `specialisationId`, `date`, and `type`; return only bookable OPEN/SCHEDULED sessions with available capacity and the physical/online cutoff still open.
+- **Pagination:** Use `content`, `page`, `size`, `totalElements`, and `totalPages`, matching the existing backend page-response convention.
+- **Patient identity:** Resolve the patient row from the authenticated user ID. Do not accept a patient ID from the request. If no profile row exists, return a conflict; customer profile creation remains outside this stage.
+- **Boundary:** This decision authorizes only session discovery, booking, and customer-owned history. Cancellation, doctor queue operations, profile creation, database access, migration execution, and frontend integration remain out of scope.
+
+## DEC-025 — Approve cancellation and doctor queue stage contract
+
+- **Date:** 4 December 2026
+- **Decision maker:** User.
+- **Status:** APPROVED FOR APPLICATION IMPLEMENTATION; NO SCHEMA OR DATABASE CHANGE.
+- **Routes:** `POST /api/v1/appointments/{appointmentId}/cancel`; `GET /api/v1/doctor/sessions/{sessionId}/appointments`; `PATCH /api/v1/doctor/appointments/{appointmentId}/status` with a `status` field. The queue uses the existing paginated response.
+- **Cancellation payment semantics:** `appointments.payment_status` remains `pending` and remains authoritative for cancellation eligibility. If an optional `payments` row exists and is `pending`, update it to `cancelled` in the same transaction that sets appointment status to `CANCELLED` and records `cancelled_at`. If that row is not pending, reject without updates. No payment row is required. This preserves the distinct meanings/vocabularies in V2; it does not claim both status columns have identical values.
+- **Doctor lifecycle:** Reception, not the doctor endpoint, sets `ARRIVED`. A doctor may move PHYSICAL `ARRIVED` to `IN_CONSULTATION`, ONLINE `BOOKED` directly to `IN_CONSULTATION`, and `IN_CONSULTATION` to `COMPLETED`. `NO_SHOW` may be set only before consultation from PHYSICAL `BOOKED`/`ARRIVED` or ONLINE `BOOKED`. Other transitions are rejected.
+- **Queue privacy:** Return patient ID and queue-operational fields only. Do not return `full_name_ciphertext` or other encrypted/private fields. Decrypted patient name is deferred until an approved patient-field decryption/key contract exists.
+- **Boundary:** No migration, database access, SQL execution, frontend integration, payment-recording workflow, or deployment change is authorized by this decision.
+
+## DEC-026 — Pin stage-specific Flyway migration targets and pre-merge CI safeguards
+
+- **Date:** 6 December 2026
+- **Decision maker:** User & Engineering Maintenance
+- **Status:** IMPLEMENTED AND VERIFIED ON POSTGRESQL 18.
+- **Context:** After `V7__prepare_booking_workflow.sql` was introduced on `feture/booking`, the GitHub Actions backend job failed in `StaffActivationPostgresMigrationTest.flywayBackfillsLegacyRowsBeforeApplyingV6` (`expected: <1> but was: <2>`) because the `throughV6` `Flyway` builder omitted `.target(MigrationVersion.fromVersion("6"))`, causing `throughV6.migrate()` to execute both `V6` and `V7`.
+- **Decision:**
+  1. Pin `.target(MigrationVersion.fromVersion("6"))` on `throughV6` in `backend/src/test/java/com/medichannel/backend/StaffActivationPostgresMigrationTest.java` so V5 -> V6 backfill validation remains isolated regardless of subsequent migrations (`V7+`), which are then applied and verified in `StaffActivationPostgresIntegrationTest`.
+  2. Enforce four merge-to-`main` safeguards in `docs/team-onboarding.md`: (a) always pin `.target(...)` in stage-targeted Flyway migration tests, (b) never alter already-applied `V1`–`V7` migration files (add `V8+` instead to avoid checksum mismatch failures), (c) avoid introducing new unconfigured required Spring startup properties that break CI/hosting, and (d) run `backend/scripts/test-stage2d-postgres.ps1` and `backend/scripts/test-stage2e-postgres.ps1` locally before merging to `develop` or `main`.
+- **Verification:** `backend/scripts/test-stage2d-postgres.ps1` (exit code 0; `StaffActivationPostgresMigrationTest`, `compatibility_tests.sql`, `StaffActivationPostgresIntegrationTest` 11/11, stage2d suite 195/195) and `backend/scripts/test-stage2e-postgres.ps1` (`RateLimitPostgresIntegrationTest` 11/11) passed against disposable PostgreSQL 18 instances.

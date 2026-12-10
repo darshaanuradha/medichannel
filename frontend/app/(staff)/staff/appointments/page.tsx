@@ -1,3 +1,5 @@
-export default function ReceptionistAppointmentsPage() {
-    return null;
+import ManagerReceptionPanel from "@/components/staff/ManagerReceptionPanel";
+
+export default function StaffAppointmentsPage() {
+    return <ManagerReceptionPanel />;
 }

@@ -8,7 +8,6 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.OffsetDateTime;
 
-/** Maps the {@code chat_messages} table. Message text is stored as ciphertext only. */
 @Entity
 @Table(name = "chat_messages", schema = "public")
 public class ChatMessage {
@@ -23,7 +22,7 @@ public class ChatMessage {
     @Column(name = "sender_user_id", nullable = false)
     private Long senderUserId;
 
-    @Column(name = "message_ciphertext", nullable = false)
+    @Column(name = "message_ciphertext", nullable = false, columnDefinition = "text")
     private String messageCiphertext;
 
     @Column(name = "sent_at", nullable = false)
@@ -32,10 +31,14 @@ public class ChatMessage {
     @Column(name = "read_status", nullable = false)
     private boolean readStatus;
 
-    protected ChatMessage() {
+    public ChatMessage() {
     }
 
-    public ChatMessage(Long appointmentId, Long senderUserId, String messageCiphertext, OffsetDateTime sentAt) {
+    public ChatMessage(
+            Long appointmentId,
+            Long senderUserId,
+            String messageCiphertext,
+            OffsetDateTime sentAt) {
         this.appointmentId = appointmentId;
         this.senderUserId = senderUserId;
         this.messageCiphertext = messageCiphertext;
@@ -45,6 +48,10 @@ public class ChatMessage {
 
     public Long getId() {
         return id;
+    }
+
+    public Long getAppointmentId() {
+        return appointmentId;
     }
 
     public Long getSenderUserId() {
@@ -57,5 +64,13 @@ public class ChatMessage {
 
     public OffsetDateTime getSentAt() {
         return sentAt;
+    }
+
+    public boolean isReadStatus() {
+        return readStatus;
+    }
+
+    public void setReadStatus(boolean readStatus) {
+        this.readStatus = readStatus;
     }
 }

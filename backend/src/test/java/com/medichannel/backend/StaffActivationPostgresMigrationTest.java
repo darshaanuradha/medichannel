@@ -51,6 +51,7 @@ class StaffActivationPostgresMigrationTest {
                 .locations("classpath:db/migration")
                 .schemas("public")
                 .defaultSchema("public")
+                .target(MigrationVersion.fromVersion("6"))
                 .load();
         assertEquals(1, throughV6.migrate().migrationsExecuted);
         throughV6.validate();

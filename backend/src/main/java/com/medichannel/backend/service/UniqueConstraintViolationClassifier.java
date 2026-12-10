@@ -12,12 +12,16 @@ final class UniqueConstraintViolationClassifier {
     }
 
     static boolean isEmailHmacViolation(Throwable exception) {
+        return hasUniqueConstraintViolation(exception, EMAIL_HMAC_UNIQUE_CONSTRAINT);
+    }
+
+    static boolean hasUniqueConstraintViolation(Throwable exception, String targetConstraintName) {
         for (Throwable cause = exception; cause != null; cause = cause.getCause()) {
             if (cause instanceof ConstraintViolationException constraintViolation
                     && UNIQUE_VIOLATION_SQL_STATE.equals(
                             constraintViolation.getSQLException().getSQLState())) {
                 String constraintName = constraintViolation.getConstraintName();
-                if (EMAIL_HMAC_UNIQUE_CONSTRAINT.equals(constraintName)) {
+                if (targetConstraintName.equals(constraintName)) {
                     return true;
                 }
             }
@@ -26,7 +30,22 @@ final class UniqueConstraintViolationClassifier {
                     && UNIQUE_VIOLATION_SQL_STATE.equals(sqlException.getSQLState())
                     && sqlException.getMessage() != null
                     && sqlException.getMessage().contains(
-                            "unique constraint \"" + EMAIL_HMAC_UNIQUE_CONSTRAINT + "\"")) {
+                            "unique constraint \"" + targetConstraintName + "\"")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    static boolean isUniqueViolation(Throwable exception) {
+        for (Throwable cause = exception; cause != null; cause = cause.getCause()) {
+            if (cause instanceof ConstraintViolationException constraintViolation
+                    && UNIQUE_VIOLATION_SQL_STATE.equals(
+                            constraintViolation.getSQLException().getSQLState())) {
+                return true;
+            }
+            if (cause instanceof SQLException sqlException
+                    && UNIQUE_VIOLATION_SQL_STATE.equals(sqlException.getSQLState())) {
                 return true;
             }
         }

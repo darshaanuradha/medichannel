@@ -4,14 +4,23 @@ const API_URL = "/api/v1";
 export class ApiError extends Error {
     readonly status: number;
     readonly retryAfter: number | null;
+    readonly fieldErrors?: Record<string, string>;
 
-    constructor(status: number, message: string, retryAfter: number | null = null) {
+    constructor(
+        status: number,
+        message: string,
+        retryAfter: number | null = null,
+        fieldErrors?: Record<string, string>,
+    ) {
         super(message);
         this.name = "ApiError";
         this.status = status;
         this.retryAfter = retryAfter;
+        this.fieldErrors = fieldErrors;
     }
 }
+
+export { ApiError as ApiRequestError };
 
 async function apiRequest<T>(
     endpoint: string,
@@ -34,8 +43,6 @@ async function apiRequest<T>(
     const hasBody = options.body !== undefined;
     const requestHeaders = new Headers(headers);
     if (hasBody && !requestHeaders.has("Content-Type")) {
-        requestHeaders.set("Content-Type", "application/json");
-    } else if (!hasBody && method !== "POST" && !requestHeaders.has("Content-Type")) {
         requestHeaders.set("Content-Type", "application/json");
     }
 
@@ -72,7 +79,11 @@ async function apiRequest<T>(
 }
 
 export function apiGet<T>(endpoint: string): Promise<T> {
-    return apiRequest<T>(endpoint);
+    return apiRequest<T>(endpoint, {
+        headers: {
+            "Content-Type": "application/json",
+        },
+    });
 }
 
 export function apiPost<T>(endpoint: string, data?: unknown): Promise<T> {
@@ -87,6 +98,14 @@ export function apiPut<T>(endpoint: string, data: unknown): Promise<T> {
     return apiRequest<T>(endpoint, {
         method: "PUT",
         body: JSON.stringify(data),
+    });
+}
+
+export function apiPatch<T>(endpoint: string, data?: unknown): Promise<T> {
+    const body = data === undefined ? undefined : JSON.stringify(data);
+    return apiRequest<T>(endpoint, {
+        method: "PATCH",
+        body,
     });
 }
 
@@ -108,6 +127,7 @@ async function apiErrorFromResponse(response: Response): Promise<ApiError> {
     const fallbackMessage = `API Error: ${response.status}`;
     const retryAfter = parseRetryAfter(response.headers.get("retry-after"));
     let message = fallbackMessage;
+    let fieldErrors: Record<string, string> | undefined;
     const contentType = response.headers.get("content-type");
 
     if (contentType?.toLowerCase().includes("application/json")) {
@@ -116,12 +136,32 @@ async function apiErrorFromResponse(response: Response): Promise<ApiError> {
             if (isSafeErrorResponse(body)) {
                 message = body.error;
             }
+            if (
+                body &&
+                typeof body === "object" &&
+                "fieldErrors" in body &&
+                body.fieldErrors &&
+                typeof body.fieldErrors === "object" &&
+                !Array.isArray(body.fieldErrors)
+            ) {
+                const parsed: Record<string, string> = {};
+                let hasEntries = false;
+                for (const [k, v] of Object.entries(body.fieldErrors as Record<string, unknown>)) {
+                    if (typeof v === "string" && v.trim().length > 0) {
+                        parsed[k] = v.trim();
+                        hasEntries = true;
+                    }
+                }
+                if (hasEntries) {
+                    fieldErrors = parsed;
+                }
+            }
         } catch {
             // Keep the generic status message for malformed or unreadable JSON.
         }
     }
 
-    return new ApiError(response.status, message, retryAfter);
+    return new ApiError(response.status, message, retryAfter, fieldErrors);
 }
 
 function isSafeErrorResponse(value: unknown): value is { error: string } {

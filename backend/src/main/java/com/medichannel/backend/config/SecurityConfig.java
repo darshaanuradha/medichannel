@@ -39,6 +39,56 @@ public class SecurityConfig {
                         .hasAnyRole("ADMIN", "CUSTOMER", "DOCTOR", "MANAGER")
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/logout")
                         .authenticated()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/sessions")
+                        .permitAll()
+                        .requestMatchers(
+                                HttpMethod.GET,
+                                "/api/v1/public/specialisations",
+                                "/api/v1/public/doctors",
+                                "/api/v1/public/sessions/*",
+                                "/api/v1/public/notices",
+                                "/api/v1/public/feedback")
+                        .permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/appointments")
+                        .hasRole("CUSTOMER")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/appointments/me")
+                        .hasRole("CUSTOMER")
+                        .requestMatchers(HttpMethod.POST, "/api/v1/appointments/*/cancel")
+                        .hasRole("CUSTOMER")
+                        .requestMatchers(
+                                HttpMethod.GET,
+                                "/api/v1/appointments/*/consultation",
+                                "/api/v1/appointments/*/messages",
+                                "/api/v1/appointments/*/feedback")
+                        .hasRole("CUSTOMER")
+                        .requestMatchers(
+                                HttpMethod.POST,
+                                "/api/v1/appointments/*/messages",
+                                "/api/v1/appointments/*/feedback",
+                                "/api/v1/customer/feedback")
+                        .hasRole("CUSTOMER")
+                        .requestMatchers("/ws", "/ws/**", "/ws-sockjs", "/ws-sockjs/**")
+                        .permitAll()
+                        .requestMatchers(
+                                HttpMethod.GET,
+                                "/api/v1/customers/me/profile")
+                        .hasRole("CUSTOMER")
+                        .requestMatchers(
+                                HttpMethod.PUT,
+                                "/api/v1/customers/me/profile")
+                        .hasRole("CUSTOMER")
+                        .requestMatchers(
+                                HttpMethod.GET,
+                                "/api/v1/doctor/sessions/*/appointments")
+                        .hasRole("DOCTOR")
+                        .requestMatchers(
+                                HttpMethod.PATCH,
+                                "/api/v1/doctor/appointments/*/status")
+                        .hasRole("DOCTOR")
+                        .requestMatchers("/api/v1/manager/**")
+                        .hasRole("MANAGER")
+                        .requestMatchers("/api/v1/notifications", "/api/v1/notifications/**")
+                        .hasAnyRole("ADMIN", "CUSTOMER", "DOCTOR", "MANAGER")
                         .requestMatchers(HttpMethod.POST, "/api/v1/admin/staff-accounts")
                         .hasRole("ADMIN")
                         .requestMatchers(
@@ -70,13 +120,13 @@ public class SecurityConfig {
                         .sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .exceptionHandling(exceptions -> exceptions
                         .authenticationEntryPoint((request, response, exception) -> {
-                            if (isStaffAccountRequest(request)) {
+                            if (requiresNoStoreError(request)) {
                                 response.setHeader("Cache-Control", "no-store");
                             }
                             response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
                         })
                         .accessDeniedHandler((request, response, exception) -> {
-                            if (isStaffAccountRequest(request)) {
+                            if (requiresNoStoreError(request)) {
                                 response.setHeader("Cache-Control", "no-store");
                             }
                             response.setStatus(HttpServletResponse.SC_FORBIDDEN);
@@ -89,9 +139,11 @@ public class SecurityConfig {
         return http.build();
     }
 
-    private static boolean isStaffAccountRequest(HttpServletRequest request) {
+    private static boolean requiresNoStoreError(HttpServletRequest request) {
         String path = request.getRequestURI();
         return path != null
-                && path.startsWith("/api/v1/admin/staff-accounts");
+                && (path.startsWith("/api/v1/admin/staff-accounts")
+                        || path.startsWith("/api/v1/manager")
+                        || path.startsWith("/api/v1/notifications"));
     }
 }

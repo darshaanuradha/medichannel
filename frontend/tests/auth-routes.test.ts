@@ -161,24 +161,35 @@ describe("authentication routes", () => {
     const fetchMock = vi.fn<typeof fetch>();
     vi.stubGlobal("fetch", fetchMock);
 
+    const registrationPayload = JSON.stringify({
+      fullName: "Synthetic Patient",
+      nic: "912345678V",
+      dateOfBirth: "1991-05-14",
+      gender: "FEMALE",
+      phone: "0771234567",
+      email: "test@example.invalid",
+      address: "12 Sample Road, Colombo",
+      password: "Synthetic-Password1",
+    });
+
     const crossOrigin = await routes.register.POST(request("/api/v1/auth/register", "POST", {
       origin: "http://attacker.invalid",
       csrfCookie: CSRF_TOKEN,
       csrfHeader: CSRF_TOKEN,
-      body: JSON.stringify({ email: "test@example.invalid", password: "synthetic" }),
+      body: registrationPayload,
       contentType: "application/json",
     }));
     const mismatchedToken = await routes.register.POST(request("/api/v1/auth/register", "POST", {
       origin: "http://localhost",
       csrfCookie: CSRF_TOKEN,
       csrfHeader: "B".repeat(43),
-      body: JSON.stringify({ email: "test@example.invalid", password: "synthetic" }),
+      body: registrationPayload,
       contentType: "application/json",
     }));
     const missingOrigin = await routes.register.POST(request("/api/v1/auth/register", "POST", {
       csrfCookie: CSRF_TOKEN,
       csrfHeader: CSRF_TOKEN,
-      body: JSON.stringify({ email: "test@example.invalid", password: "synthetic" }),
+      body: registrationPayload,
       contentType: "application/json",
     }));
 
@@ -195,7 +206,16 @@ describe("authentication routes", () => {
 
     const response = await routes.register.POST(validPost(
       "/api/v1/auth/register",
-      JSON.stringify({ email: "test@example.invalid", password: "synthetic" }),
+      JSON.stringify({
+        fullName: "Synthetic Patient",
+        nic: "912345678V",
+        dateOfBirth: "1991-05-14",
+        gender: "FEMALE",
+        phone: "0771234567",
+        email: "test@example.invalid",
+        address: "12 Sample Road, Colombo",
+        password: "Synthetic-Password1",
+      }),
     ));
 
     expect(response.status).toBe(201);

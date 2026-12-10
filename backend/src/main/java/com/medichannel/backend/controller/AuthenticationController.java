@@ -7,6 +7,7 @@ import com.medichannel.backend.dto.RegistrationRequest;
 import com.medichannel.backend.exception.PasswordComplexityException;
 import com.medichannel.backend.security.JwtAuthenticationDetails;
 import com.medichannel.backend.service.AuthenticationService;
+import com.medichannel.backend.service.CustomerRegistrationService;
 import com.medichannel.backend.service.RevokedTokenService;
 import com.medichannel.backend.service.UserCreationService;
 import jakarta.validation.Valid;
@@ -30,18 +31,20 @@ public class AuthenticationController {
     private static final String INVALID_CREDENTIALS_MESSAGE = "Invalid email or password";
     private static final String INVALID_REGISTRATION_MESSAGE = "Invalid registration request";
     private static final String REGISTRATION_CONFLICT_MESSAGE = "Registration could not be completed";
+    private static final String PASSWORD_COMPLEXITY_MESSAGE =
+            "Password must be at least 8 characters and contain a letter, a number, and a symbol";
 
     private final AuthenticationService authenticationService;
     private final RevokedTokenService revokedTokenService;
-    private final UserCreationService userCreationService;
+    private final CustomerRegistrationService customerRegistrationService;
 
     public AuthenticationController(
             AuthenticationService authenticationService,
             RevokedTokenService revokedTokenService,
-            UserCreationService userCreationService) {
+            CustomerRegistrationService customerRegistrationService) {
         this.authenticationService = authenticationService;
         this.revokedTokenService = revokedTokenService;
-        this.userCreationService = userCreationService;
+        this.customerRegistrationService = customerRegistrationService;
     }
 
     @PostMapping("/login")
@@ -51,7 +54,7 @@ public class AuthenticationController {
 
     @PostMapping("/register")
     public ResponseEntity<Void> register(@Valid @RequestBody RegistrationRequest request) {
-        userCreationService.createUser(request.email(), request.password(), "CUSTOMER");
+        customerRegistrationService.registerCustomer(request);
         return ResponseEntity.status(HttpStatus.CREATED).build();
     }
 
@@ -104,16 +107,21 @@ public class AuthenticationController {
                 .body(Map.of("error", "Invalid request"));
     }
 
-    @ExceptionHandler(UserCreationService.DuplicateEmailException.class)
+    @ExceptionHandler({
+        UserCreationService.DuplicateEmailException.class,
+        CustomerRegistrationService.DuplicateNicException.class
+    })
     ResponseEntity<Map<String, String>> handleDuplicateRegistration() {
         return ResponseEntity.status(HttpStatus.CONFLICT)
                 .body(Map.of("error", REGISTRATION_CONFLICT_MESSAGE));
     }
 
     @ExceptionHandler(PasswordComplexityException.class)
-    ResponseEntity<Map<String, String>> handleRegistrationPasswordValidation() {
+    ResponseEntity<Map<String, Object>> handleRegistrationPasswordValidation() {
         return ResponseEntity.badRequest()
-                .body(Map.of("error", INVALID_REGISTRATION_MESSAGE));
+                .body(Map.of(
+                        "error", INVALID_REGISTRATION_MESSAGE,
+                        "fieldErrors", Map.of("password", PASSWORD_COMPLEXITY_MESSAGE)));
     }
 
     @ExceptionHandler(RuntimeException.class)

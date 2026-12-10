@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import NotificationBell from "@/components/NotificationBell";
 import type { CurrentUser } from "@/lib/auth-contract";
 import { submitAuthRequest } from "@/lib/auth-client";
 
@@ -57,13 +58,7 @@ export default function Header({
 
             <div className="topbar-actions">
 
-                <button
-                    className="notification-button"
-                    aria-label="Notifications"
-                >
-                    ♧
-                    <span className="notification-dot"></span>
-                </button>
+                <NotificationBell userId={user.userId} />
 
                 <div className="topbar-profile">
 
