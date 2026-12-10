@@ -232,6 +232,47 @@ public interface SessionRepository extends JpaRepository<Session, Long> {
     Optional<SessionDetailsProjection> findDetailsById(
             @Param("sessionId") Long sessionId);
 
+    @Query("""
+            select session
+            from Session session
+            where session.status <> 'CANCELLED'
+              and session.sessionDate >= :fromDate
+              and session.sessionDate <= :toDate
+              and (:doctorFilter = false or session.doctorId = :doctorId)
+            order by session.doctorId asc, session.sessionDate asc, session.startTime asc, session.id asc
+            """)
+    List<Session> findNonCancelledSessionsInRange(
+            @Param("fromDate") LocalDate fromDate,
+            @Param("toDate") LocalDate toDate,
+            @Param("doctorFilter") boolean doctorFilter,
+            @Param("doctorId") long doctorId);
+
+    @Query(value = """
+            SELECT a.session_id AS "sessionId",
+                   COUNT(*) FILTER (WHERE a.status <> 'CANCELLED') AS "bookedCount",
+                   COUNT(*) FILTER (WHERE a.status IN ('BOOKED', 'ARRIVED', 'IN_CONSULTATION')) AS "activeCount",
+                   COUNT(*) FILTER (WHERE a.status = 'COMPLETED') AS "completedCount",
+                   COUNT(*) FILTER (WHERE a.status = 'NO_SHOW') AS "noShowCount"
+            FROM public.appointments a
+            WHERE a.session_id IN (:sessionIds)
+            GROUP BY a.session_id
+            """, nativeQuery = true)
+    List<SessionAppointmentLoadProjection> findAppointmentLoadCountsBySessionIds(
+            @Param("sessionIds") Collection<Long> sessionIds);
+
+    interface SessionAppointmentLoadProjection {
+
+        Long getSessionId();
+
+        Long getBookedCount();
+
+        Long getActiveCount();
+
+        Long getCompletedCount();
+
+        Long getNoShowCount();
+    }
+
     interface SessionDetailsProjection {
 
         Long getSessionId();
