@@ -44,9 +44,8 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 
 /**
  * AD-06 role matrix: every ADMIN account operation against every caller type, plus
- * clinical-path denial for ADMIN. Clinical controllers do not exist yet, so the clinical
- * cases guard the deny-by-default rule: they must keep failing for ADMIN once those
- * modules add their own security rules.
+ * clinical-path denial for ADMIN on planned paths that have no controller here yet (the
+ * deny-by-default rule). Real clinical endpoints are covered by AdminClinicalPrivacyTest.
  */
 @WebMvcTest(controllers = AdminAccountController.class)
 @Import(SecurityConfig.class)

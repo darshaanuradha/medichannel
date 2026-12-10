@@ -292,22 +292,32 @@ Event written for each action above; no sensitive field in stored rows or respon
 
 ---
 
-## 4. Pending Team Lead dependencies
+## 4. Team Lead permissions needed
 
-| Item | TL task | What is needed |
-|---|---|---|
-| Account API contract (fields, statuses, paging, endpoint names) | TL-01 | Approve or adjust the proposed `/api/v1/admin/accounts` endpoints |
-| `SecurityConfig.java` ADMIN rules | TL-02 | Review the edit outside ADMIN ownership (high merge-conflict risk) |
-| JWT remains valid after deactivation until it expires | TL-02 | Decide on token revocation or an active-account check |
-| A 403 turns into 401 in the running server (`/error` re-dispatch) | TL-02 | Permit `/error` so refused users get 403 and are not logged out by the frontend |
-| `UserRepository.java` finders | Shared/TL | Review the added query methods (medium merge-conflict risk) |
-| `server-bff.ts` allow-list and query support | TL-04 | Review the edit outside ADMIN ownership |
-| Self and last-ADMIN safeguards | TL-01 | Confirm these rules match the intended policy |
-| Email search on the account list | TL-01/02 | Decide; emails are encrypted, so the list has no email search |
-| Audit trail for account actions | TL-01/02/03 | Needed for AD-02 completeness and AD-04 |
-| AD-03 reset and first-login proposal | TL-01/02/03 | Approve the endpoints, the 24-hour expiry, the 403 `PASSWORD_CHANGE_REQUIRED` login response and the V6 migration |
-| AD-03 changes to shared auth files | TL-02/TL-04 | Review the edits to `AuthenticationService`, `AuthenticationController`, `User`, `UserCreationService` (the password check is now public), `auth-client.ts`, `auth-contract.ts`, the login page and the login BFF route |
-| Sessions stay valid after a password reset | TL-02 | Same per-user token revocation decision as deactivation |
+**Updated:** 2026-12-10. Items 1–3 block the merge into `dev`, so they come first.
+
+### Blocking
+| # | Item | Who | Permission needed |
+|---|---|---|---|
+| 1 | Migration numbers | TL-03 | Decide who renumbers the two `V6` files on this branch, and the `V7` files that will clash after merging `dev`. Approve the ADMIN migrations `V10` (password reset) and `V11` (audit log protection). |
+| 2 | Java version | All TLs | Choose 21 (this branch) or 25 (`dev`). |
+| 3 | Duplicate account APIs | TL-01 | Keep `/api/v1/admin/accounts` (AD-01–03), `/api/v1/admin/staff-accounts` (`1271476`), or both. |
+
+### Approval of completed work
+| # | Item | Who | Permission needed |
+|---|---|---|---|
+| 4 | Admin APIs | TL-01 | Approve the account, password reset, audit and overview endpoints, and the rule that an ADMIN cannot deactivate their own account or the last active ADMIN. |
+| 5 | Password reset rules | TL-01/02, maintainer | Approve: the ADMIN sees the temporary password once and passes it on; it expires after 24 hours and must be changed at first login (login returns 403 `PASSWORD_CHANGE_REQUIRED`). |
+| 6 | Audit contents | TL-01/02 | Approve the recorded events and fields (no personal or clinical data), and set the retention period (proposal: 1 year). |
+| 7 | Backend shared files edited | TL-02, file owners | Review `SecurityConfig`, `AuthenticationService`, `AuthenticationController`, `User`, `UserRepository`, `UserCreationService` and `AuditLog`. |
+| 8 | Frontend shared files edited | TL-04, file owners | Review `server-bff.ts`, `auth-client.ts`, `auth-contract.ts`, the login page and the login BFF route. |
+
+### Decisions on open issues
+| # | Item | Who | Permission needed |
+|---|---|---|---|
+| 9 | A 403 turns into 401 in the running server | TL-02 | Permit `/error` in `SecurityConfig`, so refused users get 403 and are not logged out by the frontend. |
+| 10 | Existing sessions | TL-02 | Decide whether deactivating an account or resetting its password ends its sessions immediately. |
+| 11 | Email search | TL-01/02 | Emails are encrypted: decide whether the account list supports exact-email search or none. |
 
 ---
 
