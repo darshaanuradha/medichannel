@@ -44,8 +44,6 @@ async function apiRequest<T>(
     const requestHeaders = new Headers(headers);
     if (hasBody && !requestHeaders.has("Content-Type")) {
         requestHeaders.set("Content-Type", "application/json");
-    } else if (!hasBody && method !== "POST" && !requestHeaders.has("Content-Type")) {
-        requestHeaders.set("Content-Type", "application/json");
     }
 
     const response = await fetch(`${API_URL}${endpoint}`, {
@@ -99,10 +97,11 @@ export function apiPut<T>(endpoint: string, data: unknown): Promise<T> {
     });
 }
 
-export function apiPatch<T>(endpoint: string, data: unknown): Promise<T> {
+export function apiPatch<T>(endpoint: string, data?: unknown): Promise<T> {
+    const body = data === undefined ? undefined : JSON.stringify(data);
     return apiRequest<T>(endpoint, {
         method: "PATCH",
-        body: JSON.stringify(data),
+        body,
     });
 }
 

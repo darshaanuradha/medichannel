@@ -93,10 +93,20 @@ async function forward(
       && path[0] === "appointments"
       && path.length === 3
       && path[2] === "cancel";
-    if (!bodylessCancellation
-      && !request.headers.get("content-type")?.toLowerCase().startsWith("application/json")) {
-      return noStoreJson({ error: "JSON request body required" }, 415);
-    }
+    const bodylessManagerArrive = method === "PATCH"
+      && path[0] === "manager"
+      && path.length === 4
+      && path[1] === "appointments"
+      && /^[1-9]\d{0,18}$/.test(path[2])
+      && path[3] === "arrive";
+    const optionalBodyManagerSessionCancel = method === "PATCH"
+      && path[0] === "manager"
+      && path.length === 4
+      && path[1] === "sessions"
+      && /^[1-9]\d{0,18}$/.test(path[2])
+      && path[3] === "cancel";
+    const mustBeEmpty = bodylessCancellation || bodylessManagerArrive;
+
     const bodyResult = await readBoundedRequestBytes(request, 16_384);
     if ("error" in bodyResult) {
       return bodyResult.error;
@@ -107,11 +117,16 @@ async function forward(
     } catch {
       return noStoreJson({ error: "Request body is not valid UTF-8" }, 400);
     }
-    if (bodylessCancellation) {
+    if (mustBeEmpty) {
       if (requestBody.length > 0) {
         return noStoreJson({ error: "This request must not include a body" }, 400);
       }
+    } else if (optionalBodyManagerSessionCancel && requestBody.length === 0) {
+      // Allow bodyless PATCH /api/v1/manager/sessions/{id}/cancel when no reason is supplied.
     } else {
+      if (!request.headers.get("content-type")?.toLowerCase().startsWith("application/json")) {
+        return noStoreJson({ error: "JSON request body required" }, 415);
+      }
       if (requestBody.length === 0) {
         return noStoreJson({ error: "JSON request body required" }, 400);
       }
@@ -119,8 +134,6 @@ async function forward(
       if (!isValidBookingBody(path, method, body)) {
         return noStoreJson({ error: "Invalid request body" }, 400);
       }
-    }
-    if (!bodylessCancellation) {
       headers["Content-Type"] = "application/json";
     }
   }
@@ -231,6 +244,39 @@ function isAllowedApiRequest(
     && path[0] === "manager"
     && path[1] === "doctors"
     && path[2] === "eligible-users";
+  const managerSessionsCollection = path.length === 2
+    && path[0] === "manager"
+    && path[1] === "sessions";
+  const managerSessionResource = path.length === 3
+    && path[0] === "manager"
+    && path[1] === "sessions"
+    && /^[1-9]\d{0,18}$/.test(path[2]);
+  const managerSessionAction = path.length === 4
+    && path[0] === "manager"
+    && path[1] === "sessions"
+    && /^[1-9]\d{0,18}$/.test(path[2])
+    && (path[3] === "delay" || path[3] === "cancel");
+  const managerAppointmentsCollection = path.length === 2
+    && path[0] === "manager"
+    && path[1] === "appointments";
+  const managerWalkInAppointment = path.length === 3
+    && path[0] === "manager"
+    && path[1] === "appointments"
+    && path[2] === "walk-in";
+  const managerAppointmentArrive = path.length === 4
+    && path[0] === "manager"
+    && path[1] === "appointments"
+    && /^[1-9]\d{0,18}$/.test(path[2])
+    && path[3] === "arrive";
+  const managerAppointmentPayment = path.length === 4
+    && path[0] === "manager"
+    && path[1] === "appointments"
+    && /^[1-9]\d{0,18}$/.test(path[2])
+    && path[3] === "payment";
+  const managerReports = path.length === 3
+    && path[0] === "manager"
+    && path[1] === "reports"
+    && (path[2] === "daily-revenue" || path[2] === "doctor-load");
 
   return (collectionPath && (method === "GET" || method === "POST"))
     || (resourcePath && (method === "GET" || method === "PUT" || method === "DELETE"))
@@ -246,7 +292,15 @@ function isAllowedApiRequest(
     || (managerReferenceCollection && (method === "GET" || method === "POST"))
     || (managerReferenceResource && method === "PUT")
     || (managerReferenceStatus && method === "PATCH")
-    || (managerEligibleDoctors && method === "GET");
+    || (managerEligibleDoctors && method === "GET")
+    || (managerSessionsCollection && (method === "GET" || method === "POST"))
+    || (managerSessionResource && method === "PUT")
+    || (managerSessionAction && method === "PATCH")
+    || (managerAppointmentsCollection && method === "GET")
+    || (managerWalkInAppointment && method === "POST")
+    || (managerAppointmentArrive && method === "PATCH")
+    || (managerAppointmentPayment && method === "POST")
+    || (managerReports && method === "GET");
 }
 
 function isValidBookingBody(
@@ -287,7 +341,11 @@ function isValidBookingBody(
     return false;
   }
   if (isManagerJsonBody) {
-    return Object.keys(value).length > 0;
+    const isCancelSession = method === "PATCH"
+      && path.length === 4
+      && path[1] === "sessions"
+      && path[3] === "cancel";
+    return isCancelSession || Object.keys(value).length > 0;
   }
   const request = value as Record<string, unknown>;
   const keys = Object.keys(request);

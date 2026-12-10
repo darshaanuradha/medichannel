@@ -52,14 +52,29 @@ export const navigationConfig: Record<UserRole, NavigationItem[]> = {
             icon: "⌂",
         },
         {
-            label: "Appointments",
+            label: "Rooms",
+            href: "/staff/rooms",
+            icon: "◫",
+        },
+        {
+            label: "Doctors",
+            href: "/staff/doctors",
+            icon: "⚕",
+        },
+        {
+            label: "Sessions",
+            href: "/staff/sessions",
+            icon: "◷",
+        },
+        {
+            label: "Reception",
             href: "/staff/appointments",
             icon: "▣",
         },
         {
-            label: "Patients",
-            href: "/staff/patients",
-            icon: "♙",
+            label: "Reports",
+            href: "/staff/reports",
+            icon: "▤",
         },
     ],
 
