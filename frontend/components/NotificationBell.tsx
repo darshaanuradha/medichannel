@@ -14,7 +14,7 @@ import {
 } from "@/lib/realtime-client";
 
 interface NotificationBellProps {
-    userId: number;
+    userId: number | string;
 }
 
 function formatColomboTimestamp(isoString: string): string {
@@ -46,6 +46,7 @@ function notificationTypeLabel(type: string): { text: string; toneClass: string 
 }
 
 export default function NotificationBell({ userId }: NotificationBellProps) {
+    const normalizedUserId = String(userId).trim();
     const containerRef = useRef<HTMLDivElement | null>(null);
     const [open, setOpen] = useState(false);
     const [unreadOnly, setUnreadOnly] = useState(false);
@@ -83,7 +84,7 @@ export default function NotificationBell({ userId }: NotificationBellProps) {
 
     useEffect(() => {
         void loadFeed(unreadOnly);
-    }, [loadFeed, unreadOnly, userId]);
+    }, [loadFeed, unreadOnly, normalizedUserId]);
 
     useEffect(() => {
         const stopStateListener =
@@ -106,7 +107,7 @@ export default function NotificationBell({ userId }: NotificationBellProps) {
             stopNotifications();
             stopStateListener();
         };
-    }, [unreadOnly, userId]);
+    }, [unreadOnly, normalizedUserId]);
 
     useEffect(() => {
         if (!liveBanner) {
@@ -201,7 +202,11 @@ export default function NotificationBell({ userId }: NotificationBellProps) {
     }, [unreadCount]);
 
     return (
-        <div ref={containerRef} className="relative">
+        <div
+            ref={containerRef}
+            className="relative"
+            data-user-id={normalizedUserId}
+        >
             <button
                 type="button"
                 className="notification-button cursor-pointer rounded-lg p-1.5 text-slate-700 hover:bg-slate-100"
@@ -235,13 +240,15 @@ export default function NotificationBell({ userId }: NotificationBellProps) {
                     <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9" />
                     <path d="M10 21h4" />
                 </svg>
-                {visibleBadgeCount && (
+                {visibleBadgeCount ? (
                     <span
-                        className="absolute -right-1 -top-1 inline-flex min-w-[18px] items-center justify-center rounded-full bg-rose-600 px-1 text-[10px] font-bold leading-[18px] text-white"
+                        className="notification-dot !h-auto !w-auto min-w-[18px] -right-1 -top-1 inline-flex items-center justify-center rounded-full bg-rose-600 px-1 text-[10px] font-bold leading-[18px] text-white"
                         data-testid="notification-unread-badge"
                     >
                         {visibleBadgeCount}
                     </span>
+                ) : (
+                    <span className="notification-dot hidden" aria-hidden="true" />
                 )}
             </button>
 

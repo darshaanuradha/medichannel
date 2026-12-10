@@ -79,7 +79,11 @@ async function apiRequest<T>(
 }
 
 export function apiGet<T>(endpoint: string): Promise<T> {
-    return apiRequest<T>(endpoint);
+    return apiRequest<T>(endpoint, {
+        headers: {
+            "Content-Type": "application/json",
+        },
+    });
 }
 
 export function apiPost<T>(endpoint: string, data?: unknown): Promise<T> {
