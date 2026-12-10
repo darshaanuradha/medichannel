@@ -228,7 +228,6 @@ function allowedBackendQueryKeys(path: string): Set<string> | null {
     return new Set(["doctorId", "specialisationId", "date", "type", "page", "size"]);
   }
   if (path === "appointments/me"
-    || path === "doctor/sessions"
     || /^doctor\/sessions\/[1-9]\d{0,18}\/appointments$/.test(path)) {
     return new Set(["page", "size"]);
   }
@@ -592,10 +591,17 @@ export function safeBackendFailure(status: number, retryAfter: string | null = n
     return noStoreJson({ error: "Requested resource was not found" }, 404);
   }
   if (status === 409) {
-    return NextResponse.json({ error: "The request conflicts with the current state" }, { status: 409 });
+    return noStoreJson({ error: "Request could not be completed" }, 409);
+  }
+  if (status === 429) {
+    const headers = retryAfter ? { "Retry-After": retryAfter } : undefined;
+    return noStoreJson({ error: "Too many requests" }, 429, headers);
+  }
+  if (status === 503) {
+    return noStoreJson({ error: "Staff account operation is temporarily unavailable" }, 503);
   }
 
-  return NextResponse.json({ error: "The request could not be completed" }, { status: 502 });
+  return noStoreJson({ error: "Staff account operation is unavailable" }, 502);
 }
 
 function tokensMatch(left: string, right: string): boolean {

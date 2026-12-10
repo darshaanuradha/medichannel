@@ -204,12 +204,14 @@ class AdminAuthorizationMatrixTest {
                 Arguments.of("GET", "/api/v1/chats/1/messages"),
                 Arguments.of("GET", "/api/v1/customers/me/profile"),
                 Arguments.of("GET", "/api/v1/customers/me/dashboard"),
-                Arguments.of("GET", "/api/v1/notifications/me"),
+                Arguments.of("GET", "/api/v1/appointments/1/consultation"),
+                Arguments.of("GET", "/api/v1/appointments/1/messages"),
+                Arguments.of("GET", "/api/v1/appointments/1/feedback"),
                 Arguments.of("POST", "/api/v1/appointments"),
                 Arguments.of("POST", "/api/v1/prescriptions"),
                 Arguments.of("POST", "/api/v1/clinical-notes"),
-                Arguments.of("GET", "/ws"),
-                Arguments.of("GET", "/ws/info"));
+                Arguments.of("GET", "/api/v1/doctor/sessions/1/appointments/1/consultation"),
+                Arguments.of("GET", "/api/v1/doctor/sessions/1/appointments/1/messages"));
     }
 
     @ParameterizedTest

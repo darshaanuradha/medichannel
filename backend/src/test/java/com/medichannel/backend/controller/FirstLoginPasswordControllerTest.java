@@ -17,6 +17,7 @@ import com.medichannel.backend.repository.UserRepository;
 import com.medichannel.backend.dto.LoginRequest;
 import com.medichannel.backend.exception.PasswordComplexityException;
 import com.medichannel.backend.service.AuthenticationService;
+import com.medichannel.backend.service.CustomerRegistrationService;
 import com.medichannel.backend.service.JwtService;
 import com.medichannel.backend.service.RevokedTokenService;
 import com.medichannel.backend.service.StaffPasswordService;
@@ -60,6 +61,9 @@ class FirstLoginPasswordControllerTest {
 
     @MockitoBean
     private UserCreationService userCreationService;
+
+    @MockitoBean
+    private CustomerRegistrationService customerRegistrationService;
 
     @MockitoBean
     private JwtService jwtService;

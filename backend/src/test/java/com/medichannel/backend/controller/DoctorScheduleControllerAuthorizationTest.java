@@ -10,6 +10,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.medichannel.backend.config.SecurityConfig;
 import com.medichannel.backend.dto.PageResponse;
+import com.medichannel.backend.entity.AccountStatus;
+import com.medichannel.backend.repository.AuthenticatedUserView;
+import com.medichannel.backend.repository.UserRepository;
 import com.medichannel.backend.service.DoctorConsultationService;
 import com.medichannel.backend.service.DoctorQueueService;
 import com.medichannel.backend.service.DoctorScheduleService;
@@ -19,6 +22,7 @@ import com.nimbusds.jwt.JWTClaimsSet;
 import java.time.Instant;
 import java.util.Date;
 import java.util.List;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -61,6 +65,9 @@ class DoctorScheduleControllerAuthorizationTest {
     @MockitoBean
     private UserDetailsService userDetailsService;
 
+    @MockitoBean
+    private UserRepository userRepository;
+
     @Test
     void sessionListRequiresAuthentication() throws Exception {
         mockMvc.perform(get("/api/v1/doctor/sessions"))
@@ -70,8 +77,7 @@ class DoctorScheduleControllerAuthorizationTest {
     @Test
     void sessionListRejectsNonDoctorRoles() throws Exception {
         String token = "synthetic-CUSTOMER";
-        when(jwtService.validateToken(token)).thenReturn(claims("CUSTOMER"));
-        when(revokedTokenService.isRevoked("synthetic-jti")).thenReturn(false);
+        stubActiveUser(token, "CUSTOMER");
 
         mockMvc.perform(get("/api/v1/doctor/sessions")
                         .header("Authorization", "Bearer " + token))
@@ -81,8 +87,7 @@ class DoctorScheduleControllerAuthorizationTest {
     @Test
     void sessionListAllowsDoctorRole() throws Exception {
         String token = "synthetic-DOCTOR";
-        when(jwtService.validateToken(token)).thenReturn(claims("DOCTOR"));
-        when(revokedTokenService.isRevoked("synthetic-jti")).thenReturn(false);
+        stubActiveUser(token, "DOCTOR");
         when(doctorScheduleService.listSessions(anyLong(), anyInt(), anyInt()))
                 .thenReturn(new PageResponse<>(List.of(), 0, 20, 0, 0));
 
@@ -94,21 +99,19 @@ class DoctorScheduleControllerAuthorizationTest {
     @Test
     void nonNumericSessionIdReturnsGenericBadRequest() throws Exception {
         String token = "synthetic-DOCTOR";
-        when(jwtService.validateToken(token)).thenReturn(claims("DOCTOR"));
-        when(revokedTokenService.isRevoked("synthetic-jti")).thenReturn(false);
+        stubActiveUser(token, "DOCTOR");
 
         mockMvc.perform(get("/api/v1/doctor/sessions/not-a-number/appointments")
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.error").value("Invalid request parameter"));
+                .andExpect(jsonPath("$.error").value("Invalid request parameters"));
     }
 
     @Test
     void queueActionsAreForDoctorsOnly() throws Exception {
         for (String role : List.of("CUSTOMER", "MANAGER", "ADMIN")) {
             String token = "synthetic-" + role;
-            when(jwtService.validateToken(token)).thenReturn(claims(role));
-            when(revokedTokenService.isRevoked("synthetic-jti")).thenReturn(false);
+            stubActiveUser(token, role);
 
             mockMvc.perform(post("/api/v1/doctor/sessions/7/call-next")
                             .header("Authorization", "Bearer " + token))
@@ -123,8 +126,7 @@ class DoctorScheduleControllerAuthorizationTest {
     void consultationNotesAndChatAreNotReadableByManagerOrAdmin() throws Exception {
         for (String role : List.of("MANAGER", "ADMIN")) {
             String token = "synthetic-" + role;
-            when(jwtService.validateToken(token)).thenReturn(claims(role));
-            when(revokedTokenService.isRevoked("synthetic-jti")).thenReturn(false);
+            stubActiveUser(token, role);
 
             mockMvc.perform(get("/api/v1/doctor/sessions/7/appointments/9/consultation")
                             .header("Authorization", "Bearer " + token))
@@ -138,12 +140,18 @@ class DoctorScheduleControllerAuthorizationTest {
     @Test
     void queueActionAllowsDoctorRole() throws Exception {
         String token = "synthetic-DOCTOR";
-        when(jwtService.validateToken(token)).thenReturn(claims("DOCTOR"));
-        when(revokedTokenService.isRevoked("synthetic-jti")).thenReturn(false);
+        stubActiveUser(token, "DOCTOR");
 
         mockMvc.perform(post("/api/v1/doctor/sessions/7/call-next")
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk());
+    }
+
+    private void stubActiveUser(String token, String role) throws Exception {
+        when(jwtService.validateToken(token)).thenReturn(claims(role));
+        when(revokedTokenService.isRevoked("synthetic-jti")).thenReturn(false);
+        when(userRepository.findAuthenticationViewById(42L))
+                .thenReturn(Optional.of(new AuthenticatedUserView(role, AccountStatus.ACTIVE)));
     }
 
     private static JWTClaimsSet claims(String role) {
