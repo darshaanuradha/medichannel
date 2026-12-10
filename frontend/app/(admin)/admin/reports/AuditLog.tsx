@@ -1,0 +1,244 @@
+"use client";
+
+import { FormEvent, useCallback, useEffect, useState } from "react";
+import { apiGet } from "@/lib/api";
+import {
+  AUDIT_ACTIONS,
+  auditActionLabel,
+  type AdminAuditEventPage,
+} from "@/lib/admin-audit";
+import styles from "../users/accounts.module.css";
+
+/*
+ * AD-04 (proposed — pending TL-01/TL-02 approval): read-only ADMIN audit log.
+ * Shows operational metadata only: when, who (account id), what, and which account.
+ * No names, emails, credentials or clinical content are requested or shown.
+ */
+
+const PAGE_SIZE = 20;
+const ID = /^[1-9]\d{0,18}$/;
+
+type Filters = {
+  action: string;
+  actorId: string;
+  targetId: string;
+  fromDate: string;
+  toDate: string;
+};
+
+const EMPTY_FILTERS: Filters = { action: "", actorId: "", targetId: "", fromDate: "", toDate: "" };
+
+/** Builds the BFF query. Dates are local calendar days; "to" includes the whole day. */
+export function auditEventsEndpoint(filters: Filters, page: number): string | null {
+  const query = new URLSearchParams({ page: String(page), size: String(PAGE_SIZE) });
+  if (filters.action) query.set("action", filters.action);
+  for (const key of ["actorId", "targetId"] as const) {
+    const value = filters[key].trim();
+    if (value) {
+      if (!ID.test(value)) return null;
+      query.set(key, value);
+    }
+  }
+  if (filters.targetId.trim()) query.set("targetType", "USER");
+
+  const from = filters.fromDate ? startOfLocalDay(filters.fromDate, 0) : null;
+  const to = filters.toDate ? startOfLocalDay(filters.toDate, 1) : null;
+  if ((filters.fromDate && !from) || (filters.toDate && !to)) return null;
+  if (from && to && from > to) return null;
+  if (from) query.set("from", from.toISOString());
+  if (to) query.set("to", to.toISOString());
+  return `/admin/audit-events?${query.toString()}`;
+}
+
+function startOfLocalDay(value: string, addDays: number): Date | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!match) return null;
+  const date = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]) + addDays);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+function formatTime(value: string): string {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? "—" : date.toLocaleString();
+}
+
+export default function AuditLog() {
+  const [draft, setDraft] = useState<Filters>(EMPTY_FILTERS);
+  const [filters, setFilters] = useState<Filters>(EMPTY_FILTERS);
+  const [page, setPage] = useState(0);
+  const [events, setEvents] = useState<AdminAuditEventPage | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [filterError, setFilterError] = useState("");
+
+  const loadEvents = useCallback(async () => {
+    const endpoint = auditEventsEndpoint(filters, page);
+    if (!endpoint) return;
+    setLoading(true);
+    setError("");
+    try {
+      setEvents(await apiGet<AdminAuditEventPage>(endpoint));
+    } catch {
+      setEvents(null);
+      setError("Audit events could not be loaded. Please try again.");
+    } finally {
+      setLoading(false);
+    }
+  }, [filters, page]);
+
+  useEffect(() => {
+    void loadEvents();
+  }, [loadEvents]);
+
+  function applyFilters(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!auditEventsEndpoint(draft, 0)) {
+      setFilterError("Account ids must be positive numbers, and the start date must not be after the end date.");
+      return;
+    }
+    setFilterError("");
+    setPage(0);
+    setFilters({ ...draft });
+  }
+
+  function clearFilters() {
+    setFilterError("");
+    setDraft(EMPTY_FILTERS);
+    setPage(0);
+    setFilters(EMPTY_FILTERS);
+  }
+
+  const totalPages = events?.totalPages ?? 0;
+
+  return (
+    <section className="content-panel" aria-labelledby="audit-heading" aria-busy={loading}>
+      <div className={styles.listHeader}>
+        <h3 id="audit-heading">
+          Audit events{events ? ` (${events.totalElements})` : ""}
+        </h3>
+        <button
+          type="button"
+          className="secondary-button"
+          onClick={() => void loadEvents()}
+          disabled={loading}
+        >
+          Refresh
+        </button>
+      </div>
+
+      <form className={styles.filters} onSubmit={applyFilters} aria-label="Audit filters" noValidate>
+        <label className={styles.field}>
+          <span>Action</span>
+          <select
+            value={draft.action}
+            onChange={(event) => setDraft({ ...draft, action: event.target.value })}
+          >
+            <option value="">All actions</option>
+            {AUDIT_ACTIONS.map((action) => (
+              <option key={action} value={action}>{auditActionLabel(action)}</option>
+            ))}
+          </select>
+        </label>
+        <label className={styles.field}>
+          <span>By account #</span>
+          <input
+            inputMode="numeric"
+            value={draft.actorId}
+            onChange={(event) => setDraft({ ...draft, actorId: event.target.value })}
+            aria-invalid={filterError ? true : undefined}
+            aria-describedby={filterError ? "audit-filter-error" : undefined}
+          />
+        </label>
+        <label className={styles.field}>
+          <span>On account #</span>
+          <input
+            inputMode="numeric"
+            value={draft.targetId}
+            onChange={(event) => setDraft({ ...draft, targetId: event.target.value })}
+            aria-invalid={filterError ? true : undefined}
+            aria-describedby={filterError ? "audit-filter-error" : undefined}
+          />
+        </label>
+        <label className={styles.field}>
+          <span>From</span>
+          <input
+            type="date"
+            value={draft.fromDate}
+            onChange={(event) => setDraft({ ...draft, fromDate: event.target.value })}
+          />
+        </label>
+        <label className={styles.field}>
+          <span>To</span>
+          <input
+            type="date"
+            value={draft.toDate}
+            onChange={(event) => setDraft({ ...draft, toDate: event.target.value })}
+          />
+        </label>
+        <button type="submit" className="primary-button" disabled={loading}>Apply</button>
+        <button type="button" className="secondary-button" onClick={clearFilters} disabled={loading}>
+          Clear
+        </button>
+      </form>
+
+      {filterError && (
+        <p id="audit-filter-error" className={styles.error} role="alert">{filterError}</p>
+      )}
+      {error && <p className={styles.error} role="alert">{error}</p>}
+
+      {loading ? (
+        <p className={styles.hint} role="status">Loading audit events...</p>
+      ) : !events || events.items.length === 0 ? (
+        <p className={styles.hint}>{error ? "" : "No audit events match these filters."}</p>
+      ) : (
+        <div className={styles.tableWrap}>
+          <table className={styles.table}>
+            <caption className={styles.srOnly}>
+              Audit events, newest first, page {page + 1}{totalPages > 1 ? ` of ${totalPages}` : ""}
+            </caption>
+            <thead>
+              <tr>
+                <th scope="col">When</th>
+                <th scope="col">Action</th>
+                <th scope="col">By account</th>
+                <th scope="col">On account</th>
+              </tr>
+            </thead>
+            <tbody>
+              {events.items.map((item) => (
+                <tr key={item.id}>
+                  <td><time dateTime={item.occurredAt}>{formatTime(item.occurredAt)}</time></td>
+                  <td>{auditActionLabel(item.action)}</td>
+                  <td>{item.actorId ? `#${item.actorId}` : "Deleted account"}</td>
+                  <td>{item.targetId ? `#${item.targetId}` : "—"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {totalPages > 1 && (
+        <nav className={styles.pager} aria-label="Audit event pages">
+          <button
+            type="button"
+            className="secondary-button"
+            onClick={() => setPage((current) => Math.max(0, current - 1))}
+            disabled={loading || page === 0}
+          >
+            Previous
+          </button>
+          <span aria-live="polite">Page {page + 1} of {totalPages}</span>
+          <button
+            type="button"
+            className="secondary-button"
+            onClick={() => setPage((current) => current + 1)}
+            disabled={loading || page + 1 >= totalPages}
+          >
+            Next
+          </button>
+        </nav>
+      )}
+    </section>
+  );
+}

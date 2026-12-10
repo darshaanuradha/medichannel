@@ -144,11 +144,16 @@ function isAllowedBackendUrl(configuredUrl: string): boolean {
 function isAllowedBackendPath(path: string): boolean {
   return /^(?:auth\/(?:login|register|me|logout)|crud-tests(?:\/[1-9]\d{0,18})?|doctor\/sessions(?:\/[1-9]\d{0,18}\/appointments|\/[1-9]\d{0,18}\/(?:start|call-next|end)|\/[1-9]\d{0,18}\/appointments\/[1-9]\d{0,18}\/(?:arrive|complete|no-show|consultation|consultation\/history|messages))?)$/.test(path)
     // AD-05 (proposed — pending TL-04 review): ADMIN account administration paths.
-    || /^admin\/accounts(?:\/[1-9]\d{0,18}\/(?:activate|deactivate))?$/.test(path);
+    // AD-03 (proposed — pending TL-04 review): reset-password and first-login password change.
+    || /^admin\/accounts(?:\/[1-9]\d{0,18}\/(?:activate|deactivate|reset-password))?$/.test(path)
+    || path === "auth/first-login-password"
+    // AD-04 (proposed — pending TL-04 review): read-only ADMIN audit log and system overview.
+    || path === "admin/audit-events"
+    || path === "admin/system-overview";
 }
 
-// AD-05 (proposed — pending TL-04 review): the only backend path that may carry a query string.
-const QUERY_ALLOWED_BACKEND_PATH = "admin/accounts";
+// AD-05/AD-04 (proposed — pending TL-04 review): the only backend paths that may carry a query string.
+const QUERY_ALLOWED_BACKEND_PATHS = new Set(["admin/accounts", "admin/audit-events"]);
 
 export async function requestBackend(
   path: string,
@@ -159,7 +164,7 @@ export async function requestBackend(
   try {
     url = backendUrl(path);
     if (query && query.size > 0) {
-      if (path !== QUERY_ALLOWED_BACKEND_PATH) {
+      if (!QUERY_ALLOWED_BACKEND_PATHS.has(path)) {
         throw new BackendConfigurationError();
       }
       url.search = query.toString();

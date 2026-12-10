@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { isCurrentUser } from "@/lib/auth-contract";
+import { PASSWORD_CHANGE_REQUIRED, isCurrentUser } from "@/lib/auth-contract";
 import {
   BackendConfigurationError,
   BackendUnavailableError,
@@ -33,6 +33,14 @@ export async function POST(request: NextRequest) {
         return NextResponse.json(
           { error: "Invalid email or password" },
           { status: 401 },
+        );
+      }
+      // AD-03 (proposed — pending TL-04 review): correct ADMIN-issued temporary password.
+      // No session is created; the user must replace it via the first-login password change.
+      if (loginResponse.status === 403 && (await isPasswordChangeRequired(loginResponse))) {
+        return NextResponse.json(
+          { error: "You must set a new password before signing in", code: PASSWORD_CHANGE_REQUIRED },
+          { status: 403, headers: { "Cache-Control": "no-store" } },
         );
       }
       if (loginResponse.status === 400) {
@@ -88,6 +96,14 @@ export async function POST(request: NextRequest) {
     }
     throw error;
   }
+}
+
+async function isPasswordChangeRequired(response: Response): Promise<boolean> {
+  const body: unknown = await response.json().catch(() => null);
+  return !!body
+    && typeof body === "object"
+    && "code" in body
+    && body.code === PASSWORD_CHANGE_REQUIRED;
 }
 
 function isCredentials(value: unknown): value is { email: string; password: string } {

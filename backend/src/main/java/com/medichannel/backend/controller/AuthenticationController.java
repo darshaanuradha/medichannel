@@ -8,6 +8,7 @@ import com.medichannel.backend.exception.PasswordComplexityException;
 import com.medichannel.backend.security.JwtAuthenticationDetails;
 import com.medichannel.backend.service.AuthenticationService;
 import com.medichannel.backend.service.RevokedTokenService;
+import com.medichannel.backend.service.StaffPasswordService;
 import com.medichannel.backend.service.UserCreationService;
 import jakarta.validation.Valid;
 import java.util.Map;
@@ -96,6 +97,13 @@ public class AuthenticationController {
     ResponseEntity<Map<String, String>> handleInvalidCredentials() {
         return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
                 .body(Map.of("error", INVALID_CREDENTIALS_MESSAGE));
+    }
+
+    // AD-03 (proposed — pending TL-01/TL-02 review): correct temporary password, change required.
+    @ExceptionHandler(StaffPasswordService.PasswordChangeRequiredException.class)
+    ResponseEntity<Map<String, String>> handlePasswordChangeRequired() {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                .body(Map.of("error", "Password change required", "code", "PASSWORD_CHANGE_REQUIRED"));
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)

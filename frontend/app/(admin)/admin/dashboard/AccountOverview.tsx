@@ -67,8 +67,7 @@ export default function AccountOverview() {
         <h3>Account administration</h3>
         <p style={{ color: "#64748b", fontSize: "14px" }}>
           Create DOCTOR and MANAGER accounts or change account access on the{" "}
-          <Link href="/admin/users">User Management</Link> page. Audit activity will appear here
-          once the audit log is approved.
+          <Link href="/admin/users">User Management</Link> page.
         </p>
       </div>
     </>

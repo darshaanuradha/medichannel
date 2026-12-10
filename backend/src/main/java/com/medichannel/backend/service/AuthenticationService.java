@@ -54,7 +54,10 @@ public class AuthenticationService {
         this.dummyPasswordHash = passwordEncoder.encode(UUID.randomUUID().toString());
     }
 
-    @Transactional(noRollbackFor = BadCredentialsException.class)
+    @Transactional(noRollbackFor = {
+        BadCredentialsException.class,
+        StaffPasswordService.PasswordChangeRequiredException.class
+    })
     public AuthenticationResult authenticate(LoginRequest request) {
         Objects.requireNonNull(request, "Login request must not be null");
 
@@ -97,6 +100,15 @@ public class AuthenticationService {
 
         if (!expiredLock) {
             resetLockout(user);
+        }
+        // AD-03 (proposed — pending TL-02 review): an ADMIN-issued temporary password never
+        // yields a session. Expired ones are rejected like a wrong password; valid ones must be
+        // replaced through the first-login password change first.
+        if (user.isMustChangePassword()) {
+            if (StaffPasswordService.isTemporaryPasswordExpired(user, now)) {
+                throw new BadCredentialsException(INVALID_CREDENTIALS_MESSAGE);
+            }
+            throw new StaffPasswordService.PasswordChangeRequiredException();
         }
         String canonicalRole = resolveCanonicalRole(user.getRole());
         Long userId = user.getId();

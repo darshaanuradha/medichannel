@@ -35,6 +35,9 @@ public class SecurityConfig {
                                 "/api/v1/auth/register",
                                 "/api/v1/auth/activate-staff")
                         .permitAll()
+                        // AD-03 (proposed — pending TL-02 review): replace a temporary password.
+                        .requestMatchers(HttpMethod.POST, "/api/v1/auth/first-login-password")
+                        .permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/auth/me")
                         .hasAnyRole("ADMIN", "CUSTOMER", "DOCTOR", "MANAGER")
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/logout")
@@ -60,7 +63,14 @@ public class SecurityConfig {
                                 HttpMethod.POST,
                                 "/api/v1/admin/accounts",
                                 "/api/v1/admin/accounts/*/activate",
-                                "/api/v1/admin/accounts/*/deactivate")
+                                "/api/v1/admin/accounts/*/deactivate",
+                                "/api/v1/admin/accounts/*/reset-password")
+                        .hasRole("ADMIN")
+                        // AD-04 (proposed — pending TL-01/TL-02 review): read-only ADMIN audit and overview.
+                        .requestMatchers(
+                                HttpMethod.GET,
+                                "/api/v1/admin/audit-events",
+                                "/api/v1/admin/system-overview")
                         .hasRole("ADMIN")
                         .anyRequest().denyAll())
                 .formLogin(form -> form.disable())

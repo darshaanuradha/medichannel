@@ -15,6 +15,7 @@ import {
  *   POST /api/v1/admin/accounts                              create DOCTOR/MANAGER account
  *   POST /api/v1/admin/accounts/{id}/activate                activate account
  *   POST /api/v1/admin/accounts/{id}/deactivate              deactivate account
+ *   POST /api/v1/admin/accounts/{id}/reset-password          AD-03: one-time temporary password
  *
  * ADMIN authorization is enforced by the backend; this route only forwards strictly
  * validated requests with the session token and never echoes submitted values.
@@ -52,7 +53,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
   const isCreate = path.length === 0;
   const isStatusChange = path.length === 2
     && ACCOUNT_ID.test(path[0])
-    && (path[1] === "activate" || path[1] === "deactivate");
+    && (path[1] === "activate" || path[1] === "deactivate" || path[1] === "reset-password");
   if ((!isCreate && !isStatusChange) || request.nextUrl.search) {
     return notAvailable();
   }

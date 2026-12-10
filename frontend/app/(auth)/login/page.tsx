@@ -4,8 +4,9 @@ import Link from "next/link";
 import { useState } from "react";
 import type { FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { submitAuthRequest } from "@/lib/auth-client";
-import { roleHome } from "@/lib/auth-contract";
+import { AuthRequestError, submitAuthRequest } from "@/lib/auth-client";
+import { PASSWORD_CHANGE_REQUIRED, roleHome } from "@/lib/auth-contract";
+import FirstLoginPasswordForm from "./FirstLoginPasswordForm";
 
 export default function LoginPage() {
     const router = useRouter();
@@ -13,11 +14,32 @@ export default function LoginPage() {
     const [password, setPassword] = useState("");
     const [error, setError] = useState("");
     const [submitting, setSubmitting] = useState(false);
+    const [mustChangePassword, setMustChangePassword] = useState(false);
+    const [notice, setNotice] = useState("");
+
+    function leaveFirstLogin(message: string) {
+        setMustChangePassword(false);
+        setPassword("");
+        setNotice(message);
+    }
+
+    if (mustChangePassword) {
+        return (
+            <FirstLoginPasswordForm
+                email={email}
+                temporaryPassword={password}
+                onDone={leaveFirstLogin}
+                onCancel={() => leaveFirstLogin("")}
+            />
+        );
+    }
 
     async function handleSubmit(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
         setError("");
         setSubmitting(true);
+
+        setNotice("");
 
         try {
             const user = await submitAuthRequest("login", { email, password });
@@ -27,6 +49,12 @@ export default function LoginPage() {
             router.replace(roleHome[user.role]);
             router.refresh();
         } catch (requestError) {
+            // AD-03: correct temporary password; switch to the first-login password change.
+            if (requestError instanceof AuthRequestError
+                && requestError.code === PASSWORD_CHANGE_REQUIRED) {
+                setMustChangePassword(true);
+                return;
+            }
             setError(
                 requestError instanceof Error
                     ? requestError.message
@@ -67,6 +95,7 @@ export default function LoginPage() {
                     onChange={(event) => setPassword(event.target.value)}
                 />
 
+                {notice && <p className="auth-description" role="status">{notice}</p>}
                 {error && <p className="auth-error" role="alert">{error}</p>}
 
                 <button

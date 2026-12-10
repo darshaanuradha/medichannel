@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -30,6 +31,8 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 
 class AdminAccountServiceTest {
 
+    private static final Long ACTING_ADMIN_ID = 1L;
+
     private static final String EMAIL = "  Synthetic.Doctor@Example.Invalid ";
     private static final String NORMALIZED_EMAIL = "synthetic.doctor@example.invalid";
     private static final String PASSWORD = "Synthetic-Staff-Password1";
@@ -39,10 +42,12 @@ class AdminAccountServiceTest {
     private EmailEncryptionService emailEncryptionService;
     private EmailHmacService emailHmacService;
     private AdminAccountService adminAccountService;
+    private AdminAuditWriter auditWriter;
 
     @BeforeEach
     void setUp() {
         userRepository = mock(UserRepository.class);
+        auditWriter = mock(AdminAuditWriter.class);
         passwordEncoder = new BCryptPasswordEncoder(4);
         emailEncryptionService = new EmailEncryptionService(
                 new EmailEncryptionProperties(Base64.getEncoder().encodeToString(new byte[32])));
@@ -51,7 +56,7 @@ class AdminAccountServiceTest {
         UserCreationService userCreationService = new UserCreationService(
                 userRepository, passwordEncoder, emailEncryptionService, emailHmacService);
         adminAccountService = new AdminAccountService(
-                userCreationService, userRepository, mock(JdbcTemplate.class));
+                userCreationService, userRepository, mock(JdbcTemplate.class), auditWriter);
 
         when(userRepository.findByEmailHmac(any())).thenReturn(Optional.empty());
         when(userRepository.saveAndFlush(any(User.class)))
@@ -61,7 +66,7 @@ class AdminAccountServiceTest {
     @ParameterizedTest
     @ValueSource(strings = {"DOCTOR", "MANAGER"})
     void createsStaffAccountWithServerFixedRoleEncryptedEmailAndBcrypt(String role) {
-        AdminAccountResponse response = adminAccountService.createStaffAccount(EMAIL, PASSWORD, role);
+        AdminAccountResponse response = adminAccountService.createStaffAccount(ACTING_ADMIN_ID, EMAIL, PASSWORD, role);
 
         ArgumentCaptor<User> captor = ArgumentCaptor.forClass(User.class);
         verify(userRepository).saveAndFlush(captor.capture());
@@ -77,6 +82,8 @@ class AdminAccountServiceTest {
         assertTrue(passwordEncoder.matches(PASSWORD, saved.getPasswordHash()));
         assertFalse(response.toString().contains(PASSWORD));
         assertFalse(response.toString().contains(NORMALIZED_EMAIL));
+        verify(auditWriter).recordUserEvent(
+                eq(ACTING_ADMIN_ID), eq(AdminAuditAction.STAFF_ACCOUNT_CREATED), any());
     }
 
     @ParameterizedTest
@@ -84,19 +91,21 @@ class AdminAccountServiceTest {
     void rejectsRoleEscalationAndNonStaffRoles(String role) {
         assertThrows(
                 AdminAccountService.InvalidStaffRoleException.class,
-                () -> adminAccountService.createStaffAccount(EMAIL, PASSWORD, role));
+                () -> adminAccountService.createStaffAccount(ACTING_ADMIN_ID, EMAIL, PASSWORD, role));
 
         verify(userRepository, never()).findByEmailHmac(any());
         verify(userRepository, never()).saveAndFlush(any(User.class));
+        verify(auditWriter, never()).recordUserEvent(any(), any(), any());
     }
 
     @Test
     void rejectsNullRole() {
         assertThrows(
                 AdminAccountService.InvalidStaffRoleException.class,
-                () -> adminAccountService.createStaffAccount(EMAIL, PASSWORD, null));
+                () -> adminAccountService.createStaffAccount(ACTING_ADMIN_ID, EMAIL, PASSWORD, null));
 
         verify(userRepository, never()).saveAndFlush(any(User.class));
+        verify(auditWriter, never()).recordUserEvent(any(), any(), any());
     }
 
     @Test
@@ -106,17 +115,19 @@ class AdminAccountServiceTest {
 
         assertThrows(
                 UserCreationService.DuplicateEmailException.class,
-                () -> adminAccountService.createStaffAccount(EMAIL, PASSWORD, "DOCTOR"));
+                () -> adminAccountService.createStaffAccount(ACTING_ADMIN_ID, EMAIL, PASSWORD, "DOCTOR"));
 
         verify(userRepository, never()).saveAndFlush(any(User.class));
+        verify(auditWriter, never()).recordUserEvent(any(), any(), any());
     }
 
     @Test
     void weakPasswordIsRejectedWithoutPersisting() {
         assertThrows(
                 PasswordComplexityException.class,
-                () -> adminAccountService.createStaffAccount(EMAIL, "weak", "MANAGER"));
+                () -> adminAccountService.createStaffAccount(ACTING_ADMIN_ID, EMAIL, "weak", "MANAGER"));
 
         verify(userRepository, never()).saveAndFlush(any(User.class));
+        verify(auditWriter, never()).recordUserEvent(any(), any(), any());
     }
 }
