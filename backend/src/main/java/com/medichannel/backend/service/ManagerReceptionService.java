@@ -6,6 +6,7 @@ import com.medichannel.backend.dto.CreateWalkInAppointmentRequest;
 import com.medichannel.backend.dto.ManagerReceptionAppointmentResponse;
 import com.medichannel.backend.dto.PageResponse;
 import com.medichannel.backend.dto.RecordManagerPaymentRequest;
+import com.medichannel.backend.dto.SessionQueueUpdatePayload;
 import com.medichannel.backend.entity.Appointment;
 import com.medichannel.backend.entity.AuditLog;
 import com.medichannel.backend.entity.Doctor;
@@ -17,6 +18,7 @@ import com.medichannel.backend.entity.Specialisation;
 import com.medichannel.backend.exception.InvalidRequestException;
 import com.medichannel.backend.exception.ResourceConflictException;
 import com.medichannel.backend.exception.ResourceNotFoundException;
+import com.medichannel.backend.realtime.SessionQueueUpdateEvent;
 import com.medichannel.backend.repository.AppointmentRepository;
 import com.medichannel.backend.repository.AuditLogRepository;
 import com.medichannel.backend.repository.DoctorRepository;
@@ -41,6 +43,7 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -70,6 +73,7 @@ public class ManagerReceptionService {
     private final PersonalDataEncryptionService personalDataEncryptionService;
     private final AppointmentService appointmentService;
     private final Clock clock;
+    private final ApplicationEventPublisher eventPublisher;
 
     @Autowired
     public ManagerReceptionService(
@@ -82,7 +86,8 @@ public class ManagerReceptionService {
             PaymentRepository paymentRepository,
             AuditLogRepository auditLogRepository,
             PersonalDataEncryptionService personalDataEncryptionService,
-            AppointmentService appointmentService) {
+            AppointmentService appointmentService,
+            ApplicationEventPublisher eventPublisher) {
         this(
                 appointmentRepository,
                 sessionRepository,
@@ -94,7 +99,8 @@ public class ManagerReceptionService {
                 auditLogRepository,
                 personalDataEncryptionService,
                 appointmentService,
-                Clock.systemUTC());
+                Clock.systemUTC(),
+                eventPublisher);
     }
 
     ManagerReceptionService(
@@ -109,6 +115,34 @@ public class ManagerReceptionService {
             PersonalDataEncryptionService personalDataEncryptionService,
             AppointmentService appointmentService,
             Clock clock) {
+        this(
+                appointmentRepository,
+                sessionRepository,
+                doctorRepository,
+                specialisationRepository,
+                roomRepository,
+                patientRepository,
+                paymentRepository,
+                auditLogRepository,
+                personalDataEncryptionService,
+                appointmentService,
+                clock,
+                null);
+    }
+
+    ManagerReceptionService(
+            AppointmentRepository appointmentRepository,
+            SessionRepository sessionRepository,
+            DoctorRepository doctorRepository,
+            SpecialisationRepository specialisationRepository,
+            RoomRepository roomRepository,
+            PatientRepository patientRepository,
+            PaymentRepository paymentRepository,
+            AuditLogRepository auditLogRepository,
+            PersonalDataEncryptionService personalDataEncryptionService,
+            AppointmentService appointmentService,
+            Clock clock,
+            ApplicationEventPublisher eventPublisher) {
         this.appointmentRepository = Objects.requireNonNull(appointmentRepository);
         this.sessionRepository = Objects.requireNonNull(sessionRepository);
         this.doctorRepository = Objects.requireNonNull(doctorRepository);
@@ -120,6 +154,7 @@ public class ManagerReceptionService {
         this.personalDataEncryptionService = Objects.requireNonNull(personalDataEncryptionService);
         this.appointmentService = Objects.requireNonNull(appointmentService);
         this.clock = Objects.requireNonNull(clock);
+        this.eventPublisher = eventPublisher;
     }
 
     @Transactional(readOnly = true)
@@ -260,6 +295,18 @@ public class ManagerReceptionService {
         appointment.setStatus("ARRIVED");
         Appointment saved = appointmentRepository.saveAndFlush(appointment);
         recordAudit(actorUserId, "APPOINTMENT_ARRIVED", "APPOINTMENT", saved.getId(), ipAddress);
+
+        if (eventPublisher != null) {
+            eventPublisher.publishEvent(new SessionQueueUpdateEvent(new SessionQueueUpdatePayload(
+                    session.getId(),
+                    session.getStatus(),
+                    session.getCurrentAppointmentNumber(),
+                    session.getDelayMinutes(),
+                    saved.getId(),
+                    saved.getAppointmentNumber(),
+                    saved.getStatus(),
+                    OffsetDateTime.ofInstant(clock.instant(), COLOMBO))));
+        }
 
         Payment existingPayment = saved.getId() != null
                 ? paymentRepository.findByAppointmentId(saved.getId()).orElse(null)

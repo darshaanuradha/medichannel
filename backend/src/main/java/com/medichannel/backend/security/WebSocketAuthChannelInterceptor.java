@@ -1,8 +1,12 @@
 package com.medichannel.backend.security;
 
 import com.medichannel.backend.entity.AccountStatus;
+import com.medichannel.backend.entity.Doctor;
+import com.medichannel.backend.entity.Session;
 import com.medichannel.backend.repository.AppointmentRepository;
+import com.medichannel.backend.repository.DoctorRepository;
 import com.medichannel.backend.repository.PatientRepository;
+import com.medichannel.backend.repository.SessionRepository;
 import com.medichannel.backend.repository.UserRepository;
 import com.medichannel.backend.service.JwtService;
 import com.medichannel.backend.service.RevokedTokenService;
@@ -13,6 +17,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.messaging.Message;
 import org.springframework.messaging.MessageChannel;
 import org.springframework.messaging.simp.stomp.StompCommand;
@@ -24,17 +29,31 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.stereotype.Component;
 
+/**
+ * Authenticates STOMP CONNECT frames via JWT and enforces server-side destination authorization.
+ */
 @Component
 public class WebSocketAuthChannelInterceptor implements ChannelInterceptor {
 
     private static final Pattern CONSULTATION_TOPIC =
             Pattern.compile("^/topic/consultations/(\\d+)/messages$");
+    private static final Pattern SESSION_QUEUE_TOPIC =
+            Pattern.compile("^/topic/sessions/(\\d+)/queue$");
+    private static final Pattern SESSION_AVAILABILITY_TOPIC =
+            Pattern.compile("^/topic/sessions/(\\d+)/availability$");
+    private static final Pattern USER_SCOPED_NOTIFICATION_QUEUE =
+            Pattern.compile("^/user/(\\d+)/queue/notifications$");
+    private static final String USER_NOTIFICATION_QUEUE = "/user/queue/notifications";
+    private static final List<String> QUEUE_VIEWER_APPOINTMENT_STATUSES =
+            List.of("BOOKED", "ARRIVED", "IN_CONSULTATION", "COMPLETED");
 
     private final JwtService jwtService;
     private final RevokedTokenService revokedTokenService;
     private final UserRepository userRepository;
     private final PatientRepository patientRepository;
     private final AppointmentRepository appointmentRepository;
+    private final SessionRepository sessionRepository;
+    private final DoctorRepository doctorRepository;
 
     public WebSocketAuthChannelInterceptor(
             JwtService jwtService,
@@ -42,18 +61,39 @@ public class WebSocketAuthChannelInterceptor implements ChannelInterceptor {
             UserRepository userRepository,
             PatientRepository patientRepository,
             AppointmentRepository appointmentRepository) {
+        this(
+                jwtService,
+                revokedTokenService,
+                userRepository,
+                patientRepository,
+                appointmentRepository,
+                null,
+                null);
+    }
+
+    @Autowired
+    public WebSocketAuthChannelInterceptor(
+            JwtService jwtService,
+            RevokedTokenService revokedTokenService,
+            UserRepository userRepository,
+            PatientRepository patientRepository,
+            AppointmentRepository appointmentRepository,
+            SessionRepository sessionRepository,
+            DoctorRepository doctorRepository) {
         this.jwtService = Objects.requireNonNull(jwtService);
         this.revokedTokenService = Objects.requireNonNull(revokedTokenService);
         this.userRepository = Objects.requireNonNull(userRepository);
         this.patientRepository = Objects.requireNonNull(patientRepository);
         this.appointmentRepository = Objects.requireNonNull(appointmentRepository);
+        this.sessionRepository = sessionRepository;
+        this.doctorRepository = doctorRepository;
     }
 
     @Override
     public Message<?> preSend(Message<?> message, MessageChannel channel) {
         StompHeaderAccessor accessor =
                 MessageHeaderAccessor.getAccessor(message, StompHeaderAccessor.class);
-        if (accessor == null) {
+        if (accessor == null || accessor.getCommand() == null) {
             return message;
         }
 
@@ -66,29 +106,136 @@ public class WebSocketAuthChannelInterceptor implements ChannelInterceptor {
             UsernamePasswordAuthenticationToken auth = authenticate(token);
             accessor.setUser(auth);
         } else if (StompCommand.SUBSCRIBE.equals(accessor.getCommand())) {
-            String destination = accessor.getDestination();
-            if (destination != null) {
-                Matcher matcher = CONSULTATION_TOPIC.matcher(destination);
-                if (matcher.matches()) {
-                    if (!(accessor.getUser() instanceof UsernamePasswordAuthenticationToken auth)
-                            || !(auth.getPrincipal() instanceof Long userId)) {
-                        throw new AccessDeniedException("Authentication required");
-                    }
-                    Long appointmentId = Long.parseLong(matcher.group(1));
-                    boolean isCustomer = auth.getAuthorities().stream()
-                            .anyMatch(a -> "ROLE_CUSTOMER".equals(a.getAuthority()));
-                    if (!isCustomer) {
-                        throw new AccessDeniedException("Access denied");
-                    }
-                    var patient = patientRepository.findByUserId(userId)
-                            .orElseThrow(() -> new AccessDeniedException("Access denied"));
-                    if (appointmentRepository.findByIdAndPatientId(appointmentId, patient.getId()).isEmpty()) {
-                        throw new AccessDeniedException("Access denied");
-                    }
-                }
-            }
+            authorizeSubscribe(accessor);
+        } else if (StompCommand.SEND.equals(accessor.getCommand())) {
+            authorizeSend(accessor);
         }
         return message;
+    }
+
+    private void authorizeSubscribe(StompHeaderAccessor accessor) {
+        AuthenticatedActor actor = requireAuthenticatedActor(accessor);
+        String destination = accessor.getDestination();
+        if (destination == null || destination.isBlank()) {
+            throw new AccessDeniedException("Subscription destination is required");
+        }
+
+        if (USER_NOTIFICATION_QUEUE.equals(destination)) {
+            return;
+        }
+
+        Matcher userQueueMatcher = USER_SCOPED_NOTIFICATION_QUEUE.matcher(destination);
+        if (userQueueMatcher.matches()) {
+            long targetUserId = Long.parseLong(userQueueMatcher.group(1));
+            if (targetUserId != actor.userId()) {
+                throw new AccessDeniedException("Cannot subscribe to another user's notifications");
+            }
+            return;
+        }
+
+        Matcher availabilityMatcher = SESSION_AVAILABILITY_TOPIC.matcher(destination);
+        if (availabilityMatcher.matches()) {
+            return;
+        }
+
+        Matcher queueMatcher = SESSION_QUEUE_TOPIC.matcher(destination);
+        if (queueMatcher.matches()) {
+            long sessionId = Long.parseLong(queueMatcher.group(1));
+            authorizeSessionQueueSubscription(actor, sessionId);
+            return;
+        }
+
+        Matcher consultationMatcher = CONSULTATION_TOPIC.matcher(destination);
+        if (consultationMatcher.matches()) {
+            long appointmentId = Long.parseLong(consultationMatcher.group(1));
+            authorizeConsultationSubscription(actor, appointmentId);
+            return;
+        }
+
+        throw new AccessDeniedException("Unauthorized subscription destination");
+    }
+
+    private void authorizeSend(StompHeaderAccessor accessor) {
+        requireAuthenticatedActor(accessor);
+        String destination = accessor.getDestination();
+        if (destination == null || destination.isBlank() || !destination.startsWith("/app/")) {
+            throw new AccessDeniedException("Direct client publishing to broker topics is forbidden");
+        }
+    }
+
+    private void authorizeSessionQueueSubscription(AuthenticatedActor actor, long sessionId) {
+        if (hasRole(actor.auth(), "ROLE_MANAGER") || hasRole(actor.auth(), "ROLE_ADMIN")) {
+            if (sessionRepository != null && !sessionRepository.existsById(sessionId)) {
+                throw new AccessDeniedException("Access denied");
+            }
+            return;
+        }
+        if (hasRole(actor.auth(), "ROLE_DOCTOR")) {
+            if (doctorRepository == null || sessionRepository == null) {
+                throw new AccessDeniedException("Access denied");
+            }
+            Doctor doctor = doctorRepository.findByUserId(actor.userId())
+                    .orElseThrow(() -> new AccessDeniedException("Access denied"));
+            Session session = sessionRepository.findById(sessionId)
+                    .orElseThrow(() -> new AccessDeniedException("Access denied"));
+            if (!Objects.equals(doctor.getId(), session.getDoctorId())) {
+                throw new AccessDeniedException("Access denied");
+            }
+            return;
+        }
+        if (hasRole(actor.auth(), "ROLE_CUSTOMER")) {
+            var patient = patientRepository.findByUserId(actor.userId())
+                    .orElseThrow(() -> new AccessDeniedException("Access denied"));
+            boolean enrolled = appointmentRepository.existsByPatientIdAndSessionIdAndStatusIn(
+                    patient.getId(),
+                    sessionId,
+                    QUEUE_VIEWER_APPOINTMENT_STATUSES);
+            if (!enrolled) {
+                throw new AccessDeniedException("Access denied");
+            }
+            return;
+        }
+        throw new AccessDeniedException("Access denied");
+    }
+
+    private void authorizeConsultationSubscription(AuthenticatedActor actor, long appointmentId) {
+        if (hasRole(actor.auth(), "ROLE_CUSTOMER")) {
+            var patient = patientRepository.findByUserId(actor.userId())
+                    .orElseThrow(() -> new AccessDeniedException("Access denied"));
+            if (appointmentRepository.findByIdAndPatientId(appointmentId, patient.getId()).isEmpty()) {
+                throw new AccessDeniedException("Access denied");
+            }
+            return;
+        }
+        if (hasRole(actor.auth(), "ROLE_DOCTOR")
+                && doctorRepository != null
+                && sessionRepository != null) {
+            Doctor doctor = doctorRepository.findByUserId(actor.userId())
+                    .orElseThrow(() -> new AccessDeniedException("Access denied"));
+            var appointment = appointmentRepository.findById(appointmentId)
+                    .orElseThrow(() -> new AccessDeniedException("Access denied"));
+            Session session = sessionRepository.findById(appointment.getSessionId())
+                    .orElseThrow(() -> new AccessDeniedException("Access denied"));
+            if (!Objects.equals(doctor.getId(), session.getDoctorId())) {
+                throw new AccessDeniedException("Access denied");
+            }
+            return;
+        }
+        throw new AccessDeniedException("Access denied");
+    }
+
+    private static AuthenticatedActor requireAuthenticatedActor(StompHeaderAccessor accessor) {
+        if (!(accessor.getUser() instanceof UsernamePasswordAuthenticationToken auth)
+                || !(auth.getPrincipal() instanceof Long userId)
+                || userId <= 0) {
+            throw new AccessDeniedException("Authentication required");
+        }
+        return new AuthenticatedActor(auth, userId);
+    }
+
+    private static boolean hasRole(UsernamePasswordAuthenticationToken auth, String role) {
+        return auth.getAuthorities().stream()
+                .anyMatch(authority -> role.equals(authority.getAuthority()));
     }
 
     private UsernamePasswordAuthenticationToken authenticate(String token) {
@@ -119,5 +266,8 @@ public class WebSocketAuthChannelInterceptor implements ChannelInterceptor {
         } catch (ParseException | NumberFormatException exception) {
             throw new AccessDeniedException("Invalid token", exception);
         }
+    }
+
+    private record AuthenticatedActor(UsernamePasswordAuthenticationToken auth, long userId) {
     }
 }

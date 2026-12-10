@@ -67,7 +67,7 @@ public class SecurityConfig {
                                 "/api/v1/appointments/*/feedback",
                                 "/api/v1/customer/feedback")
                         .hasRole("CUSTOMER")
-                        .requestMatchers("/ws", "/ws/**")
+                        .requestMatchers("/ws", "/ws/**", "/ws-sockjs", "/ws-sockjs/**")
                         .permitAll()
                         .requestMatchers(
                                 HttpMethod.GET,
@@ -87,6 +87,8 @@ public class SecurityConfig {
                         .hasRole("DOCTOR")
                         .requestMatchers("/api/v1/manager/**")
                         .hasRole("MANAGER")
+                        .requestMatchers("/api/v1/notifications", "/api/v1/notifications/**")
+                        .hasAnyRole("ADMIN", "CUSTOMER", "DOCTOR", "MANAGER")
                         .requestMatchers(HttpMethod.POST, "/api/v1/admin/staff-accounts")
                         .hasRole("ADMIN")
                         .requestMatchers(
@@ -130,6 +132,7 @@ public class SecurityConfig {
         String path = request.getRequestURI();
         return path != null
                 && (path.startsWith("/api/v1/admin/staff-accounts")
-                        || path.startsWith("/api/v1/manager"));
+                        || path.startsWith("/api/v1/manager")
+                        || path.startsWith("/api/v1/notifications"));
     }
 }

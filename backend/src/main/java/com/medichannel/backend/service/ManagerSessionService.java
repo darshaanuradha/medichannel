@@ -5,19 +5,28 @@ import com.medichannel.backend.dto.CreateManagerSessionRequest;
 import com.medichannel.backend.dto.DelayManagerSessionRequest;
 import com.medichannel.backend.dto.ManagerSessionResponse;
 import com.medichannel.backend.dto.PageResponse;
+import com.medichannel.backend.dto.SessionAvailabilityUpdatePayload;
+import com.medichannel.backend.dto.SessionQueueUpdatePayload;
 import com.medichannel.backend.dto.UpdateManagerSessionRequest;
 import com.medichannel.backend.entity.Appointment;
 import com.medichannel.backend.entity.AuditLog;
 import com.medichannel.backend.entity.Doctor;
+import com.medichannel.backend.entity.Notification;
+import com.medichannel.backend.entity.Patient;
 import com.medichannel.backend.entity.Room;
 import com.medichannel.backend.entity.Session;
 import com.medichannel.backend.entity.Specialisation;
 import com.medichannel.backend.exception.InvalidRequestException;
 import com.medichannel.backend.exception.ResourceConflictException;
 import com.medichannel.backend.exception.ResourceNotFoundException;
+import com.medichannel.backend.realtime.SessionAvailabilityUpdateEvent;
+import com.medichannel.backend.realtime.SessionQueueUpdateEvent;
+import com.medichannel.backend.realtime.UserNotificationEvent;
 import com.medichannel.backend.repository.AppointmentRepository;
 import com.medichannel.backend.repository.AuditLogRepository;
 import com.medichannel.backend.repository.DoctorRepository;
+import com.medichannel.backend.repository.NotificationRepository;
+import com.medichannel.backend.repository.PatientRepository;
 import com.medichannel.backend.repository.RoomRepository;
 import com.medichannel.backend.repository.SessionRepository;
 import com.medichannel.backend.repository.SpecialisationRepository;
@@ -26,8 +35,11 @@ import java.math.RoundingMode;
 import java.net.InetAddress;
 import java.time.Clock;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -36,6 +48,7 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
@@ -55,12 +68,17 @@ public class ManagerSessionService {
     private static final List<String> ACTIVE_APPOINTMENT_STATUSES =
             List.of("BOOKED", "ARRIVED", "IN_CONSULTATION");
 
+    private static final DateTimeFormatter TIME_FORMATTER = DateTimeFormatter.ofPattern("HH:mm");
+
     private final SessionRepository sessionRepository;
     private final DoctorRepository doctorRepository;
     private final SpecialisationRepository specialisationRepository;
     private final RoomRepository roomRepository;
     private final AppointmentRepository appointmentRepository;
     private final AuditLogRepository auditLogRepository;
+    private final PatientRepository patientRepository;
+    private final NotificationRepository notificationRepository;
+    private final ApplicationEventPublisher eventPublisher;
     private final Clock clock;
 
     @Autowired
@@ -70,7 +88,10 @@ public class ManagerSessionService {
             SpecialisationRepository specialisationRepository,
             RoomRepository roomRepository,
             AppointmentRepository appointmentRepository,
-            AuditLogRepository auditLogRepository) {
+            AuditLogRepository auditLogRepository,
+            PatientRepository patientRepository,
+            NotificationRepository notificationRepository,
+            ApplicationEventPublisher eventPublisher) {
         this(
                 sessionRepository,
                 doctorRepository,
@@ -78,7 +99,10 @@ public class ManagerSessionService {
                 roomRepository,
                 appointmentRepository,
                 auditLogRepository,
-                Clock.systemUTC());
+                Clock.systemUTC(),
+                patientRepository,
+                notificationRepository,
+                eventPublisher);
     }
 
     ManagerSessionService(
@@ -89,6 +113,30 @@ public class ManagerSessionService {
             AppointmentRepository appointmentRepository,
             AuditLogRepository auditLogRepository,
             Clock clock) {
+        this(
+                sessionRepository,
+                doctorRepository,
+                specialisationRepository,
+                roomRepository,
+                appointmentRepository,
+                auditLogRepository,
+                clock,
+                null,
+                null,
+                null);
+    }
+
+    ManagerSessionService(
+            SessionRepository sessionRepository,
+            DoctorRepository doctorRepository,
+            SpecialisationRepository specialisationRepository,
+            RoomRepository roomRepository,
+            AppointmentRepository appointmentRepository,
+            AuditLogRepository auditLogRepository,
+            Clock clock,
+            PatientRepository patientRepository,
+            NotificationRepository notificationRepository,
+            ApplicationEventPublisher eventPublisher) {
         this.sessionRepository = Objects.requireNonNull(sessionRepository);
         this.doctorRepository = Objects.requireNonNull(doctorRepository);
         this.specialisationRepository = Objects.requireNonNull(specialisationRepository);
@@ -96,6 +144,9 @@ public class ManagerSessionService {
         this.appointmentRepository = Objects.requireNonNull(appointmentRepository);
         this.auditLogRepository = Objects.requireNonNull(auditLogRepository);
         this.clock = Objects.requireNonNull(clock);
+        this.patientRepository = patientRepository;
+        this.notificationRepository = notificationRepository;
+        this.eventPublisher = eventPublisher;
     }
 
     @Transactional(readOnly = true)
@@ -343,15 +394,6 @@ public class ManagerSessionService {
         List<Appointment> activeAppointments = appointmentRepository.findBySessionIdAndStatusInForUpdate(
                 id,
                 ACTIVE_APPOINTMENT_STATUSES);
-        for (Appointment appointment : activeAppointments) {
-            long offsetMinutes = Math.addExact(
-                    delayMinutes,
-                    Math.multiplyExact(
-                            (long) appointment.getAppointmentNumber() - 1L,
-                            session.getMinutesPerPatient().longValue()));
-            // Recalculate estimated slot time per BR-06; appointments table computes estimatedTime dynamically at read time.
-            session.getStartTime().plusMinutes(offsetMinutes);
-        }
 
         Session saved = sessionRepository.saveAndFlush(session);
         recordSessionAudit(actorUserId, "SESSION_DELAYED", saved.getId(), ipAddress);
@@ -361,6 +403,20 @@ public class ManagerSessionService {
         Room room = saved.getRoomId() != null
                 ? roomRepository.findById(saved.getRoomId()).orElse(null)
                 : null;
+
+        OffsetDateTime eventTimestamp = OffsetDateTime.ofInstant(clock.instant(), COLOMBO);
+        publishDelayNotifications(saved, doctor, activeAppointments, delayMinutes, request.delayReason(), eventTimestamp);
+        if (eventPublisher != null) {
+            eventPublisher.publishEvent(new SessionQueueUpdateEvent(new SessionQueueUpdatePayload(
+                    saved.getId(),
+                    saved.getStatus(),
+                    saved.getCurrentAppointmentNumber(),
+                    saved.getDelayMinutes(),
+                    null,
+                    null,
+                    null,
+                    eventTimestamp)));
+        }
 
         return enrichSingleSession(saved, doctor, room, activeAppointments.size());
     }
@@ -399,7 +455,161 @@ public class ManagerSessionService {
                 ? roomRepository.findById(saved.getRoomId()).orElse(null)
                 : null;
 
+        String cancelledReason = request != null ? request.cancelledReason() : null;
+        publishCancellationNotifications(saved, doctor, activeAppointments, cancelledReason, cancelledAt);
+        if (eventPublisher != null) {
+            Integer highestObj = appointmentRepository.findHighestAppointmentNumberForSession(saved.getId());
+            int highestNumber = highestObj != null ? highestObj : 0;
+            eventPublisher.publishEvent(new SessionQueueUpdateEvent(new SessionQueueUpdatePayload(
+                    saved.getId(),
+                    saved.getStatus(),
+                    saved.getCurrentAppointmentNumber(),
+                    saved.getDelayMinutes(),
+                    null,
+                    null,
+                    null,
+                    cancelledAt)));
+            eventPublisher.publishEvent(new SessionAvailabilityUpdateEvent(new SessionAvailabilityUpdatePayload(
+                    saved.getId(),
+                    saved.getStatus(),
+                    saved.getMaxPatients() != null ? saved.getMaxPatients() : 0,
+                    highestNumber,
+                    0L,
+                    0,
+                    cancelledAt)));
+        }
+
         return enrichSingleSession(saved, doctor, room, 0L);
+    }
+
+    private void publishDelayNotifications(
+            Session session,
+            Doctor doctor,
+            List<Appointment> activeAppointments,
+            int delayMinutes,
+            String delayReason,
+            OffsetDateTime createdAt) {
+        if (patientRepository == null || notificationRepository == null || activeAppointments.isEmpty()) {
+            return;
+        }
+        Map<Long, Long> userIdByPatientId = resolveRecipientUserIds(activeAppointments);
+        if (userIdByPatientId.isEmpty()) {
+            return;
+        }
+
+        List<Notification> notifications = new ArrayList<>();
+        String doctorName = doctor.getDisplayName() != null ? doctor.getDisplayName() : "Doctor";
+        String reasonSuffix = (delayReason != null && !delayReason.isBlank())
+                ? " Reason: " + delayReason + "."
+                : "";
+        for (Appointment appointment : activeAppointments) {
+            Long recipientUserId = userIdByPatientId.get(appointment.getPatientId());
+            if (recipientUserId == null || appointment.getAppointmentNumber() == null) {
+                continue;
+            }
+            long offsetMinutes = Math.addExact(
+                    delayMinutes,
+                    Math.multiplyExact(
+                            (long) appointment.getAppointmentNumber() - 1L,
+                            session.getMinutesPerPatient().longValue()));
+            LocalTime updatedEstimatedTime = session.getStartTime().plusMinutes(offsetMinutes);
+            String message = "Session on "
+                    + session.getSessionDate()
+                    + " with "
+                    + doctorName
+                    + " is delayed by "
+                    + delayMinutes
+                    + " minutes."
+                    + reasonSuffix
+                    + " Updated estimated time for appointment #"
+                    + appointment.getAppointmentNumber()
+                    + ": "
+                    + updatedEstimatedTime.format(TIME_FORMATTER)
+                    + ".";
+            notifications.add(new Notification(
+                    recipientUserId,
+                    "SESSION_DELAYED",
+                    message,
+                    false,
+                    createdAt));
+        }
+        saveAndPublishNotifications(notifications);
+    }
+
+    private void publishCancellationNotifications(
+            Session session,
+            Doctor doctor,
+            List<Appointment> activeAppointments,
+            String cancelledReason,
+            OffsetDateTime createdAt) {
+        if (patientRepository == null || notificationRepository == null || activeAppointments.isEmpty()) {
+            return;
+        }
+        Map<Long, Long> userIdByPatientId = resolveRecipientUserIds(activeAppointments);
+        if (userIdByPatientId.isEmpty()) {
+            return;
+        }
+
+        List<Notification> notifications = new ArrayList<>();
+        String doctorName = doctor.getDisplayName() != null ? doctor.getDisplayName() : "Doctor";
+        String reasonSuffix = (cancelledReason != null && !cancelledReason.isBlank())
+                ? " Reason: " + cancelledReason + "."
+                : "";
+        for (Appointment appointment : activeAppointments) {
+            Long recipientUserId = userIdByPatientId.get(appointment.getPatientId());
+            if (recipientUserId == null) {
+                continue;
+            }
+            String numberText = appointment.getAppointmentNumber() != null
+                    ? " (appointment #" + appointment.getAppointmentNumber() + ")"
+                    : "";
+            String message = "Session on "
+                    + session.getSessionDate()
+                    + " with "
+                    + doctorName
+                    + " has been cancelled"
+                    + numberText
+                    + "."
+                    + reasonSuffix;
+            notifications.add(new Notification(
+                    recipientUserId,
+                    "SESSION_CANCELLED",
+                    message,
+                    false,
+                    createdAt));
+        }
+        saveAndPublishNotifications(notifications);
+    }
+
+    private Map<Long, Long> resolveRecipientUserIds(List<Appointment> activeAppointments) {
+        Set<Long> patientIds = activeAppointments.stream()
+                .map(Appointment::getPatientId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        if (patientIds.isEmpty()) {
+            return Map.of();
+        }
+        return patientRepository.findAllById(patientIds).stream()
+                .filter(patient -> patient.getId() != null && patient.getUserId() != null)
+                .collect(Collectors.toMap(Patient::getId, Patient::getUserId, (left, right) -> left));
+    }
+
+    private void saveAndPublishNotifications(List<Notification> notifications) {
+        if (notifications.isEmpty()) {
+            return;
+        }
+        List<Notification> saved = notificationRepository.saveAll(notifications);
+        notificationRepository.flush();
+        if (eventPublisher == null) {
+            return;
+        }
+        for (Notification notification : saved) {
+            if (notification.getUserId() != null) {
+                eventPublisher.publishEvent(new UserNotificationEvent(
+                        notification.getUserId(),
+                        NotificationService.toResponse(notification)));
+            }
+        }
     }
 
     private ManagerSessionResponse enrichSingleSession(
