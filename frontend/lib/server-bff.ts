@@ -142,7 +142,7 @@ function isAllowedBackendUrl(configuredUrl: string): boolean {
 }
 
 function isAllowedBackendPath(path: string): boolean {
-  return /^(?:auth\/(?:login|register|me|logout)|crud-tests(?:\/[1-9]\d{0,18})?)$/.test(path)
+  return /^(?:auth\/(?:login|register|me|logout)|crud-tests(?:\/[1-9]\d{0,18})?|doctor\/sessions(?:\/[1-9]\d{0,18}\/appointments|\/[1-9]\d{0,18}\/(?:start|call-next|end)|\/[1-9]\d{0,18}\/appointments\/[1-9]\d{0,18}\/(?:arrive|complete|no-show|consultation|consultation\/history|messages))?)$/.test(path)
     // AD-05 (proposed — pending TL-04 review): ADMIN account administration paths.
     || /^admin\/accounts(?:\/[1-9]\d{0,18}\/(?:activate|deactivate))?$/.test(path);
 }
