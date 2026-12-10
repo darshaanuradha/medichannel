@@ -46,7 +46,8 @@ public class SecurityConfig {
                                 "/api/v1/public/specialisations",
                                 "/api/v1/public/doctors",
                                 "/api/v1/public/sessions/*",
-                                "/api/v1/public/notices")
+                                "/api/v1/public/notices",
+                                "/api/v1/public/feedback")
                         .permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/appointments")
                         .hasRole("CUSTOMER")
@@ -63,7 +64,8 @@ public class SecurityConfig {
                         .requestMatchers(
                                 HttpMethod.POST,
                                 "/api/v1/appointments/*/messages",
-                                "/api/v1/appointments/*/feedback")
+                                "/api/v1/appointments/*/feedback",
+                                "/api/v1/customer/feedback")
                         .hasRole("CUSTOMER")
                         .requestMatchers("/ws", "/ws/**")
                         .permitAll()
