@@ -46,6 +46,7 @@ export default function DashboardLayout({
             <div className="dashboard-main">
 
                 <Header
+                    role={role}
                     title={title}
                     user={user}
                     onMenuClick={() => setMobileOpen(!mobileOpen)}
