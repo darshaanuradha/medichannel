@@ -3,16 +3,23 @@ package com.medichannel.backend.service;
 import com.medichannel.backend.dto.AdminAccountPageResponse;
 import com.medichannel.backend.dto.AdminAccountResponse;
 import com.medichannel.backend.entity.AccountStatus;
+import com.medichannel.backend.entity.Doctor;
+import com.medichannel.backend.entity.Patient;
 import com.medichannel.backend.entity.User;
+import com.medichannel.backend.repository.DoctorRepository;
+import com.medichannel.backend.repository.PatientRepository;
 import com.medichannel.backend.repository.UserRepository;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.OffsetDateTime;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
@@ -49,6 +56,10 @@ public class AdminAccountService {
     private final AdminAuditWriter auditWriter;
     private final EmailHmacService emailHmacService;
     private final EmailEncryptionService emailEncryptionService;
+    private final StaffDisplayNameEncryptionService staffDisplayNameEncryptionService;
+    private final DoctorRepository doctorRepository;
+    private final PatientRepository patientRepository;
+    private final PersonalDataEncryptionService personalDataEncryptionService;
     private final Clock clock;
 
     public AdminAccountService(
@@ -56,7 +67,18 @@ public class AdminAccountService {
             UserRepository userRepository,
             JdbcTemplate jdbcTemplate,
             AdminAuditWriter auditWriter) {
-        this(userCreationService, userRepository, jdbcTemplate, auditWriter, null, null, Clock.systemUTC());
+        this(
+                userCreationService,
+                userRepository,
+                jdbcTemplate,
+                auditWriter,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                Clock.systemUTC());
     }
 
     @Autowired
@@ -66,7 +88,11 @@ public class AdminAccountService {
             JdbcTemplate jdbcTemplate,
             AdminAuditWriter auditWriter,
             ObjectProvider<EmailHmacService> emailHmacServiceProvider,
-            ObjectProvider<EmailEncryptionService> emailEncryptionServiceProvider) {
+            ObjectProvider<EmailEncryptionService> emailEncryptionServiceProvider,
+            ObjectProvider<StaffDisplayNameEncryptionService> staffDisplayNameEncryptionServiceProvider,
+            ObjectProvider<DoctorRepository> doctorRepositoryProvider,
+            ObjectProvider<PatientRepository> patientRepositoryProvider,
+            ObjectProvider<PersonalDataEncryptionService> personalDataEncryptionServiceProvider) {
         this(
                 userCreationService,
                 userRepository,
@@ -74,6 +100,14 @@ public class AdminAccountService {
                 auditWriter,
                 emailHmacServiceProvider == null ? null : emailHmacServiceProvider.getIfAvailable(),
                 emailEncryptionServiceProvider == null ? null : emailEncryptionServiceProvider.getIfAvailable(),
+                staffDisplayNameEncryptionServiceProvider == null
+                        ? null
+                        : staffDisplayNameEncryptionServiceProvider.getIfAvailable(),
+                doctorRepositoryProvider == null ? null : doctorRepositoryProvider.getIfAvailable(),
+                patientRepositoryProvider == null ? null : patientRepositoryProvider.getIfAvailable(),
+                personalDataEncryptionServiceProvider == null
+                        ? null
+                        : personalDataEncryptionServiceProvider.getIfAvailable(),
                 Clock.systemUTC());
     }
 
@@ -85,12 +119,42 @@ public class AdminAccountService {
             EmailHmacService emailHmacService,
             EmailEncryptionService emailEncryptionService,
             Clock clock) {
+        this(
+                userCreationService,
+                userRepository,
+                jdbcTemplate,
+                auditWriter,
+                emailHmacService,
+                emailEncryptionService,
+                null,
+                null,
+                null,
+                null,
+                clock);
+    }
+
+    AdminAccountService(
+            UserCreationService userCreationService,
+            UserRepository userRepository,
+            JdbcTemplate jdbcTemplate,
+            AdminAuditWriter auditWriter,
+            EmailHmacService emailHmacService,
+            EmailEncryptionService emailEncryptionService,
+            StaffDisplayNameEncryptionService staffDisplayNameEncryptionService,
+            DoctorRepository doctorRepository,
+            PatientRepository patientRepository,
+            PersonalDataEncryptionService personalDataEncryptionService,
+            Clock clock) {
         this.userCreationService = Objects.requireNonNull(userCreationService);
         this.userRepository = Objects.requireNonNull(userRepository);
         this.jdbcTemplate = Objects.requireNonNull(jdbcTemplate);
         this.auditWriter = Objects.requireNonNull(auditWriter);
         this.emailHmacService = emailHmacService;
         this.emailEncryptionService = emailEncryptionService;
+        this.staffDisplayNameEncryptionService = staffDisplayNameEncryptionService;
+        this.doctorRepository = doctorRepository;
+        this.patientRepository = patientRepository;
+        this.personalDataEncryptionService = personalDataEncryptionService;
         this.clock = Objects.requireNonNull(clock);
     }
 
@@ -99,6 +163,12 @@ public class AdminAccountService {
     @Transactional
     public AdminAccountResponse createStaffAccount(
             Long actingAdminId, String email, String password, String role) {
+        return createStaffAccount(actingAdminId, email, password, role, null);
+    }
+
+    @Transactional
+    public AdminAccountResponse createStaffAccount(
+            Long actingAdminId, String email, String password, String role, String displayName) {
         Objects.requireNonNull(actingAdminId, "Acting admin id must not be null");
         if (role == null || !PROVISIONABLE_ROLES.contains(role)) {
             throw new InvalidStaffRoleException();
@@ -110,9 +180,17 @@ public class AdminAccountService {
         user.setMustChangePassword(true);
         user.setTemporaryPasswordExpiresAt(now.plus(INITIAL_PASSWORD_TTL));
         user.setUpdatedAt(now);
+        String trimmedName = displayName == null ? null : displayName.trim();
+        if (trimmedName != null
+                && !trimmedName.isEmpty()
+                && user.getId() != null
+                && staffDisplayNameEncryptionService != null) {
+            user.setDisplayNameCiphertext(
+                    staffDisplayNameEncryptionService.encrypt(user.getId(), trimmedName));
+        }
         // AD-04: the event commits or rolls back with the new account.
         auditWriter.recordUserEvent(actingAdminId, AdminAuditAction.STAFF_ACCOUNT_CREATED, user.getId());
-        return toResponse(user);
+        return toResponse(user, trimmedName != null && !trimmedName.isEmpty() ? trimmedName : null, now);
     }
 
     // ---- AD-02 ----
@@ -152,8 +230,12 @@ public class AdminAccountService {
             result = userRepository.findAll(pageable);
         }
 
+        OffsetDateTime now = OffsetDateTime.now(clock);
+        Map<Long, String> displayNames = resolveDisplayNames(result.getContent());
         return new AdminAccountPageResponse(
-                result.getContent().stream().map(AdminAccountService::toResponse).toList(),
+                result.getContent().stream()
+                        .map(u -> toResponse(u, displayNames.get(u.getId()), now))
+                        .toList(),
                 result.getNumber(),
                 result.getSize(),
                 result.getTotalElements(),
@@ -184,11 +266,14 @@ public class AdminAccountService {
         }
 
         String lowerQuery = query.toLowerCase(Locale.ROOT);
-        List<User> matched = userRepository.findAll(Sort.by(Sort.Direction.ASC, "id")).stream()
+        List<User> candidates = userRepository.findAll(Sort.by(Sort.Direction.ASC, "id")).stream()
                 .filter(u -> matchesFilters(u, role, active))
-                .filter(u -> matchesSearchText(u, lowerQuery))
                 .toList();
-        return pageFromList(matched, page, size);
+        Map<Long, String> displayNames = resolveDisplayNames(candidates);
+        List<User> matched = candidates.stream()
+                .filter(u -> matchesSearchText(u, displayNames.get(u.getId()), lowerQuery))
+                .toList();
+        return pageFromList(matched, displayNames, page, size);
     }
 
     private boolean matchesFilters(User user, String role, Boolean active) {
@@ -201,34 +286,34 @@ public class AdminAccountService {
         return true;
     }
 
-    private boolean matchesSearchText(User user, String lowerQuery) {
+    private boolean matchesSearchText(User user, String displayName, String lowerQuery) {
         if (user.getId() != null && String.valueOf(user.getId()).contains(lowerQuery)) {
             return true;
         }
         if (user.getRole() != null && user.getRole().toLowerCase(Locale.ROOT).contains(lowerQuery)) {
             return true;
         }
-        if (emailEncryptionService != null && user.getEmailCiphertext() != null) {
-            try {
-                String email = emailEncryptionService.decrypt(user.getEmailCiphertext());
-                if (email != null && email.toLowerCase(Locale.ROOT).contains(lowerQuery)) {
-                    return true;
-                }
-            } catch (RuntimeException ignored) {
-                // Ignore legacy/corrupt ciphertext during search
-            }
+        if (displayName != null && displayName.toLowerCase(Locale.ROOT).contains(lowerQuery)) {
+            return true;
         }
-        return false;
+        String email = decryptEmailSafely(user);
+        return email != null && email.toLowerCase(Locale.ROOT).contains(lowerQuery);
     }
 
-    private static AdminAccountPageResponse pageFromList(List<User> matched, int page, int size) {
+    private AdminAccountPageResponse pageFromList(List<User> matched, int page, int size) {
+        return pageFromList(matched, resolveDisplayNames(matched), page, size);
+    }
+
+    private AdminAccountPageResponse pageFromList(
+            List<User> matched, Map<Long, String> displayNames, int page, int size) {
         long total = matched.size();
         int totalPages = total == 0 ? 0 : (int) Math.ceil((double) total / size);
         int fromIndex = page * size;
+        OffsetDateTime now = OffsetDateTime.now(clock);
         List<AdminAccountResponse> items = fromIndex >= matched.size()
                 ? List.of()
                 : matched.subList(fromIndex, Math.min(fromIndex + size, matched.size())).stream()
-                        .map(AdminAccountService::toResponse)
+                        .map(u -> toResponse(u, displayNames.get(u.getId()), now))
                         .toList();
         return new AdminAccountPageResponse(items, page, size, total, totalPages);
     }
@@ -266,7 +351,7 @@ public class AdminAccountService {
         user.setUpdatedAt(OffsetDateTime.now(clock));
         user = userRepository.saveAndFlush(user);
         auditWriter.recordUserEvent(actingAdminId, AdminAuditAction.ACCOUNT_UNLOCKED, user.getId());
-        return toResponse(user);
+        return toSingleResponse(user);
     }
 
     @Transactional
@@ -306,11 +391,112 @@ public class AdminAccountService {
                     active ? AdminAuditAction.ACCOUNT_ACTIVATED : AdminAuditAction.ACCOUNT_DEACTIVATED,
                     user.getId());
         }
-        return toResponse(user);
+        return toSingleResponse(user);
     }
 
-    private static AdminAccountResponse toResponse(User user) {
-        return new AdminAccountResponse(String.valueOf(user.getId()), user.getRole(), isActive(user));
+    private AdminAccountResponse toSingleResponse(User user) {
+        OffsetDateTime now = OffsetDateTime.now(clock);
+        Map<Long, String> names = resolveDisplayNames(List.of(user));
+        return toResponse(user, user.getId() != null ? names.get(user.getId()) : null, now);
+    }
+
+    private AdminAccountResponse toResponse(User user, String displayName, OffsetDateTime now) {
+        String status = user.getAccountStatus() != null
+                ? user.getAccountStatus().name()
+                : (isActive(user) ? AccountStatus.ACTIVE.name() : AccountStatus.DEACTIVATED.name());
+        boolean currentlyLocked = user.isLocked()
+                && (user.getLockedUntil() == null || user.getLockedUntil().isAfter(now));
+        return new AdminAccountResponse(
+                String.valueOf(user.getId()),
+                user.getRole(),
+                isActive(user),
+                status,
+                currentlyLocked,
+                displayName,
+                decryptEmailSafely(user));
+    }
+
+    private Map<Long, String> resolveDisplayNames(List<User> users) {
+        if (users == null || users.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, String> names = new HashMap<>();
+        for (User user : users) {
+            if (user.getId() == null) {
+                continue;
+            }
+            String staffName = decryptStaffDisplayNameSafely(user);
+            if (staffName != null) {
+                names.put(user.getId(), staffName);
+            }
+        }
+
+        if (doctorRepository != null) {
+            Set<Long> doctorUserIds = users.stream()
+                    .filter(u -> u.getId() != null && "DOCTOR".equals(u.getRole()) && !names.containsKey(u.getId()))
+                    .map(User::getId)
+                    .collect(Collectors.toSet());
+            if (!doctorUserIds.isEmpty()) {
+                for (Doctor doctor : doctorRepository.findByUserIdIn(doctorUserIds)) {
+                    if (doctor.getUserId() != null
+                            && doctor.getDisplayName() != null
+                            && !doctor.getDisplayName().isBlank()) {
+                        names.putIfAbsent(doctor.getUserId(), doctor.getDisplayName().trim());
+                    }
+                }
+            }
+        }
+
+        if (patientRepository != null && personalDataEncryptionService != null) {
+            Set<Long> customerUserIds = users.stream()
+                    .filter(u -> u.getId() != null && "CUSTOMER".equals(u.getRole()) && !names.containsKey(u.getId()))
+                    .map(User::getId)
+                    .collect(Collectors.toSet());
+            if (!customerUserIds.isEmpty()) {
+                for (Patient patient : patientRepository.findByUserIdIn(customerUserIds)) {
+                    if (patient.getUserId() == null || patient.getFullNameCiphertext() == null) {
+                        continue;
+                    }
+                    try {
+                        String fullName = personalDataEncryptionService.decrypt(patient.getFullNameCiphertext());
+                        if (fullName != null && !fullName.isBlank()) {
+                            names.putIfAbsent(patient.getUserId(), fullName.trim());
+                        }
+                    } catch (RuntimeException ignored) {
+                        // Ignore legacy/corrupt ciphertext during listing
+                    }
+                }
+            }
+        }
+
+        return names;
+    }
+
+    private String decryptEmailSafely(User user) {
+        if (emailEncryptionService == null || user.getEmailCiphertext() == null) {
+            return null;
+        }
+        try {
+            String email = emailEncryptionService.decrypt(user.getEmailCiphertext());
+            return (email == null || email.isBlank()) ? null : email.trim();
+        } catch (RuntimeException ignored) {
+            return null;
+        }
+    }
+
+    private String decryptStaffDisplayNameSafely(User user) {
+        if (staffDisplayNameEncryptionService == null
+                || user.getId() == null
+                || user.getDisplayNameCiphertext() == null) {
+            return null;
+        }
+        try {
+            String displayName = staffDisplayNameEncryptionService.decrypt(
+                    user.getId(), user.getDisplayNameCiphertext());
+            return (displayName == null || displayName.isBlank()) ? null : displayName.trim();
+        } catch (RuntimeException ignored) {
+            return null;
+        }
     }
 
     private static boolean isActive(User user) {

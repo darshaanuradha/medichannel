@@ -1,21 +1,20 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { apiGet, apiPost } from "@/lib/api";
 
-/*
- * AD-05 (proposed — pending TL-01 approval of the account API):
- * ADMIN account provisioning (AD-01) and lifecycle management (AD-02).
- * Shows only account id, role and status — no email, credentials or clinical data.
- */
-
 export type AccountRole = "ADMIN" | "CUSTOMER" | "DOCTOR" | "MANAGER";
+export type AccountStatusValue = "ACTIVE" | "DEACTIVATED" | "PENDING_ACTIVATION";
 
 export interface AdminAccount {
   userId: string;
   role: AccountRole;
   active: boolean;
+  accountStatus?: AccountStatusValue;
+  locked?: boolean;
+  displayName?: string | null;
+  email?: string | null;
 }
 
 export interface AdminAccountPage {
@@ -48,7 +47,13 @@ export interface PasswordResetResult {
   role: AccountRole;
   temporaryPassword: string;
   expiresAt: string;
+  accountLabel?: string;
+  wasDeactivated?: boolean;
 }
+
+type PendingConfirmation =
+  | { kind: "deactivate"; account: AdminAccount }
+  | { kind: "reset-password"; account: AdminAccount };
 
 const RESETTABLE_ROLES: AccountRole[] = ["DOCTOR", "MANAGER"];
 
@@ -59,6 +64,24 @@ function formatExpiry(value: string): string {
 
 function errorMessage(error: unknown, fallback: string): string {
   return error instanceof Error && error.message ? error.message : fallback;
+}
+
+function accountStatusOf(account: AdminAccount): AccountStatusValue {
+  if (account.accountStatus === "PENDING_ACTIVATION" || account.accountStatus === "DEACTIVATED") {
+    return account.accountStatus;
+  }
+  return account.active ? "ACTIVE" : "DEACTIVATED";
+}
+
+function accountDescriptor(account: AdminAccount): string {
+  const parts = [`#${account.userId}`];
+  if (account.displayName) {
+    parts.push(account.displayName);
+  }
+  if (account.email) {
+    parts.push(`(${account.email})`);
+  }
+  return parts.join(" ");
 }
 
 export default function AccountManager() {
@@ -72,14 +95,18 @@ export default function AccountManager() {
   const [listError, setListError] = useState("");
   const [busyAccountId, setBusyAccountId] = useState<string | null>(null);
 
+  const [displayName, setDisplayName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [newRole, setNewRole] = useState<AccountRole>("DOCTOR");
   const [creating, setCreating] = useState(false);
   const [formError, setFormError] = useState("");
   const [message, setMessage] = useState("");
+  const [pendingConfirmation, setPendingConfirmation] = useState<PendingConfirmation | null>(null);
   // Held only in memory until the ADMIN dismisses it; never persisted.
   const [issuedPassword, setIssuedPassword] = useState<PasswordResetResult | null>(null);
+  const [copiedPassword, setCopiedPassword] = useState(false);
+  const issuedPasswordRef = useRef<HTMLElement | null>(null);
 
   const loadAccounts = useCallback(async () => {
     setLoading(true);
@@ -122,12 +149,19 @@ export default function AccountManager() {
     };
   }, [page, roleFilter, activeFilter, appliedSearch]);
 
+  useEffect(() => {
+    if (issuedPassword && issuedPasswordRef.current) {
+      issuedPasswordRef.current.scrollIntoView?.({ behavior: "smooth", block: "nearest" });
+    }
+  }, [issuedPassword]);
+
   async function handleCreate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setFormError("");
     setMessage("");
 
     const trimmedEmail = email.trim();
+    const trimmedName = displayName.trim();
     if (!trimmedEmail || !password) {
       setFormError("Email and initial password are required.");
       return;
@@ -135,11 +169,16 @@ export default function AccountManager() {
 
     setCreating(true);
     try {
-      const created = await apiPost<AdminAccount>("/admin/accounts", {
+      const payload: { email: string; password: string; role: AccountRole; displayName?: string } = {
         email: trimmedEmail,
         password,
         role: newRole,
-      });
+      };
+      if (trimmedName) {
+        payload.displayName = trimmedName;
+      }
+      const created = await apiPost<AdminAccount>("/admin/accounts", payload);
+      setDisplayName("");
       setEmail("");
       setPassword("");
       setMessage(`${created.role} account #${created.userId} was created.`);
@@ -152,15 +191,9 @@ export default function AccountManager() {
     }
   }
 
-  async function handleStatusChange(account: AdminAccount) {
-    const action = account.active ? "deactivate" : "activate";
-    if (account.active
-        && !window.confirm(`Deactivate ${account.role} account #${account.userId}? `
-          + "The user will not be able to sign in.")) {
-      return;
-    }
-
+  async function executeStatusChange(account: AdminAccount, action: "activate" | "deactivate") {
     setBusyAccountId(account.userId);
+    setPendingConfirmation(null);
     setListError("");
     setMessage("");
     try {
@@ -168,7 +201,7 @@ export default function AccountManager() {
         `/admin/accounts/${encodeURIComponent(account.userId)}/${action}`,
         {},
       );
-      setMessage(`Account #${updated.userId} is now ${updated.active ? "active" : "inactive"}.`);
+      setMessage(`Account #${updated.userId} is now ${updated.active ? "active" : "deactivated"}.`);
       await loadAccounts();
     } catch (error) {
       setListError(errorMessage(error, "The account status could not be changed."));
@@ -177,32 +210,57 @@ export default function AccountManager() {
     }
   }
 
-  // AD-03 (proposed — pending TL-01 approval): server-generated one-time temporary password.
-  async function handleResetPassword(account: AdminAccount) {
-    if (!window.confirm(`Reset the password for ${account.role} account #${account.userId}? `
-        + "Their current password stops working and they must set a new one at next sign-in.")) {
+  function handleStatusClick(account: AdminAccount) {
+    if (account.active) {
+      setPendingConfirmation({ kind: "deactivate", account });
       return;
     }
+    void executeStatusChange(account, "activate");
+  }
 
+  async function executeResetPassword(account: AdminAccount) {
     setBusyAccountId(account.userId);
+    setPendingConfirmation(null);
     setListError("");
     setMessage("");
     setIssuedPassword(null);
+    setCopiedPassword(false);
     try {
       const reset = await apiPost<PasswordResetResult>(
         `/admin/accounts/${encodeURIComponent(account.userId)}/reset-password`,
         {},
       );
-      setIssuedPassword(reset);
+      setIssuedPassword({
+        ...reset,
+        accountLabel: accountDescriptor(account),
+        wasDeactivated: accountStatusOf(account) === "DEACTIVATED",
+      });
+      await loadAccounts();
     } catch (error) {
-      setListError(errorMessage(error, "The password could not be reset."));
+      setListError(
+        errorMessage(
+          error,
+          "The password could not be reset. Only activated DOCTOR or MANAGER accounts can be reset.",
+        ),
+      );
     } finally {
       setBusyAccountId(null);
     }
   }
 
+  async function handleCopyTemporaryPassword(value: string) {
+    try {
+      await navigator.clipboard?.writeText(value);
+      setCopiedPassword(true);
+      window.setTimeout(() => setCopiedPassword(false), 2500);
+    } catch {
+      setCopiedPassword(false);
+    }
+  }
+
   async function handleUnlockAccount(account: AdminAccount) {
     setBusyAccountId(account.userId);
+    setPendingConfirmation(null);
     setListError("");
     setMessage("");
     try {
@@ -222,6 +280,7 @@ export default function AccountManager() {
   function changeFilter(update: () => void) {
     setLoading(true);
     setListError("");
+    setPendingConfirmation(null);
     update();
     setPage(0);
   }
@@ -244,10 +303,23 @@ export default function AccountManager() {
 
         <form className="staff-create-form account-create-form" onSubmit={(event) => void handleCreate(event)} noValidate>
           <label className="staff-create-field">
+            <span>Full name (optional)</span>
+            <input
+              type="text"
+              autoComplete="off"
+              placeholder="e.g. Dr. Nimal Perera"
+              value={displayName}
+              onChange={(event) => setDisplayName(event.target.value)}
+              maxLength={120}
+            />
+          </label>
+
+          <label className="staff-create-field">
             <span>Email</span>
             <input
               type="email"
               autoComplete="off"
+              placeholder="doctor@clinic.lk"
               aria-invalid={formError ? true : undefined}
               aria-describedby={formError ? "create-account-error" : undefined}
               value={email}
@@ -262,6 +334,7 @@ export default function AccountManager() {
             <input
               type="password"
               autoComplete="new-password"
+              placeholder="Enter temporary initial password"
               value={password}
               onChange={(event) => setPassword(event.target.value)}
               maxLength={128}
@@ -269,7 +342,6 @@ export default function AccountManager() {
               aria-invalid={formError ? true : undefined}
               required
             />
-            <small id="password-rule">At least 8 characters with a letter, a digit and a symbol.</small>
           </label>
 
           <label className="staff-create-field">
@@ -284,10 +356,15 @@ export default function AccountManager() {
             </select>
           </label>
 
-          <div className="account-form-actions">
-            <button type="submit" className="primary-button" disabled={creating}>
-              {creating ? "Creating..." : "Create account"}
-            </button>
+          <div className="account-create-footer">
+            <small id="password-rule" className="account-password-rule">
+              Password policy: at least 8 characters with a letter, a digit, and a symbol.
+            </small>
+            <div className="account-form-actions">
+              <button type="submit" className="primary-button" disabled={creating}>
+                {creating ? "Creating..." : "Create account"}
+              </button>
+            </div>
           </div>
         </form>
 
@@ -297,24 +374,42 @@ export default function AccountManager() {
       {message && <p className="staff-create-alert staff-create-alert-success" role="status">{message}</p>}
 
       {issuedPassword && (
-        <section className="staff-code-panel" aria-labelledby="issued-password-heading" role="status">
-          <h3 id="issued-password-heading">
-            Temporary password for {issuedPassword.role} account #{issuedPassword.userId}
-          </h3>
+        <section
+          ref={issuedPasswordRef}
+          className="staff-code-panel"
+          aria-labelledby="issued-password-heading"
+          role="status"
+        >
+          <h4 id="issued-password-heading">
+            Temporary password for {issuedPassword.role} {issuedPassword.accountLabel ?? `#${issuedPassword.userId}`}
+          </h4>
           <p>
             Give this to the staff member through a secure channel. It is shown only once, expires
             {" "}{formatExpiry(issuedPassword.expiresAt)}, and must be changed at first sign-in.
           </p>
+          {issuedPassword.wasDeactivated && (
+            <p>
+              <strong>Note:</strong> This account is currently deactivated. Click{" "}
+              <strong>Activate</strong> in the table below before the staff member attempts to sign in.
+            </p>
+          )}
           <code className="staff-code-value">{issuedPassword.temporaryPassword}</code>
           <div className="staff-code-actions">
             <button
               type="button"
               className="secondary-button"
-              onClick={() => void navigator.clipboard?.writeText(issuedPassword.temporaryPassword)}
+              onClick={() => void handleCopyTemporaryPassword(issuedPassword.temporaryPassword)}
             >
-              Copy
+              {copiedPassword ? "Copied!" : "Copy"}
             </button>
-            <button type="button" className="primary-button" onClick={() => setIssuedPassword(null)}>
+            <button
+              type="button"
+              className="primary-button"
+              onClick={() => {
+                setIssuedPassword(null);
+                setCopiedPassword(false);
+              }}
+            >
               Done, hide it
             </button>
           </div>
@@ -323,18 +418,23 @@ export default function AccountManager() {
 
       <section className="content-panel" aria-labelledby="accounts-heading" aria-busy={loading}>
         <div className="staff-list-header">
-          <h3 id="accounts-heading">
-            Accounts{accounts ? ` (${accounts.totalElements})` : ""}
-          </h3>
+          <div>
+            <h3 id="accounts-heading">
+              Accounts{accounts ? ` (${accounts.totalElements})` : ""}
+            </h3>
+            <p>
+              Unlock appears automatically if an account is locked for 15 minutes after 5 failed sign-in attempts.
+            </p>
+          </div>
 
           <form className="account-filters" onSubmit={handleSearchSubmit}>
             <label className="staff-create-field">
-              <span>Search (ID, email, or role)</span>
+              <span>Search (ID, name, email, or role)</span>
               <input
                 type="search"
                 value={searchDraft}
                 onChange={(event) => setSearchDraft(event.target.value)}
-                placeholder="e.g. #10 or doctor@clinic.lk"
+                placeholder="e.g. #10, Nimal, or doctor@clinic.lk"
                 maxLength={120}
               />
             </label>
@@ -392,6 +492,64 @@ export default function AccountManager() {
           </form>
         </div>
 
+        {pendingConfirmation && (
+          <div className="account-confirm-box" role="region" aria-live="polite">
+            {pendingConfirmation.kind === "deactivate" ? (
+              <>
+                <h4>Confirm deactivation</h4>
+                <p>
+                  Deactivate {pendingConfirmation.account.role} {accountDescriptor(pendingConfirmation.account)}?
+                  The user will immediately be unable to sign in until reactivated.
+                </p>
+                <div className="staff-code-actions">
+                  <button
+                    type="button"
+                    className="primary-button"
+                    disabled={busyAccountId !== null}
+                    onClick={() => void executeStatusChange(pendingConfirmation.account, "deactivate")}
+                  >
+                    Confirm deactivate
+                  </button>
+                  <button
+                    type="button"
+                    className="secondary-button"
+                    disabled={busyAccountId !== null}
+                    onClick={() => setPendingConfirmation(null)}
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <h4>Confirm password reset</h4>
+                <p>
+                  Reset the password for {pendingConfirmation.account.role} {accountDescriptor(pendingConfirmation.account)}?
+                  Their current password will stop working immediately and a 24-hour one-time temporary password will be generated.
+                </p>
+                <div className="staff-code-actions">
+                  <button
+                    type="button"
+                    className="primary-button"
+                    disabled={busyAccountId !== null}
+                    onClick={() => void executeResetPassword(pendingConfirmation.account)}
+                  >
+                    Generate temporary password
+                  </button>
+                  <button
+                    type="button"
+                    className="secondary-button"
+                    disabled={busyAccountId !== null}
+                    onClick={() => setPendingConfirmation(null)}
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        )}
+
         {listError && <p className="staff-create-alert staff-create-alert-error" role="alert">{listError}</p>}
 
         {loading ? (
@@ -407,56 +565,105 @@ export default function AccountManager() {
               <thead>
                 <tr>
                   <th scope="col">Account</th>
+                  <th scope="col">Name</th>
+                  <th scope="col">Email</th>
                   <th scope="col">Role</th>
                   <th scope="col">Status</th>
                   <th scope="col">Actions</th>
                 </tr>
               </thead>
               <tbody>
-                {accounts.items.map((account) => (
-                  <tr key={account.userId}>
-                    <td>#{account.userId}</td>
-                    <td>{account.role}</td>
-                    <td>
-                      <span className={account.active ? "account-status-active" : "account-status-inactive"}>
-                        {account.active ? "Active" : "Inactive"}
-                      </span>
-                    </td>
-                    <td>
-                      <button
-                        type="button"
-                        className={account.active ? "secondary-button account-action-danger" : "secondary-button"}
-                        onClick={() => void handleStatusChange(account)}
-                        disabled={busyAccountId !== null}
-                        aria-label={`${account.active ? "Deactivate" : "Activate"} account #${account.userId}`}
-                      >
-                        {busyAccountId === account.userId
-                          ? "Saving..."
-                          : account.active ? "Deactivate" : "Activate"}
-                      </button>
-                      {RESETTABLE_ROLES.includes(account.role) && (
-                        <button
-                          type="button"
-                          className="secondary-button"
-                          onClick={() => void handleResetPassword(account)}
-                          disabled={busyAccountId !== null}
-                          aria-label={`Reset password for account #${account.userId}`}
-                        >
-                          Reset password
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        className="secondary-button"
-                        onClick={() => void handleUnlockAccount(account)}
-                        disabled={busyAccountId !== null}
-                        aria-label={`Unlock account #${account.userId}`}
-                      >
-                        Unlock
-                      </button>
-                    </td>
-                  </tr>
-                ))}
+                {accounts.items.map((account) => {
+                  const status = accountStatusOf(account);
+                  const isPendingActivation = status === "PENDING_ACTIVATION";
+                  const isBusy = busyAccountId === account.userId;
+
+                  return (
+                    <tr key={account.userId}>
+                      <td data-label="Account">#{account.userId}</td>
+                      <td data-label="Name">
+                        {account.displayName || <span className="account-cell-muted">—</span>}
+                      </td>
+                      <td data-label="Email" className="account-cell-email">
+                        {account.email || <span className="account-cell-muted">—</span>}
+                      </td>
+                      <td data-label="Role">{account.role}</td>
+                      <td data-label="Status">
+                        <div className="account-status-group">
+                          <span
+                            className={
+                              isPendingActivation
+                                ? "account-status-pending"
+                                : account.active
+                                  ? "account-status-active"
+                                  : "account-status-inactive"
+                            }
+                          >
+                            {isPendingActivation
+                              ? "Pending activation"
+                              : account.active
+                                ? "Active"
+                                : "Deactivated"}
+                          </span>
+                          {account.locked && (
+                            <span
+                              className="account-status-locked"
+                              title="Locked for 15 minutes after 5 failed sign-in attempts"
+                            >
+                              Locked
+                            </span>
+                          )}
+                        </div>
+                      </td>
+                      <td data-label="Actions">
+                        <div className="account-row-actions">
+                          {isPendingActivation ? (
+                            <span className="account-cell-muted">
+                              Complete onboarding in Staff Onboarding tab
+                            </span>
+                          ) : (
+                            <>
+                              <button
+                                type="button"
+                                className={account.active ? "secondary-button account-action-danger" : "secondary-button"}
+                                onClick={() => handleStatusClick(account)}
+                                disabled={busyAccountId !== null}
+                                aria-label={`${account.active ? "Deactivate" : "Activate"} account #${account.userId}`}
+                              >
+                                {isBusy
+                                  ? "Saving..."
+                                  : account.active ? "Deactivate" : "Activate"}
+                              </button>
+                              {RESETTABLE_ROLES.includes(account.role) && (
+                                <button
+                                  type="button"
+                                  className="secondary-button"
+                                  onClick={() => setPendingConfirmation({ kind: "reset-password", account })}
+                                  disabled={busyAccountId !== null}
+                                  aria-label={`Reset password for account #${account.userId}`}
+                                >
+                                  Reset password
+                                </button>
+                              )}
+                            </>
+                          )}
+                          {account.locked && (
+                            <button
+                              type="button"
+                              className="secondary-button"
+                              onClick={() => void handleUnlockAccount(account)}
+                              disabled={busyAccountId !== null}
+                              title="Clear 15-minute lockout caused by 5 failed sign-in attempts"
+                              aria-label={`Unlock account #${account.userId}`}
+                            >
+                              Unlock
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>

@@ -58,39 +58,49 @@ public class AdminAccountController {
     @PostMapping
     public ResponseEntity<AdminAccountResponse> createStaffAccount(
             @Valid @RequestBody AdminCreateAccountRequest request, Authentication authentication) {
-        AdminAccountResponse response = adminAccountService.createStaffAccount(
-                actingAdminId(authentication),
-                request.email(), request.password(), request.role());
-        return ResponseEntity.status(HttpStatus.CREATED).body(response);
+        AdminAccountResponse response = request.displayName() == null
+                ? adminAccountService.createStaffAccount(
+                        actingAdminId(authentication),
+                        request.email(), request.password(), request.role())
+                : adminAccountService.createStaffAccount(
+                        actingAdminId(authentication),
+                        request.email(), request.password(), request.role(), request.displayName());
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .header("Cache-Control", "no-store")
+                .body(response);
     }
 
     // ---- AD-02 ----
 
     @GetMapping
-    public AdminAccountPageResponse listAccounts(
+    public ResponseEntity<AdminAccountPageResponse> listAccounts(
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size,
             @RequestParam(required = false) String role,
             @RequestParam(required = false) Boolean active,
             @RequestParam(required = false) String search) {
-        if (search == null || search.isBlank()) {
-            return adminAccountService.listAccounts(page, size, role, active);
-        }
-        return adminAccountService.listAccounts(page, size, role, active, search);
+        AdminAccountPageResponse body = (search == null || search.isBlank())
+                ? adminAccountService.listAccounts(page, size, role, active)
+                : adminAccountService.listAccounts(page, size, role, active, search);
+        return ResponseEntity.ok()
+                .header("Cache-Control", "no-store")
+                .body(body);
     }
 
     @PostMapping("/{userId}/activate")
     public ResponseEntity<AdminAccountResponse> activate(
             @PathVariable Long userId, Authentication authentication) {
-        return ResponseEntity.ok(
-                adminAccountService.setAccountActive(actingAdminId(authentication), userId, true));
+        return ResponseEntity.ok()
+                .header("Cache-Control", "no-store")
+                .body(adminAccountService.setAccountActive(actingAdminId(authentication), userId, true));
     }
 
     @PostMapping("/{userId}/deactivate")
     public ResponseEntity<AdminAccountResponse> deactivate(
             @PathVariable Long userId, Authentication authentication) {
-        return ResponseEntity.ok(
-                adminAccountService.setAccountActive(actingAdminId(authentication), userId, false));
+        return ResponseEntity.ok()
+                .header("Cache-Control", "no-store")
+                .body(adminAccountService.setAccountActive(actingAdminId(authentication), userId, false));
     }
 
     @PostMapping("/{userId}/unlock")

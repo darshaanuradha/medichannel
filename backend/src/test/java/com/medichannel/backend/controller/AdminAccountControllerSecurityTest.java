@@ -138,22 +138,28 @@ class AdminAccountControllerSecurityTest {
     void adminListsAccountsWithFiltersAndNoSensitiveFields() throws Exception {
         when(adminAccountService.listAccounts(1, 10, "DOCTOR", true))
                 .thenReturn(new AdminAccountPageResponse(
-                        List.of(new AdminAccountResponse("10", "DOCTOR", true)), 1, 10, 11, 2));
+                        List.of(new AdminAccountResponse(
+                                "10", "DOCTOR", true, "ACTIVE", false, "Dr. Nimal Perera", "nimal@clinic.lk")),
+                        1, 10, 11, 2));
 
         String response = mockMvc.perform(get(URL)
                         .param("page", "1").param("size", "10")
                         .param("role", "DOCTOR").param("active", "true")
                         .header("Authorization", "Bearer " + token("ADMIN")))
                 .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "no-store"))
                 .andExpect(jsonPath("$.items[0].userId").value("10"))
                 .andExpect(jsonPath("$.items[0].role").value("DOCTOR"))
                 .andExpect(jsonPath("$.items[0].active").value(true))
+                .andExpect(jsonPath("$.items[0].accountStatus").value("ACTIVE"))
+                .andExpect(jsonPath("$.items[0].locked").value(false))
+                .andExpect(jsonPath("$.items[0].displayName").value("Dr. Nimal Perera"))
+                .andExpect(jsonPath("$.items[0].email").value("nimal@clinic.lk"))
                 .andExpect(jsonPath("$.page").value(1))
                 .andExpect(jsonPath("$.totalElements").value(11))
                 .andReturn().getResponse().getContentAsString();
 
         assertNoSensitiveData(response);
-        assertFalse(response.contains("email"));
     }
 
     @Test

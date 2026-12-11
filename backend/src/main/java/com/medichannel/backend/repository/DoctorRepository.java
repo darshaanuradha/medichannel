@@ -21,6 +21,8 @@ public interface DoctorRepository extends JpaRepository<Doctor, Long> {
 
     Optional<Doctor> findByUserId(Long userId);
 
+    List<Doctor> findByUserIdIn(java.util.Collection<Long> userIds);
+
     List<Doctor> findByActiveTrue();
 
     boolean existsByUserId(Long userId);
