@@ -6,6 +6,7 @@ import PageHeader from "@/components/common/PageHeader";
 import {
     createWalkInAppointment,
     extractManagerApiError,
+    initialNowServingBySessionId,
     listReceptionAppointments,
     listSessions,
     markAppointmentArrived,
@@ -142,6 +143,7 @@ export default function ManagerReceptionPanel() {
             .then((response) => {
                 if (activeRequest) {
                     setSessions(response.content);
+                    setNowServingBySessionId(initialNowServingBySessionId(response.content));
                 }
             })
             .catch((error: unknown) => {

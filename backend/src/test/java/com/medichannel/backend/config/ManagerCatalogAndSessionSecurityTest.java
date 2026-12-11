@@ -259,6 +259,7 @@ class ManagerCatalogAndSessionSecurityTest {
                 new BigDecimal("3500.00"),
                 0L,
                 "SCHEDULED",
+                0,
                 0);
 
         when(sessionService.create(any(CreateManagerSessionRequest.class), eq(42L), any()))
@@ -267,12 +268,12 @@ class ManagerCatalogAndSessionSecurityTest {
                 .thenReturn(new ManagerSessionResponse(
                         55L, 12L, "Dr Kavinda", "Cardiology", 3L, "R-101",
                         LocalDate.of(2026, 12, 15), LocalTime.of(9, 0), LocalTime.of(12, 0),
-                        "PHYSICAL", 15, 20, new BigDecimal("3500.00"), 2L, "SCHEDULED", 20));
+                        "PHYSICAL", 15, 20, new BigDecimal("3500.00"), 2L, "SCHEDULED", 20, 0));
         when(sessionService.cancelSession(eq(55L), isNull(), eq(42L), any()))
                 .thenReturn(new ManagerSessionResponse(
                         55L, 12L, "Dr Kavinda", "Cardiology", 3L, "R-101",
                         LocalDate.of(2026, 12, 15), LocalTime.of(9, 0), LocalTime.of(12, 0),
-                        "PHYSICAL", 15, 20, new BigDecimal("3500.00"), 0L, "CANCELLED", 20));
+                        "PHYSICAL", 15, 20, new BigDecimal("3500.00"), 0L, "CANCELLED", 20, 0));
 
         mockMvc.perform(post("/api/v1/manager/sessions")
                         .header("Authorization", "Bearer " + managerToken)

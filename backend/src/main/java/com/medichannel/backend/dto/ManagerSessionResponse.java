@@ -20,5 +20,6 @@ public record ManagerSessionResponse(
         BigDecimal fee,
         long bookedCount,
         String status,
-        Integer delayMinutes) {
+        Integer delayMinutes,
+        Integer currentAppointmentNumber) {
 }

@@ -790,6 +790,7 @@ public class ManagerSessionService {
                 session.getFee(),
                 bookedCount,
                 session.getStatus(),
-                session.getDelayMinutes());
+                session.getDelayMinutes(),
+                session.getCurrentAppointmentNumber());
     }
 }

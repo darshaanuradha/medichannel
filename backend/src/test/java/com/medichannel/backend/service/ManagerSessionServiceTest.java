@@ -128,6 +128,7 @@ class ManagerSessionServiceTest {
         assertEquals("SCHEDULED", createdPhysical.status());
         assertEquals("R-101", createdPhysical.roomNumber());
         assertEquals(0L, createdPhysical.bookedCount());
+        assertEquals(0, createdPhysical.currentAppointmentNumber());
 
         ArgumentCaptor<AuditLog> auditCaptor = ArgumentCaptor.forClass(AuditLog.class);
         verify(auditLogRepository).saveAndFlush(auditCaptor.capture());

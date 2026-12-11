@@ -134,6 +134,17 @@ export interface ManagerSession {
     bookedCount: number;
     status: ManagerSessionStatus;
     delayMinutes: number;
+    currentAppointmentNumber: number;
+}
+
+export function initialNowServingBySessionId(
+    sessions: ManagerSession[],
+): Record<number, number> {
+    return Object.fromEntries(
+        sessions
+            .filter((session) => session.currentAppointmentNumber > 0)
+            .map((session) => [session.id, session.currentAppointmentNumber]),
+    );
 }
 
 export interface CreateManagerSessionRequest {
