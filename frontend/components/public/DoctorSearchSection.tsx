@@ -8,6 +8,7 @@ import { subscribePublicSessionAvailability } from "@/lib/realtime-client";
 import {
   formatFeeLkr,
   formatFriendlySessionDate,
+  formatRoomLabel,
   formatSessionTime,
   getColomboIsoDate,
   getDoctorInitials,
@@ -738,7 +739,7 @@ export default function DoctorSearchSection({
                                   <div className="session-item-meta">
                                     <strong>{formatFeeLkr(session.fee)}</strong>
                                     {session.sessionType === "PHYSICAL" && session.roomNumber && (
-                                      <span>Room {session.roomNumber}</span>
+                                      <span>{formatRoomLabel(session.roomNumber)}</span>
                                     )}
                                     <span
                                       className={

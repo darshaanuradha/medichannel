@@ -23,7 +23,9 @@ export async function GET(request: NextRequest) {
       if (!body || typeof body !== "object" || !Array.isArray((body as { items?: unknown }).items)) {
         return noStoreJson({ error: "Discovery service returned an invalid response" }, 502);
       }
-      return noStoreJson(body, 200);
+      const response = NextResponse.json(body, { status: 200 });
+      response.headers.set("Cache-Control", "public, max-age=30");
+      return response;
     }
     if (backendResponse.status === 400) {
       const backendError: unknown = await backendResponse.json().catch(() => null);

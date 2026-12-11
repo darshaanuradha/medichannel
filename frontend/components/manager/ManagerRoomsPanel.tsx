@@ -13,6 +13,7 @@ import {
     type ManagerRoomRequest,
     type PageResponse,
 } from "@/lib/manager-api";
+import { formatRoomLabel } from "@/lib/public-discovery";
 
 type ActiveFilter = "ALL" | "ACTIVE" | "INACTIVE";
 
@@ -170,10 +171,10 @@ export default function ManagerRoomsPanel() {
         try {
             if (editingRoom) {
                 await updateRoom(editingRoom.id, payload);
-                setBannerMessage(`Room ${payload.roomNumber} was updated.`);
+                setBannerMessage(`${formatRoomLabel(payload.roomNumber)} was updated.`);
             } else {
                 await createRoom(payload);
-                setBannerMessage(`Room ${payload.roomNumber} was created.`);
+                setBannerMessage(`${formatRoomLabel(payload.roomNumber)} was created.`);
             }
             setModalOpen(false);
             setEditingRoom(null);
@@ -209,7 +210,7 @@ export default function ManagerRoomsPanel() {
         try {
             const updated = await updateRoomStatus(room.id, !room.active);
             setBannerMessage(
-                `Room ${updated.roomNumber} is now ${updated.active ? "active" : "inactive"}.`,
+                `${formatRoomLabel(updated.roomNumber)} is now ${updated.active ? "active" : "inactive"}.`,
             );
             refreshRooms();
         } catch (error: unknown) {
@@ -447,7 +448,7 @@ export default function ManagerRoomsPanel() {
                         <div className="mb-4 flex items-start justify-between gap-4">
                             <div>
                                 <h3 id="room-modal-title" className="text-lg font-semibold text-slate-900">
-                                    {editingRoom ? `Edit Room ${editingRoom.roomNumber}` : "Add Consultation Room"}
+                                    {editingRoom ? `Edit ${formatRoomLabel(editingRoom.roomNumber)}` : "Add Consultation Room"}
                                 </h3>
                                 <p className="mt-1 text-sm text-slate-500">
                                     Room numbers must be unique across the clinic.

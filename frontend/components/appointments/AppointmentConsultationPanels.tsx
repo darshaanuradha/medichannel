@@ -22,6 +22,7 @@ import {
     type CustomerConsultationSummary,
     type CustomerFeedback,
 } from "@/lib/booking-contract";
+import { formatDoctorDisplayName } from "@/lib/public-discovery";
 
 export type AppointmentModalPanel =
     | { kind: "chat"; appointment: CustomerAppointment }
@@ -390,7 +391,7 @@ function SummaryPanel({
             ) : summary ? (
                 <div className="session-detail-body">
                     <dl className="detail-grid">
-                        <div><dt>Doctor</dt><dd>Dr. {summary.doctorName}</dd></div>
+                        <div><dt>Doctor</dt><dd>{formatDoctorDisplayName(summary.doctorName)}</dd></div>
                         <div><dt>Specialisation</dt><dd>{summary.specialisationName}</dd></div>
                         <div><dt>Date</dt><dd>{summary.sessionDate}</dd></div>
                         <div><dt>Appointment #</dt><dd>{summary.appointmentNumber}</dd></div>
@@ -513,7 +514,7 @@ function FeedbackPanel({
             <div className="modal-header">
                 <div>
                     <h3>Consultation Feedback · #{appointment.appointmentNumber}</h3>
-                    <p className="doctor-meta">Dr. {appointment.doctorName}</p>
+                    <p className="doctor-meta">{formatDoctorDisplayName(appointment.doctorName)}</p>
                 </div>
                 <button
                     type="button"

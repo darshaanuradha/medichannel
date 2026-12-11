@@ -21,6 +21,7 @@ import {
     subscribeSessionQueue,
     type SessionQueueUpdatePayload,
 } from "@/lib/realtime-client";
+import { formatRoomLabel } from "@/lib/public-discovery";
 
 type StatusFilter = "ALL" | ManagerAppointmentStatus;
 type PaymentFilter = "ALL" | "paid" | "unpaid";
@@ -708,7 +709,7 @@ export default function ManagerReceptionPanel() {
                                                         {appointment.sessionDate ?? "—"} ·{" "}
                                                         {formatTimeShort(appointment.sessionStartTime)} ·{" "}
                                                         {appointment.roomNumber
-                                                            ? `Room ${appointment.roomNumber}`
+                                                            ? formatRoomLabel(appointment.roomNumber)
                                                             : sessionInfo?.sessionType === "ONLINE"
                                                               ? "Online"
                                                               : "—"}

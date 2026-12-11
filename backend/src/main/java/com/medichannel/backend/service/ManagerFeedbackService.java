@@ -219,6 +219,9 @@ public class ManagerFeedbackService {
         if (ciphertext == null || ciphertext.isBlank()) {
             return null;
         }
+        if (ciphertext.startsWith("dev-seed:")) {
+            return ciphertext.substring("dev-seed:".length());
+        }
         return personalDataEncryptionService.decrypt(ciphertext);
     }
 

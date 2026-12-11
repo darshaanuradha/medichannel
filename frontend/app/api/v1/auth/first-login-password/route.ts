@@ -1,7 +1,9 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest } from "next/server";
 import {
   BackendConfigurationError,
   BackendUnavailableError,
+  noStoreEmpty,
+  noStoreJson,
   requestBackend,
   stateChangingRequestError,
 } from "@/lib/server-bff";
@@ -26,7 +28,7 @@ export async function POST(request: NextRequest) {
 
   const input: unknown = await request.json().catch(() => null);
   if (!isChangeRequest(input)) {
-    return NextResponse.json({ error: "Invalid password change request" }, { status: 400 });
+    return noStoreJson({ error: "Invalid password change request" }, 400);
   }
 
   try {
@@ -41,33 +43,27 @@ export async function POST(request: NextRequest) {
     });
 
     if (backendResponse.status === 204) {
-      return new NextResponse(null, { status: 204, headers: { "Cache-Control": "no-store" } });
+      return noStoreEmpty(204);
     }
     if (backendResponse.status === 401) {
-      return NextResponse.json(
-        { error: "Invalid email or temporary password" },
-        { status: 401 },
-      );
+      return noStoreJson({ error: "Invalid email or temporary password" }, 401);
     }
     if (backendResponse.status === 400) {
-      return NextResponse.json(
+      return noStoreJson(
         {
           error: "New password must have at least 8 characters with a letter, a digit and a symbol, "
             + "and must differ from the temporary password",
         },
-        { status: 400 },
+        400,
       );
     }
-    return NextResponse.json({ error: "Password service is unavailable" }, { status: 502 });
+    return noStoreJson({ error: "Password service is unavailable" }, 502);
   } catch (error) {
     if (error instanceof BackendConfigurationError) {
-      return NextResponse.json(
-        { error: "Server-side backend forwarding is not configured" },
-        { status: 503 },
-      );
+      return noStoreJson({ error: "Server-side backend forwarding is not configured" }, 503);
     }
     if (error instanceof BackendUnavailableError) {
-      return NextResponse.json({ error: "Password service is unavailable" }, { status: 503 });
+      return noStoreJson({ error: "Password service is unavailable" }, 503);
     }
     throw error;
   }

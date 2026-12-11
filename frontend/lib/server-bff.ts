@@ -15,7 +15,6 @@ export class BackendUnavailableError extends Error {
 
 export const IS_PRODUCTION = process.env.NODE_ENV === "production";
 const DEMO_HTTP_BACKEND_URL = "http://172.31.10.5:8080/api/v1";
-const SECURE_BACKEND_URL = "https://172.31.10.5:8080/api/v1";
 const LOCAL_BACKEND_URLS = new Set([
   "http://localhost:8080/api/v1",
   "http://127.0.0.1:8080/api/v1",
@@ -138,7 +137,54 @@ function isAllowedBackendUrl(configuredUrl: string): boolean {
   if (DEMO_HTTP_ENABLED) {
     return !AUTH_COOKIE_SECURE && configuredUrl === DEMO_HTTP_BACKEND_URL;
   }
-  return AUTH_COOKIE_SECURE && configuredUrl === SECURE_BACKEND_URL;
+  return AUTH_COOKIE_SECURE && isValidProductionHttpsBackendUrl(configuredUrl);
+}
+
+function isValidProductionHttpsBackendUrl(configuredUrl: string): boolean {
+  if (
+    !configuredUrl
+    || configuredUrl !== configuredUrl.trim()
+    || /[\u0000-\u001f]/.test(configuredUrl)
+  ) {
+    return false;
+  }
+
+  let parsed: URL;
+  try {
+    parsed = new URL(configuredUrl);
+  } catch {
+    return false;
+  }
+
+  if (
+    parsed.protocol !== "https:"
+    || parsed.pathname !== "/api/v1"
+    || parsed.username
+    || parsed.password
+    || parsed.search
+    || parsed.hash
+    || !parsed.hostname
+  ) {
+    return false;
+  }
+
+  const host = parsed.hostname.toLowerCase();
+  if (
+    host === "localhost"
+    || host.endsWith(".localhost")
+    || host === "0.0.0.0"
+    || host === "[::]"
+    || host === "[::1]"
+    || host === "::1"
+    || host.startsWith("127.")
+    || host.startsWith("169.254.")
+    || host.startsWith("[fe80:")
+    || host.startsWith("fe80:")
+  ) {
+    return false;
+  }
+
+  return true;
 }
 
 function isAllowedBackendPath(path: string): boolean {
@@ -239,7 +285,8 @@ function isValidBookingQueryValue(key: string, value: string, path: string): boo
     return /^\d{1,9}$/.test(value);
   }
   if (key === "size") {
-    return /^[1-9]\d{0,2}$/.test(value) && Number(value) <= 100;
+    const maxSize = path === "public/feedback" || path === "public/doctors" ? 50 : 100;
+    return /^[1-9]\d{0,2}$/.test(value) && Number(value) <= maxSize;
   }
   if (key === "doctorId" || key === "specialisationId" || key === "roomId" || key === "sessionId") {
     return /^[1-9]\d{0,18}$/.test(value);

@@ -21,6 +21,7 @@ import {
     type PageResponse,
     type SessionType,
 } from "@/lib/booking-contract";
+import { formatDoctorDisplayName, formatRoomLabel } from "@/lib/public-discovery";
 
 interface CustomerAppointmentsViewProps {
     date: string;
@@ -188,6 +189,12 @@ export function CustomerAppointmentsView({
                         <span>Reference: {bookingSuccess.bookingReference}</span>
                         <span>Appointment number: {bookingSuccess.appointmentNumber}</span>
                         <span>Estimated time: {bookingSuccess.estimatedTime}</span>
+                        {bookingSuccess.roomNumber && (
+                            <span>
+                                Room: {formatRoomLabel(bookingSuccess.roomNumber)}
+                                {bookingSuccess.roomLocation ? ` · ${bookingSuccess.roomLocation}` : ""}
+                            </span>
+                        )}
                     </div>
                 )}
                 {bookingError && (
@@ -212,7 +219,7 @@ export function CustomerAppointmentsView({
                             <article className="booking-card" key={session.sessionId}>
                                 <div className="booking-card-heading">
                                     <div>
-                                        <h4>Dr. {session.doctorName}</h4>
+                                        <h4>{formatDoctorDisplayName(session.doctorName)}</h4>
                                         <p>{session.specialisationName}</p>
                                     </div>
                                     <span className="booking-status">{session.sessionType}</span>
@@ -228,16 +235,19 @@ export function CustomerAppointmentsView({
                                         <dt>Availability</dt>
                                         <dd>{session.availableAppointments} appointments available</dd>
                                     </div>
-                                    {session.sessionType === "PHYSICAL" && (
+                                    {session.sessionType === "PHYSICAL" && session.roomNumber && (
                                         <div>
                                             <dt>Room</dt>
-                                            <dd>{session.roomNumber}{session.roomLocation ? ` · ${session.roomLocation}` : ""}</dd>
+                                            <dd>
+                                                {formatRoomLabel(session.roomNumber)}
+                                                {session.roomLocation ? ` · ${session.roomLocation}` : ""}
+                                            </dd>
                                         </div>
                                     )}
                                 </dl>
                                 {bookingConfirmationId === session.sessionId ? (
                                     <div className="booking-confirmation">
-                                        <p>Confirm booking with Dr. {session.doctorName}?</p>
+                                        <p>Confirm booking with {formatDoctorDisplayName(session.doctorName)}?</p>
                                         <label className="booking-field">
                                             <span>Reason for visit</span>
                                             <textarea
@@ -325,7 +335,7 @@ export function CustomerAppointmentsView({
                                 <div className="booking-card-heading">
                                     <div>
                                         <h4>Appointment #{appointment.appointmentNumber}</h4>
-                                        <p>Dr. {appointment.doctorName} · {appointment.specialisationName}</p>
+                                        <p>{formatDoctorDisplayName(appointment.doctorName)} · {appointment.specialisationName}</p>
                                     </div>
                                     <span className="booking-status">{appointment.status.replace(/_/g, " ")}</span>
                                 </div>
@@ -365,7 +375,10 @@ export function CustomerAppointmentsView({
                                     {appointment.sessionType === "PHYSICAL" && appointment.roomNumber && (
                                         <div>
                                             <dt>Room</dt>
-                                            <dd>{appointment.roomNumber}{appointment.roomLocation ? ` · ${appointment.roomLocation}` : ""}</dd>
+                                            <dd>
+                                                {formatRoomLabel(appointment.roomNumber)}
+                                                {appointment.roomLocation ? ` · ${appointment.roomLocation}` : ""}
+                                            </dd>
                                         </div>
                                     )}
                                 </dl>

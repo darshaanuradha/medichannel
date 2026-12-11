@@ -7,6 +7,7 @@ import { subscribePublicSessionAvailability } from "@/lib/realtime-client";
 import {
   formatFeeLkr,
   formatFriendlySessionDate,
+  formatRoomLabel,
   formatSessionTime,
   getColomboIsoDate,
   getDoctorInitials,
@@ -235,7 +236,7 @@ export default function SessionDetailModal({
                 <div>
                   <dt>Consultation Room</dt>
                   <dd>
-                    Room {detail.roomNumber}
+                    {formatRoomLabel(detail.roomNumber)}
                     {detail.roomLocation ? ` · ${detail.roomLocation}` : ""}
                   </dd>
                 </div>

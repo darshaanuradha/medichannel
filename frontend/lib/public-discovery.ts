@@ -130,8 +130,8 @@ export function sanitizeDoctorSearchQuery(
 
   const date = searchParams.get("date")?.trim() ?? "";
   if (date) {
-    if (!ISO_DATE_PATTERN.test(date)) {
-      return { error: "Date filter must use YYYY-MM-DD format" };
+    if (!isValidCalendarIsoDate(date)) {
+      return { error: "Date filter must be a valid YYYY-MM-DD calendar date" };
     }
     params.set("date", date);
   }
@@ -237,6 +237,36 @@ export function formatFriendlySessionDate(
   }).format(dateObj);
 
   return { label, relativeTag };
+}
+
+function isValidCalendarIsoDate(value: string): boolean {
+  if (!ISO_DATE_PATTERN.test(value)) {
+    return false;
+  }
+  const [year, month, day] = value.split("-").map(Number);
+  if (month < 1 || month > 12 || day < 1 || day > 31) {
+    return false;
+  }
+  const probe = new Date(Date.UTC(year, month - 1, day));
+  return probe.getUTCFullYear() === year
+    && probe.getUTCMonth() === month - 1
+    && probe.getUTCDate() === day;
+}
+
+export function formatDoctorDisplayName(name: string): string {
+  const trimmed = name.trim();
+  if (!trimmed) {
+    return "Doctor";
+  }
+  return /^(dr\.?|prof\.?)\s+/i.test(trimmed) ? trimmed : `Dr. ${trimmed}`;
+}
+
+export function formatRoomLabel(roomNumber: string): string {
+  const trimmed = roomNumber.trim();
+  if (!trimmed) {
+    return "";
+  }
+  return /^room\b/i.test(trimmed) ? trimmed : `Room ${trimmed}`;
 }
 
 export function getDoctorInitials(displayName: string): string {

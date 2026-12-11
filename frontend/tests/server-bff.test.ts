@@ -195,6 +195,44 @@ describe("backend URL configuration", () => {
     expect(() => bff.backendUrl("auth/me")).toThrow(bff.BackendConfigurationError);
   });
 
+  it("accepts configurable cloud HTTPS backend URLs in production", async () => {
+    const bff = await loadServerBff({
+      NODE_ENV: "production",
+      MEDICHANNEL_BACKEND_URL: "https://api.medichannel.onrender.com/api/v1",
+      MEDICHANNEL_DEMO_HTTP: "false",
+      AUTH_COOKIE_SECURE: "true",
+      MEDICHANNEL_PUBLIC_ORIGIN: SECURE_PUBLIC_ORIGIN,
+    });
+
+    expect(bff.backendUrl("auth/me").href)
+      .toBe("https://api.medichannel.onrender.com/api/v1/auth/me");
+  });
+
+  it.each([
+    "https://localhost:8080/api/v1",
+    "https://127.0.0.1:8080/api/v1",
+    "https://169.254.169.254/api/v1",
+    "https://user:pass@api.medichannel.example/api/v1",
+    "https://api.medichannel.example/api/v2",
+    "https://api.medichannel.example/api/v1?x=1",
+  ])("rejects unsafe production HTTPS backend URL %s", async (backendUrl) => {
+    const bff = await loadServerBff({
+      NODE_ENV: "production",
+      MEDICHANNEL_BACKEND_URL: backendUrl,
+      MEDICHANNEL_DEMO_HTTP: "false",
+      AUTH_COOKIE_SECURE: "true",
+      MEDICHANNEL_PUBLIC_ORIGIN: SECURE_PUBLIC_ORIGIN,
+    });
+
+    expect(() => bff.backendUrl("auth/me")).toThrow(bff.BackendConfigurationError);
+  });
+
+  it("caps public feedback page size to 50", async () => {
+    const bff = await loadServerBff();
+    expect(bff.isAllowedBackendQuery("public/feedback", new URLSearchParams("size=50"))).toBe(true);
+    expect(bff.isAllowedBackendQuery("public/feedback", new URLSearchParams("size=51"))).toBe(false);
+  });
+
   it.each([
     "/auth/me",
     "../auth/me",

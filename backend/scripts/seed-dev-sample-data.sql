@@ -1,6 +1,6 @@
 -- MediChannel Local Development Sample Data Seed Script (PostgreSQL / medichannel_dev)
 -- LOCAL DEVELOPMENT ONLY: Do NOT run against staging or production databases.
--- Requires Flyway migrations V1-V7 to be applied first.
+-- Requires Flyway migrations V1-V10 to be applied first.
 --
 -- Notes on local dev encryption (run-local.ps1 / %LOCALAPPDATA%\MediChannel\dev-secrets):
 -- 1. Staff/customer login emails and passwords depend on your machine-local email-hmac and
@@ -284,7 +284,7 @@ BEGIN
             next_appointment_number, current_appointment_number, status
         ) VALUES (
             v_doc_1, v_room_101, v_today_colombo, TIME '10:30:00', TIME '13:30:00', 'PHYSICAL',
-            18, 10, 3500.00, 10, 5, 1, 'IN_PROGRESS'
+            18, 10, 3500.00, 10, 5, 2, 'IN_PROGRESS'
         ) RETURNING id INTO v_sess_today_cardio_live;
     END IF;
 
@@ -380,8 +380,8 @@ BEGIN
         reason_ciphertext, status, payment_status, booked_at
     ) VALUES
         (v_pat_1, v_sess_today_cardio_live, 1, 'SEED-APPT-TD-LIVE-01', NULL, 'COMPLETED', 'paid', (v_today_colombo::timestamp + TIME '09:00:00') AT TIME ZONE 'Asia/Colombo'),
-        (v_pat_2, v_sess_today_cardio_live, 2, 'SEED-APPT-TD-LIVE-02', NULL, 'ARRIVED', 'paid', (v_today_colombo::timestamp + TIME '09:10:00') AT TIME ZONE 'Asia/Colombo'),
-        (v_pat_3, v_sess_today_cardio_live, 3, 'SEED-APPT-TD-LIVE-03', NULL, 'BOOKED', 'pending', (v_today_colombo::timestamp + TIME '09:20:00') AT TIME ZONE 'Asia/Colombo'),
+        (v_pat_2, v_sess_today_cardio_live, 2, 'SEED-APPT-TD-LIVE-02', NULL, 'IN_CONSULTATION', 'paid', (v_today_colombo::timestamp + TIME '09:10:00') AT TIME ZONE 'Asia/Colombo'),
+        (v_pat_3, v_sess_today_cardio_live, 3, 'SEED-APPT-TD-LIVE-03', NULL, 'ARRIVED', 'pending', (v_today_colombo::timestamp + TIME '09:20:00') AT TIME ZONE 'Asia/Colombo'),
         (v_pat_4, v_sess_today_cardio_live, 4, 'SEED-APPT-TD-LIVE-04', NULL, 'BOOKED', 'pending', (v_today_colombo::timestamp + TIME '09:30:00') AT TIME ZONE 'Asia/Colombo')
     ON CONFLICT (booking_reference) DO NOTHING;
 
