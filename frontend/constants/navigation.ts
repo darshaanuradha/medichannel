@@ -13,22 +13,22 @@ export const navigationConfig: Record<UserRole, NavigationItem[]> = {
         {
             label: "Dashboard",
             href: "/patient/dashboard",
-            icon: "⌂",
+            icon: "01",
         },
         {
             label: "My Appointments",
             href: "/patient/appointments",
-            icon: "▣",
+            icon: "02",
         },
         {
             label: "Notifications",
             href: "/patient/notifications",
-            icon: "🔔",
+            icon: "03",
         },
         {
             label: "My Profile",
             href: "/patient/profile",
-            icon: "◉",
+            icon: "04",
         },
     ],
 
@@ -36,12 +36,12 @@ export const navigationConfig: Record<UserRole, NavigationItem[]> = {
         {
             label: "Dashboard",
             href: "/doctor/dashboard",
-            icon: "⌂",
+            icon: "01",
         },
         {
             label: "Appointments",
             href: "/doctor/appointments",
-            icon: "▣",
+            icon: "02",
         },
     ],
 
@@ -49,47 +49,47 @@ export const navigationConfig: Record<UserRole, NavigationItem[]> = {
         {
             label: "Dashboard",
             href: "/staff/dashboard",
-            icon: "⌂",
+            icon: "01",
         },
         {
             label: "Specialisations",
             href: "/staff/specialisations",
-            icon: "◈",
+            icon: "02",
         },
         {
             label: "Rooms",
             href: "/staff/rooms",
-            icon: "◫",
+            icon: "03",
         },
         {
             label: "Doctors",
             href: "/staff/doctors",
-            icon: "⚕",
+            icon: "04",
         },
         {
             label: "Sessions",
             href: "/staff/sessions",
-            icon: "◷",
+            icon: "05",
         },
         {
             label: "Reception",
             href: "/staff/appointments",
-            icon: "▣",
+            icon: "06",
         },
         {
             label: "Reports",
             href: "/staff/reports",
-            icon: "▤",
+            icon: "07",
         },
         {
             label: "Notices",
             href: "/staff/notices",
-            icon: "◪",
+            icon: "08",
         },
         {
             label: "Feedback",
             href: "/staff/feedback",
-            icon: "★",
+            icon: "09",
         },
     ],
 
@@ -97,17 +97,17 @@ export const navigationConfig: Record<UserRole, NavigationItem[]> = {
         {
             label: "Dashboard",
             href: "/admin/dashboard",
-            icon: "⌂",
+            icon: "01",
         },
         {
             label: "Users",
             href: "/admin/users",
-            icon: "♙",
+            icon: "02",
         },
         {
             label: "Audit Log",
             href: "/admin/reports",
-            icon: "▤",
+            icon: "03",
         },
     ],
 };

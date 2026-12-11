@@ -69,6 +69,19 @@ function formatFee(value: number): string {
     return `LKR ${value.toFixed(2)}`;
 }
 
+function availabilityLabel(remaining: number): {
+    label: string;
+    tone: "available" | "limited" | "full";
+} {
+    if (remaining === 0) {
+        return { label: "Fully booked", tone: "full" };
+    }
+    if (remaining <= 3) {
+        return { label: `${remaining} slot${remaining === 1 ? "" : "s"} left`, tone: "limited" };
+    }
+    return { label: `${remaining} slots available`, tone: "available" };
+}
+
 function canCancel(appointment: CustomerAppointment): boolean {
     return (appointment.status === "BOOKED" || appointment.status === "ARRIVED")
         && appointment.paymentStatus === "pending";
@@ -222,7 +235,17 @@ export function CustomerAppointmentsView({
                                         <h4>{formatDoctorDisplayName(session.doctorName)}</h4>
                                         <p>{session.specialisationName}</p>
                                     </div>
-                                    <span className="booking-status">{session.sessionType}</span>
+                                    <div className="booking-card-tags">
+                                        <span className="booking-status">{session.sessionType}</span>
+                                        {(() => {
+                                            const availability = availabilityLabel(session.availableAppointments);
+                                            return (
+                                                <span className={`availability-status availability-${availability.tone}`}>
+                                                    {availability.label}
+                                                </span>
+                                            );
+                                        })()}
+                                    </div>
                                 </div>
                                 <dl className="booking-details">
                                     <div><dt>Date</dt><dd>{session.sessionDate}</dd></div>

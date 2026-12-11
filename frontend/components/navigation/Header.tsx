@@ -49,7 +49,7 @@ export default function Header({
                     onClick={onMenuClick}
                     aria-label="Toggle navigation"
                 >
-                    ☰
+                    Menu
                 </button>
 
                 <h1>{title}</h1>
@@ -62,10 +62,10 @@ export default function Header({
 
                 <div className="topbar-profile">
 
-                    <div className="user-avatar">U</div>
+                    <div className="user-avatar" aria-hidden="true">MC</div>
 
                     <div>
-                        <strong>User {user.userId}</strong>
+                        <strong>Account {user.userId}</strong>
                         <span>{user.role}</span>
                     </div>
 

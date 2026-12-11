@@ -1,6 +1,6 @@
 # MediChannel Project Progress
 
-**Last updated:** 10 December 2026
+**Last updated:** 11 December 2026
 **Current branch:** `feture/booking`
 **Assignment authority:** The user-selected populated Markdown specification; the Section 15 choice over DEP-002 and the DOCX is recorded in [decision-log.md](./decision-log.md).
 
@@ -18,8 +18,21 @@
 | Database schema/source reconciliation | COMPLETED | The user-supplied schema-only dump was structurally compared with V1/V2 and `database/schema.sql` and matches. V1–V5 are verified successful on local `medichannel_dev`; no migration was run in this task. |
 | Assignment test/delivery evidence | PARTIALLY COMPLETED | Added 32-case Manager & Real-Time test evidence matrix in [manager-test-evidence.md](./manager-test-evidence.md) referencing JUnit 5 suites and manual/live verification steps; test suite execution and final PDF report assembly remain open. |
 | Documentation audit and synchronization | COMPLETED | Maintained engineering documentation (`requirements-traceability.md`, `progress.md`, `manager-test-evidence.md`) synchronized to checked-in source. |
+| Frontend editorial redesign | COMPLETED — SOURCE, TEST, AND LOCAL BROWSER SCOPE | Replaced the generic blue SaaS/public landing treatment with a warm-neutral and forest-teal editorial system across public, auth, role-shell, customer appointment, and doctor queue surfaces. Preserved existing API/auth/realtime contracts. `npm test` passed 379 tests, ESLint and TypeScript passed, secure process-only production build passed, and desktop/mobile browser checks confirmed the hero/search/menu and no mobile horizontal overflow. Live backend/API-backed content remained unavailable and was not claimed as verified. |
 
 These are project progress statuses, not claims that assignment requirements are complete. Detailed requirement-by-requirement statuses are in [requirements-traceability.md](./requirements-traceability.md).
+
+## Frontend editorial redesign — 11 December 2026
+
+- **Status:** COMPLETED — source, tests, build, and local browser scope.
+- Replaced decorative blobs, glassmorphism, gradients, floating cards, repeated rounded cards, and generic blue SaaS styling with an editorial healthcare system using warm neutrals, forest teal, muted amber accents, display typography, grid-based structure, clear dividers, and purposeful status treatment.
+- Reworked the public hero as an asymmetric booking workspace with a real search form and an operational three-step booking route; preserved live doctor/session APIs and realtime availability subscriptions.
+- Applied shared styling to authentication, role navigation, dashboard shells, patient appointments, doctor queue, availability, confirmations, loading/error/empty states, and responsive layouts.
+- Added explicit available/limited/full appointment cues using real remaining-slot values and status tones for queue states.
+- Removed unsupported public claims about "verified" specialists, encrypted chat/records, and an under-one-minute registration promise.
+- **Verification:** `npm test` passed 21 files / 379 tests; `npm run lint` passed; `npx tsc --noEmit --incremental false` passed; `npm run build` passed with process-only `AUTH_COOKIE_SECURE=true` and `MEDICHANNEL_DEMO_HTTP=false`; `git diff --check` passed. Browser checks at 1440px and 390px confirmed the hero, search, booking route, mobile menu, and no horizontal overflow.
+- **Boundary:** The live backend was unavailable, so public API-backed data showed existing error/loading states. No live booking, database, authentication, or deployment behavior was added or claimed.
+- **Files changed:** `frontend/app/(auth)/layout.tsx`, `frontend/app/(public)/layout.tsx`, `frontend/app/globals.css`, `frontend/components/appointments/CustomerAppointments.tsx`, `frontend/components/appointments/DoctorAppointments.tsx`, `frontend/components/common/PageHeader.tsx`, `frontend/components/navigation/Header.tsx`, `frontend/components/navigation/Sidebar.tsx`, `frontend/components/patient/PatientDashboardOverview.tsx`, `frontend/components/public/PublicFeedbackSection.tsx`, `frontend/components/public/PublicLandingExperience.tsx`, `frontend/constants/navigation.ts`, and `frontend/tests/public-landing-ui.test.ts`.
 
 ## Phase 6–10 Manager Portal & Real-Time Notifications — 10 December 2026
 

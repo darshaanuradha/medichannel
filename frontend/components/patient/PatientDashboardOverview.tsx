@@ -92,25 +92,25 @@ export default function PatientDashboardOverview() {
           title="Total Appointments"
           value={loading ? "..." : String(dashboard?.totalAppointments ?? 0)}
           description="All booked visits"
-          icon="📅"
+          icon="01"
         />
         <StatCard
           title="Upcoming Visits"
           value={loading ? "..." : String(dashboard?.upcomingAppointments ?? 0)}
           description="Active queue & scheduled"
-          icon="🕒"
+          icon="02"
         />
         <StatCard
           title="Completed Visits"
           value={loading ? "..." : String(dashboard?.completedAppointments ?? 0)}
           description="Finished consultations"
-          icon="✓"
+          icon="03"
         />
         <StatCard
           title="Unread Notifications"
           value={loading ? "..." : String(dashboard?.unreadNotifications ?? 0)}
           description="Queue & session alerts"
-          icon="🔔"
+          icon="04"
         />
       </div>
 

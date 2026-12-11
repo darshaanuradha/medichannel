@@ -30,7 +30,7 @@ export default function PublicLayout({
                         </Link>
                         <p className="footer-tagline">
                             Modern hospital channelling and consultation management connecting
-                            patients with SLMC-verified specialists for both in-clinic and online care.
+                            patients with specialist profiles for both in-clinic and online care.
                         </p>
                     </div>
 
@@ -64,7 +64,7 @@ export default function PublicLayout({
 
                 <div className="landing-container public-footer-bottom">
                     <span>© 2026 MediChannel · Lanka Care Hospital. All rights reserved.</span>
-                    <span>Encrypted Clinical Records · Real-Time Queue System</span>
+                    <span>Secure Account Access · Appointment &amp; Queue Services</span>
                 </div>
             </footer>
         </div>

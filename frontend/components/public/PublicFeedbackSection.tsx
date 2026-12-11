@@ -6,8 +6,8 @@ import type { PublicFeedbackItem, PublicFeedbackPage } from "@/lib/public-discov
 
 const TRUST_PILLARS = [
   {
-    title: "SLMC-Verified Specialists",
-    description: "Every consultant profile lists verified Sri Lanka Medical Council registration and clinical qualifications.",
+    title: "Consultant Profiles",
+    description: "Review each consultant's specialty, qualifications, SLMC registration number, and fee.",
     icon: (
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
         <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
@@ -27,7 +27,7 @@ const TRUST_PILLARS = [
   },
   {
     title: "In-Clinic & Online Care",
-    description: "Book physical hospital room sessions or join private encrypted online consultations from home.",
+    description: "Compare physical hospital room sessions with available online consultations.",
     icon: (
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
         <rect x="2" y="4" width="20" height="14" rx="2" />
@@ -37,8 +37,8 @@ const TRUST_PILLARS = [
     ),
   },
   {
-    title: "Live Queue & Digital Summary",
-    description: "Track your token progress in real time and access your consultation notes & prescription anytime.",
+    title: "Queue & Visit Records",
+    description: "Follow the live queue for your appointment and return to your visit details.",
     icon: (
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
         <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
@@ -125,7 +125,7 @@ export default function PublicFeedbackSection() {
         {loaded && reviews.length > 0 && (
           <div className="verified-reviews-block">
             <div className="reviews-subhead">
-              <h3>Verified Patient Experiences</h3>
+              <h3>Moderated Patient Experiences</h3>
               <span>Moderated reviews from completed consultations</span>
             </div>
             <div className="reviews-grid">
@@ -133,7 +133,7 @@ export default function PublicFeedbackSection() {
                 <article key={review.id} className="review-card">
                   <div className="review-card-top">
                     {renderStars(review.rating)}
-                    <span className="review-verified-pill">Verified Visit</span>
+                    <span className="review-verified-pill">Moderated</span>
                   </div>
                   <p className="review-quote">&ldquo;{review.comment}&rdquo;</p>
                   <div className="review-footer">

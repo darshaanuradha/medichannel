@@ -97,7 +97,7 @@ const BOOKING_STEPS = [
     number: "03",
     title: "Get Token & Track Live Queue",
     description:
-      "Receive your appointment number immediately, watch the live clinic queue, and access digital notes after your visit.",
+      "Receive your appointment number immediately and follow its live queue status.",
   },
 ];
 
@@ -290,11 +290,7 @@ export default function PublicLandingExperience() {
     <div className="landing-page">
       {/* HERO SECTION */}
       <section className="hero-modern" aria-labelledby="hero-headline">
-        <div className="hero-ambient-bg" aria-hidden="true">
-          <div className="hero-blob hero-blob-1" />
-          <div className="hero-blob hero-blob-2" />
-          <div className="hero-grid-pattern" />
-        </div>
+        <div className="hero-index" aria-hidden="true">01 / BOOKING</div>
 
         <div className="landing-container hero-modern-inner">
           <div className="hero-left">
@@ -507,7 +503,7 @@ export default function PublicLandingExperience() {
 
             <div className="hero-trust-strip">
               <div className="hero-trust-metric">
-                <strong>{clinicStats.loaded && clinicStats.doctorsCount > 0 ? `${clinicStats.doctorsCount}+` : "Verified"}</strong>
+                <strong>{clinicStats.loaded && clinicStats.doctorsCount > 0 ? `${clinicStats.doctorsCount}` : "Live"}</strong>
                 <span>Active Consultants</span>
               </div>
               <div className="hero-trust-sep" aria-hidden="true" />
@@ -523,78 +519,34 @@ export default function PublicLandingExperience() {
             </div>
           </div>
 
-          {/* HERO RIGHT INTERACTIVE CLINICAL VISUAL */}
-          <div className="hero-right" aria-hidden="true">
-            <div className="hero-showcase-stack">
-              <div className="showcase-main-card">
-                <div className="showcase-card-top">
-                  <span className="showcase-live-badge">
-                    <span className="live-pulse-dot" />
-                    Live Clinic Desk
-                  </span>
-                  <span className="showcase-hospital-tag">Colombo · GMT+5:30</span>
-                </div>
-
-                <div className="showcase-doctor-preview">
-                  <div className="showcase-avatar-ring">
-                    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
-                      <path d="M4.8 2.3A.3.3 0 1 0 5 2H4a2 2 0 0 0-2 2v5a6 6 0 0 0 6 6v0a6 6 0 0 0 6-6V4a2 2 0 0 0-2-2h-1a.2.2 0 1 0 .3.3" />
-                      <path d="M8 15v1a6 6 0 0 0 6 6v0a6 6 0 0 0 6-6v-4" />
-                      <circle cx="20" cy="10" r="2" />
-                    </svg>
-                  </div>
-                  <div>
-                    <strong>Instant Specialist Channeling</strong>
-                    <span>Real-time token numbers &amp; queue status</span>
-                  </div>
-                </div>
-
-                <div className="showcase-slot-rows">
-                  <div className="showcase-slot-row">
-                    <div>
-                      <span className="showcase-slot-title">In-Clinic Consultation</span>
-                      <small>Assigned hospital rooms · Walk-in check-in</small>
-                    </div>
-                    <span className="showcase-pill showcase-pill-blue">Physical</span>
-                  </div>
-                  <div className="showcase-slot-row">
-                    <div>
-                      <span className="showcase-slot-title">Online Consultation</span>
-                      <small>Encrypted private chat &amp; digital Rx</small>
-                    </div>
-                    <span className="showcase-pill showcase-pill-purple">Online</span>
-                  </div>
-                  <div className="showcase-slot-row">
-                    <div>
-                      <span className="showcase-slot-title">Live Queue Tracking</span>
-                      <small>Know exactly when your token is called</small>
-                    </div>
-                    <span className="showcase-pill showcase-pill-green">Real-Time</span>
-                  </div>
-                </div>
-              </div>
-
-              <div className="showcase-floating-badge showcase-float-top">
-                <span className="float-icon float-icon-green">✓</span>
+          <aside className="hero-booking-note" aria-label="How booking works">
+            <span className="section-eyebrow">THE BOOKING ROUTE</span>
+            <h2>Know what happens before you arrive.</h2>
+            <p>
+              Search the live schedule, choose the consultation type that suits you,
+              and keep the appointment number with you.
+            </p>
+            <ol className="hero-booking-route">
+              <li>
                 <div>
-                  <strong>SLMC Verified</strong>
-                  <small>Active Specialists Only</small>
+                  <strong>Find a specialist</strong>
+                  <span>Filter by name, specialty, date, or session mode.</span>
                 </div>
-              </div>
-
-              <div className="showcase-floating-badge showcase-float-bottom">
-                <span className="float-icon float-icon-blue">
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round">
-                    <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />
-                  </svg>
-                </span>
+              </li>
+              <li>
                 <div>
-                  <strong>Zero Overbooking</strong>
-                  <small>Atomic Slot Reservation</small>
+                  <strong>Compare the session</strong>
+                  <span>Review fee, room, time, and remaining slots.</span>
                 </div>
-              </div>
-            </div>
-          </div>
+              </li>
+              <li>
+                <div>
+                  <strong>Book and follow the queue</strong>
+                  <span>Receive your reference and track your token.</span>
+                </div>
+              </li>
+            </ol>
+          </aside>
         </div>
       </section>
 
@@ -695,8 +647,8 @@ export default function PublicLandingExperience() {
               <span className="cta-eyebrow">START YOUR CARE JOURNEY</span>
               <h2 id="cta-heading">Ready to reserve your appointment number?</h2>
               <p>
-                Create your free MediChannel patient account in under a minute to book sessions,
-                receive live delay or queue alerts, and keep your visit summaries organized.
+                Create your MediChannel patient account to book sessions, receive queue alerts,
+                and keep your appointment details organized.
               </p>
             </div>
             <div className="cta-banner-actions">

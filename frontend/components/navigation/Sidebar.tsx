@@ -69,10 +69,10 @@ export default function Sidebar({
 
             <div className="sidebar-bottom">
                 <div className="sidebar-user">
-                    <div className="user-avatar">U</div>
+                    <div className="user-avatar" aria-hidden="true">MC</div>
 
                     <div>
-                        <strong>User {user.userId}</strong>
+                        <strong>Account {user.userId}</strong>
                         <span>{user.role}</span>
                     </div>
                 </div>

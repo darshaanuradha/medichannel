@@ -277,3 +277,14 @@ Record significant project decisions with their reason and effect. Each entry st
   1. Pin `.target(MigrationVersion.fromVersion("6"))` on `throughV6` in `backend/src/test/java/com/medichannel/backend/StaffActivationPostgresMigrationTest.java` so V5 -> V6 backfill validation remains isolated regardless of subsequent migrations (`V7+`), which are then applied and verified in `StaffActivationPostgresIntegrationTest`.
   2. Enforce four merge-to-`main` safeguards in `docs/team-onboarding.md`: (a) always pin `.target(...)` in stage-targeted Flyway migration tests, (b) never alter already-applied `V1`–`V7` migration files (add `V8+` instead to avoid checksum mismatch failures), (c) avoid introducing new unconfigured required Spring startup properties that break CI/hosting, and (d) run `backend/scripts/test-stage2d-postgres.ps1` and `backend/scripts/test-stage2e-postgres.ps1` locally before merging to `develop` or `main`.
 - **Verification:** `backend/scripts/test-stage2d-postgres.ps1` (exit code 0; `StaffActivationPostgresMigrationTest`, `compatibility_tests.sql`, `StaffActivationPostgresIntegrationTest` 11/11, stage2d suite 195/195) and `backend/scripts/test-stage2e-postgres.ps1` (`RateLimitPostgresIntegrationTest` 11/11) passed against disposable PostgreSQL 18 instances.
+
+## DEC-027 — Adopt an editorial healthcare frontend design system
+
+- **Date:** 11 December 2026
+- **Decision maker:** User-approved frontend redesign scope.
+- **Status:** IMPLEMENTED AND VERIFIED IN LOCAL SOURCE/TEST/BROWSER SCOPE.
+- **Decision:** Use a warm-neutral and forest-teal visual system with restrained amber accents, editorial serif display typography, a readable sans-serif interface, deliberate grid alignment, direct dividers, and modest component radii. Recompose the public experience around the real booking journey rather than generic SaaS cards, gradients, floating decorations, or repeated three-column templates.
+- **Scope:** Apply the system to the public landing/search experience, authentication, role-shell navigation, dashboard headers, customer appointments, and doctor queue. Preserve existing Next.js routes, BFF contracts, authentication, authorization, booking/cancellation logic, realtime subscriptions, and API payloads.
+- **Content boundary:** Use only existing application data for availability, queues, counts, and status. Do not present unverified clinical encryption, specialist verification, or live-system metrics as established.
+- **Verification:** `npm test` passed 379 tests across 21 files; ESLint, TypeScript, secure process-only production build, `git diff --check`, and desktop/mobile browser checks passed. Live API-backed content was unavailable during browser verification, so it was evaluated through the existing loading/error states only.
+- **Boundary:** No backend, database, migration, CI/CD, deployment, hosting, or infrastructure change is authorized by this decision.
