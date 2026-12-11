@@ -14,6 +14,7 @@ import {
   sharedRealtimeClient,
   subscribeConsultationMessages,
   subscribeConsultationTyping,
+  subscribeSessionQueue,
   type RealtimeConnectionState,
 } from "@/lib/realtime-client";
 
@@ -134,13 +135,39 @@ export default function ConsultationRoomView({ appointmentId }: ConsultationRoom
         typingResetRef.current = setTimeout(() => setDoctorTyping(false), 4000);
       }
     });
+    const sessionId = summary?.sessionId;
+    const unsubQueue = typeof sessionId === "number" && sessionId > 0
+      ? subscribeSessionQueue(sessionId, (event) => {
+          if (!active) return;
+          if (event.updatedAppointmentId === appointmentId && event.updatedAppointmentStatus) {
+            const nextStatus = event.updatedAppointmentStatus as CustomerChatHistory["appointmentStatus"];
+            summaryStatusRef.current = nextStatus;
+            setChat((prev) =>
+              prev
+                ? {
+                    ...prev,
+                    appointmentStatus: nextStatus,
+                    canSendMessages: nextStatus === "IN_CONSULTATION",
+                  }
+                : prev,
+            );
+            if (nextStatus !== "IN_CONSULTATION") {
+              setDoctorTyping(false);
+            }
+          } else if (event.sessionStatus === "COMPLETED" || event.sessionStatus === "CANCELLED") {
+            setChat((prev) => (prev ? { ...prev, canSendMessages: false } : prev));
+            setDoctorTyping(false);
+          }
+        })
+      : () => undefined;
 
     return () => {
       active = false;
       unsubMessages();
       unsubTyping();
+      unsubQueue();
     };
-  }, [appointmentId, canSubscribeRealtime]);
+  }, [appointmentId, canSubscribeRealtime, summary?.sessionId]);
 
   async function handleSend(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

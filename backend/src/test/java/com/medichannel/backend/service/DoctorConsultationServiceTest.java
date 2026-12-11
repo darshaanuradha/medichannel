@@ -158,6 +158,8 @@ class DoctorConsultationServiceTest {
 
         queue.completeCurrent(doctor[0], online, onlineAppointment);
         assertConflict(() -> consultations.sendChatMessage(doctor[0], online, onlineAppointment, "later"));
+        assertConflict(() -> consultations.saveNotes(doctor[0], online, onlineAppointment,
+                new ConsultationNotesRequest("Late edit", null, null)));
     }
 
     @Test

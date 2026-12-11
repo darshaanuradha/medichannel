@@ -156,6 +156,7 @@ public class CustomerConsultationService {
         }
         return new CustomerConsultationSummaryResponse(
                 appointment.getId(),
+                appointment.getSessionId(),
                 appointment.getBookingReference(),
                 appointment.getAppointmentNumber(),
                 appointment.getStatus(),

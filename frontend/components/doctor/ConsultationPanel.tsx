@@ -150,8 +150,13 @@ export default function ConsultationPanel({
         if (open) await loadHistory();
     }
 
+    const canEditNotes = canSendMessages && !notes?.endedAt;
+
     async function saveNotes(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
+        if (!canEditNotes) {
+            return;
+        }
         setSavingNotes(true);
         setNotesError("");
         setNotesStatus("");
@@ -214,6 +219,11 @@ export default function ConsultationPanel({
             )}
             {notesError && <p role="alert" style={{ color: "#b91c1c" }}>{notesError}</p>}
             {!notes && !notesError && <p role="status">Loading notes...</p>}
+            {notes && !canEditNotes && (
+                <p role="status" style={{ color: "#475569", fontSize: "14px", marginBottom: "10px" }}>
+                    This consultation has ended. Consultation notes and chat are now read-only.
+                </p>
+            )}
             {notes && (
                 <form onSubmit={saveNotes}>
                     <label>
@@ -221,6 +231,8 @@ export default function ConsultationPanel({
                         <textarea
                             value={diagnosis}
                             maxLength={NOTE_MAX}
+                            readOnly={!canEditNotes}
+                            disabled={!canEditNotes || savingNotes}
                             onChange={(e) => setDiagnosis(e.target.value)}
                             rows={3}
                             style={{ display: "block", width: "100%" }}
@@ -231,6 +243,8 @@ export default function ConsultationPanel({
                         <textarea
                             value={advice}
                             maxLength={NOTE_MAX}
+                            readOnly={!canEditNotes}
+                            disabled={!canEditNotes || savingNotes}
                             onChange={(e) => setAdvice(e.target.value)}
                             rows={3}
                             style={{ display: "block", width: "100%" }}
@@ -241,12 +255,16 @@ export default function ConsultationPanel({
                         <textarea
                             value={prescription}
                             maxLength={NOTE_MAX}
+                            readOnly={!canEditNotes}
+                            disabled={!canEditNotes || savingNotes}
                             onChange={(e) => setPrescription(e.target.value)}
                             rows={3}
                             style={{ display: "block", width: "100%" }}
                         />
                     </label>
-                    <button type="submit" disabled={savingNotes}>Save notes</button>
+                    {canEditNotes && (
+                        <button type="submit" disabled={savingNotes}>Save notes</button>
+                    )}
                     {notesStatus && <span role="status" style={{ marginLeft: "8px" }}>{notesStatus}</span>}
                 </form>
             )}
@@ -316,7 +334,7 @@ export default function ConsultationPanel({
                                     }, 3000);
                                 }
                             }}
-                            placeholder={canSendMessages ? "Type a message" : "Chat opens while the patient is in consultation"}
+                            placeholder={canSendMessages ? "Type a message" : "Consultation ended — chat is read-only"}
                             style={{ width: "70%" }}
                         />
                         <button type="submit" disabled={!canSendMessages || sending || !draft.trim()}>

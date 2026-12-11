@@ -8,6 +8,7 @@ import com.medichannel.backend.dto.ConsultationNotesResponse;
 import com.medichannel.backend.service.DoctorConsultationService;
 import jakarta.validation.Valid;
 import java.util.List;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
@@ -35,7 +36,9 @@ public class DoctorConsultationController {
             Authentication authentication,
             @PathVariable long sessionId,
             @PathVariable long appointmentId) {
-        return ResponseEntity.ok(service.notes(userId(authentication), sessionId, appointmentId));
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .body(service.notes(userId(authentication), sessionId, appointmentId));
     }
 
     @PutMapping("/consultation")
@@ -44,7 +47,9 @@ public class DoctorConsultationController {
             @PathVariable long sessionId,
             @PathVariable long appointmentId,
             @Valid @RequestBody ConsultationNotesRequest request) {
-        return ResponseEntity.ok(service.saveNotes(userId(authentication), sessionId, appointmentId, request));
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .body(service.saveNotes(userId(authentication), sessionId, appointmentId, request));
     }
 
     @GetMapping("/consultation/history")
@@ -52,7 +57,9 @@ public class DoctorConsultationController {
             Authentication authentication,
             @PathVariable long sessionId,
             @PathVariable long appointmentId) {
-        return ResponseEntity.ok(service.noteHistory(userId(authentication), sessionId, appointmentId));
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .body(service.noteHistory(userId(authentication), sessionId, appointmentId));
     }
 
     @GetMapping("/messages")
@@ -60,7 +67,9 @@ public class DoctorConsultationController {
             Authentication authentication,
             @PathVariable long sessionId,
             @PathVariable long appointmentId) {
-        return ResponseEntity.ok(service.chatHistory(userId(authentication), sessionId, appointmentId));
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .body(service.chatHistory(userId(authentication), sessionId, appointmentId));
     }
 
     @PostMapping("/messages")
@@ -69,8 +78,9 @@ public class DoctorConsultationController {
             @PathVariable long sessionId,
             @PathVariable long appointmentId,
             @Valid @RequestBody ChatMessageRequest request) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(
-                service.sendChatMessage(userId(authentication), sessionId, appointmentId, request.message()));
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .cacheControl(CacheControl.noStore())
+                .body(service.sendChatMessage(userId(authentication), sessionId, appointmentId, request.message()));
     }
 
     private static long userId(Authentication authentication) {

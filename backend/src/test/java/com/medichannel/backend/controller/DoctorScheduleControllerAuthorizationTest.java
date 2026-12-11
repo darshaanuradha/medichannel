@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -145,6 +146,24 @@ class DoctorScheduleControllerAuthorizationTest {
         mockMvc.perform(post("/api/v1/doctor/sessions/7/call-next")
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk());
+    }
+
+    @Test
+    void consultationResponsesIncludeNoStoreCacheControl() throws Exception {
+        String token = "synthetic-DOCTOR";
+        stubActiveUser(token, "DOCTOR");
+        when(doctorConsultationService.noteHistory(42L, 7L, 9L)).thenReturn(List.of());
+        when(doctorConsultationService.chatHistory(42L, 7L, 9L)).thenReturn(List.of());
+
+        mockMvc.perform(get("/api/v1/doctor/sessions/7/appointments/9/consultation/history")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "no-store"));
+
+        mockMvc.perform(get("/api/v1/doctor/sessions/7/appointments/9/messages")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "no-store"));
     }
 
     private void stubActiveUser(String token, String role) throws Exception {

@@ -78,6 +78,7 @@ export interface DoctorQueueItem {
 
 export interface CustomerConsultationSummary {
     appointmentId: number;
+    sessionId?: number | null;
     bookingReference: string;
     appointmentNumber: number;
     appointmentStatus: AppointmentStatus;

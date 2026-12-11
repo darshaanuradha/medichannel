@@ -109,6 +109,10 @@ public class DoctorConsultationService {
                 .orElseThrow(() -> notFound("Session not found"));
         Appointment appointment = ownedAppointment(userId, sessionId, appointmentId);
         Consultation consultation = startedConsultation(appointment);
+        if (!IN_CONSULTATION.equals(appointment.getStatus()) || consultation.getEndedAt() != null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Consultation has ended and notes are read-only");
+        }
         String diagnosis = writeNote(request.diagnosis(), noteContext(appointment.getId(), "diagnosis"));
         String advice = writeNote(request.advice(), noteContext(appointment.getId(), "advice"));
         String prescription = writeNote(request.prescription(), noteContext(appointment.getId(), "prescription"));
@@ -128,8 +132,8 @@ public class DoctorConsultationService {
     public List<ConsultationNoteRevisionResponse> noteHistory(
             long userId, long sessionId, long appointmentId) {
         Appointment appointment = ownedAppointment(userId, sessionId, appointmentId);
-        startedConsultation(appointment);
-        recordConsultationOpened(userId, appointment.getId());
+        Consultation consultation = startedConsultation(appointment);
+        recordConsultationOpened(userId, consultation.getId());
         return revisions.findByAppointmentIdOrderByEditedAtDescIdDesc(
                         appointment.getId(), PageRequest.of(0, NOTE_HISTORY_LIMIT))
                 .stream()
@@ -177,7 +181,7 @@ public class DoctorConsultationService {
         }
         startedConsultation(appointment);
         OffsetDateTime sentAt = OffsetDateTime.now(clock);
-        ChatMessage saved = messages.save(new ChatMessage(
+        ChatMessage saved = messages.saveAndFlush(new ChatMessage(
                 appointment.getId(), userId,
                 encryption.encrypt(text, chatContext(appointment.getId(), userId)), sentAt));
 
