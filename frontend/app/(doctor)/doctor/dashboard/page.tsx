@@ -47,25 +47,25 @@ export default function DoctorDashboardPage() {
                             title="Assigned Sessions"
                             value={summary.assigned}
                             description="Sessions assigned to you"
-                            icon="▣"
+                            icon="calendar"
                         />
                         <StatCard
                             title="Today's Sessions"
                             value={summary.today.length}
                             description="Scheduled for today (Colombo time)"
-                            icon="◷"
+                            icon="clock"
                         />
                         <StatCard
                             title="Upcoming"
                             value={summary.upcoming}
                             description="Scheduled from today onwards"
-                            icon="♙"
+                            icon="calendar-clock"
                         />
                         <StatCard
                             title="Completed"
                             value={summary.completed}
                             description="Sessions marked completed"
-                            icon="✓"
+                            icon="check-circle"
                         />
                     </div>
 

@@ -1,3 +1,4 @@
+import type { IconName } from "@/components/common/AppIcon";
 import type { FrontendRole } from "@/lib/auth-contract";
 
 export type UserRole = FrontendRole;
@@ -5,7 +6,7 @@ export type UserRole = FrontendRole;
 export interface NavigationItem {
     label: string;
     href: string;
-    icon: string;
+    icon: IconName;
 }
 
 export const navigationConfig: Record<UserRole, NavigationItem[]> = {
@@ -13,22 +14,22 @@ export const navigationConfig: Record<UserRole, NavigationItem[]> = {
         {
             label: "Dashboard",
             href: "/patient/dashboard",
-            icon: "01",
+            icon: "dashboard",
         },
         {
             label: "My Appointments",
             href: "/patient/appointments",
-            icon: "02",
+            icon: "appointments",
         },
         {
             label: "Notifications",
             href: "/patient/notifications",
-            icon: "03",
+            icon: "bell",
         },
         {
             label: "My Profile",
             href: "/patient/profile",
-            icon: "04",
+            icon: "profile",
         },
     ],
 
@@ -36,12 +37,12 @@ export const navigationConfig: Record<UserRole, NavigationItem[]> = {
         {
             label: "Dashboard",
             href: "/doctor/dashboard",
-            icon: "01",
+            icon: "dashboard",
         },
         {
             label: "Appointments",
             href: "/doctor/appointments",
-            icon: "02",
+            icon: "stethoscope",
         },
     ],
 
@@ -49,47 +50,47 @@ export const navigationConfig: Record<UserRole, NavigationItem[]> = {
         {
             label: "Dashboard",
             href: "/staff/dashboard",
-            icon: "01",
+            icon: "dashboard",
         },
         {
             label: "Specialisations",
             href: "/staff/specialisations",
-            icon: "02",
+            icon: "stethoscope",
         },
         {
             label: "Rooms",
             href: "/staff/rooms",
-            icon: "03",
+            icon: "rooms",
         },
         {
             label: "Doctors",
             href: "/staff/doctors",
-            icon: "04",
+            icon: "doctors",
         },
         {
             label: "Sessions",
             href: "/staff/sessions",
-            icon: "05",
+            icon: "calendar-clock",
         },
         {
             label: "Reception",
             href: "/staff/appointments",
-            icon: "06",
+            icon: "reception",
         },
         {
             label: "Reports",
             href: "/staff/reports",
-            icon: "07",
+            icon: "reports",
         },
         {
             label: "Notices",
             href: "/staff/notices",
-            icon: "08",
+            icon: "notices",
         },
         {
             label: "Feedback",
             href: "/staff/feedback",
-            icon: "09",
+            icon: "feedback",
         },
     ],
 
@@ -97,17 +98,17 @@ export const navigationConfig: Record<UserRole, NavigationItem[]> = {
         {
             label: "Dashboard",
             href: "/admin/dashboard",
-            icon: "01",
+            icon: "dashboard",
         },
         {
             label: "Users",
             href: "/admin/users",
-            icon: "02",
+            icon: "users",
         },
         {
             label: "Audit Log",
             href: "/admin/reports",
-            icon: "03",
+            icon: "shield-check",
         },
     ],
 };

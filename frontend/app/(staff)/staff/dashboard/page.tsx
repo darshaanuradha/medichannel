@@ -177,25 +177,25 @@ export default function StaffDashboardPage() {
                     title="Today's Sessions"
                     value={loading ? "…" : activeSessions.length}
                     description={`${sessions.filter((s) => s.delayMinutes > 0).length} delayed today`}
-                    icon="◷"
+                    icon="clock"
                 />
                 <StatCard
                     title="Today's Appointments"
                     value={loading ? "…" : totalAppointmentsCount}
                     description={`${awaitingArrivalCount} awaiting arrival`}
-                    icon="▣"
+                    icon="appointments"
                 />
                 <StatCard
                     title="Checked In / Active"
                     value={loading ? "…" : checkedInCount}
                     description="Arrived or in consultation"
-                    icon="✓"
+                    icon="badge-check"
                 />
                 <StatCard
                     title="Today's Revenue"
                     value={loading ? "…" : formatLkr(revenueReport?.totalRevenue ?? 0)}
                     description={`${revenueReport?.totalPaidAppointments ?? 0} paid appointments`}
-                    icon="▤"
+                    icon="wallet"
                 />
             </div>
 

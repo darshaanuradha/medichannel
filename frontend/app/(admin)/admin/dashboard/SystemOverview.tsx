@@ -16,10 +16,10 @@ import {
  */
 
 const CARDS = [
-  { key: "auditEvents", title: "Audit Events", description: "Last 24 hours", icon: "▤" },
-  { key: "accountsCreated", title: "Accounts Created", description: "Last 24 hours", icon: "＋" },
-  { key: "accountsDeactivated", title: "Deactivations", description: "Last 24 hours", icon: "⊘" },
-  { key: "passwordResets", title: "Password Resets", description: "Last 24 hours", icon: "⟲" },
+  { key: "auditEvents", title: "Audit Events", description: "Last 24 hours", icon: "shield-check" },
+  { key: "accountsCreated", title: "Accounts Created", description: "Last 24 hours", icon: "user-plus" },
+  { key: "accountsDeactivated", title: "Deactivations", description: "Last 24 hours", icon: "user-x" },
+  { key: "passwordResets", title: "Password Resets", description: "Last 24 hours", icon: "key-round" },
 ] as const;
 
 export const RECENT_EVENTS_ENDPOINT = "/admin/audit-events?page=0&size=5";

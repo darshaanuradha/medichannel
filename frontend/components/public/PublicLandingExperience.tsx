@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
+import AppIcon from "@/components/common/AppIcon";
 import DoctorSearchSection, {
   DEFAULT_DOCTOR_FILTERS,
 } from "@/components/public/DoctorSearchSection";
@@ -526,8 +527,9 @@ export default function PublicLandingExperience() {
 
             <div className="mc-live-board-foot">
               <span>Asia/Colombo clinic time</span>
-              <button type="button" className="mc-text-link" onClick={scrollToDirectory}>
-                Browse full roster →
+              <button type="button" className="mc-text-link mc-inline-btn" onClick={scrollToDirectory}>
+                <span>Browse full roster</span>
+                <AppIcon name="arrow-right" size={14} />
               </button>
             </div>
           </aside>
@@ -587,7 +589,7 @@ export default function PublicLandingExperience() {
                       </span>
                     </span>
                     <span className="mc-dept-arrow" aria-hidden="true">
-                      →
+                      <AppIcon name="arrow-right" size={16} />
                     </span>
                   </button>
                 );

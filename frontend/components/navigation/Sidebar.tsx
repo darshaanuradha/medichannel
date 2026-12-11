@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
+import AppIcon, { BrandMark } from "@/components/common/AppIcon";
 import { navigationConfig } from "@/constants/navigation";
 import type { UserRole } from "@/constants/navigation";
 import type { CurrentUser } from "@/lib/auth-contract";
@@ -32,12 +33,7 @@ export default function Sidebar({
     return (
         <aside className={`sidebar ${mobileOpen ? "sidebar-open" : ""}`}>
             <Link href="/" className="sidebar-brand" onClick={onClose}>
-                <div className="mc-brand-mark mc-brand-mark-light" aria-hidden="true">
-                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="square">
-                        <path d="M12 4v16" />
-                        <path d="M4 12h16" />
-                    </svg>
-                </div>
+                <BrandMark light size="sm" />
 
                 <div>
                     <h2>MediChannel</h2>
@@ -61,7 +57,7 @@ export default function Sidebar({
                             className={`nav-item ${isActive ? "active" : ""}`}
                         >
                             <span className="nav-icon" aria-hidden="true">
-                                {item.icon}
+                                <AppIcon name={item.icon} size={17} />
                             </span>
                             <span>{item.label}</span>
                         </Link>

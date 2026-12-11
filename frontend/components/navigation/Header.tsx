@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import AppIcon from "@/components/common/AppIcon";
 import NotificationBell from "@/components/NotificationBell";
 import type { CurrentUser } from "@/lib/auth-contract";
 import { submitAuthRequest } from "@/lib/auth-client";
@@ -49,7 +50,8 @@ export default function Header({
                     onClick={onMenuClick}
                     aria-label="Toggle navigation"
                 >
-                    Menu
+                    <AppIcon name="menu" size={16} />
+                    <span>Menu</span>
                 </button>
 
                 <h1>{title}</h1>
@@ -73,11 +75,12 @@ export default function Header({
 
                 <button
                     type="button"
-                    className="secondary-button"
+                    className="secondary-button topbar-logout-button"
                     onClick={() => void handleLogout()}
                     disabled={signingOut}
                 >
-                    {signingOut ? "Signing out..." : "Sign out"}
+                    <AppIcon name="logout" size={15} />
+                    <span>{signingOut ? "Signing out..." : "Sign out"}</span>
                 </button>
 
             </div>

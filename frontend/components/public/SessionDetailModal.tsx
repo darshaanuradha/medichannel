@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import AppIcon from "@/components/common/AppIcon";
 import { apiGet } from "@/lib/api";
 import type { CurrentUser } from "@/lib/auth-contract";
 import { subscribePublicSessionAvailability } from "@/lib/realtime-client";
@@ -157,7 +158,7 @@ export default function SessionDetailModal({
             onClick={onClose}
             aria-label="Close session details"
           >
-            ✕
+            <AppIcon name="close" size={16} />
           </button>
         </div>
 
@@ -289,9 +290,10 @@ export default function SessionDetailModal({
                 signedInUser?.role === "CUSTOMER" ? (
                   <Link
                     href={`/patient/appointments?sessionId=${detail.id}`}
-                    className="primary-button"
+                    className="primary-button mc-inline-btn"
                   >
-                    Proceed to Booking →
+                    <span>Proceed to Booking</span>
+                    <AppIcon name="arrow-right" size={15} />
                   </Link>
                 ) : (
                   <>

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
+import AppIcon, { BrandMark } from "@/components/common/AppIcon";
 import { roleHome } from "@/lib/auth-contract";
 import { getCurrentUser } from "@/lib/server-auth";
 import type { ReactNode } from "react";
@@ -15,12 +16,7 @@ export default function AuthLayout({
             <aside className="auth-sidebar-panel" aria-label="MediChannel account access">
                 <div className="auth-sidebar-top">
                     <Link href="/" className="auth-brand-inline">
-                        <span className="mc-brand-mark mc-brand-mark-light" aria-hidden="true">
-                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="square">
-                                <path d="M12 4v16" />
-                                <path d="M4 12h16" />
-                            </svg>
-                        </span>
+                        <BrandMark light />
                         <span className="auth-brand-text">
                             <strong>MediChannel</strong>
                             <small>Lanka Care Hospital</small>
@@ -28,7 +24,8 @@ export default function AuthLayout({
                     </Link>
 
                     <Link href="/" className="auth-home-link">
-                        ← Back to directory
+                        <AppIcon name="arrow-left" size={14} />
+                        <span>Back to directory</span>
                     </Link>
                 </div>
 
@@ -43,15 +40,21 @@ export default function AuthLayout({
 
                     <ul className="auth-highlights" aria-label="Platform highlights">
                         <li>
-                            <span className="auth-highlight-dot" aria-hidden="true" />
+                            <span className="auth-highlight-icon" aria-hidden="true">
+                                <AppIcon name="clock" size={15} />
+                            </span>
                             <span>Live queue numbers and instant clinic updates</span>
                         </li>
                         <li>
-                            <span className="auth-highlight-dot" aria-hidden="true" />
+                            <span className="auth-highlight-icon" aria-hidden="true">
+                                <AppIcon name="shield-check" size={15} />
+                            </span>
                             <span>AES-256 encrypted patient and clinical records</span>
                         </li>
                         <li>
-                            <span className="auth-highlight-dot" aria-hidden="true" />
+                            <span className="auth-highlight-icon" aria-hidden="true">
+                                <AppIcon name="chat" size={15} />
+                            </span>
                             <span>Private doctor–patient online consultation chat</span>
                         </li>
                     </ul>

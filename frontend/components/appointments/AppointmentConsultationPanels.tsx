@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
+import AppIcon, { StarRating } from "@/components/common/AppIcon";
 import { ApiError } from "@/lib/api";
 import {
     sendConsultationTyping,
@@ -266,7 +267,7 @@ function ChatPanel({
                         onClick={onClose}
                         aria-label="Close consultation chat"
                     >
-                        ✕
+                        <AppIcon name="close" size={16} />
                     </button>
                 </div>
             </div>
@@ -406,7 +407,7 @@ function SummaryPanel({
                     onClick={onClose}
                     aria-label="Close consultation summary"
                 >
-                    ✕
+                    <AppIcon name="close" size={16} />
                 </button>
             </div>
 
@@ -548,7 +549,7 @@ function FeedbackPanel({
                     onClick={onClose}
                     aria-label="Close feedback modal"
                 >
-                    ✕
+                    <AppIcon name="close" size={16} />
                 </button>
             </div>
 
@@ -560,7 +561,7 @@ function FeedbackPanel({
                         Thank you! Your feedback has been recorded.
                     </p>
                     <dl className="detail-grid">
-                        <div><dt>Rating</dt><dd>{existing.rating} / 5 ★</dd></div>
+                        <div><dt>Rating</dt><dd><StarRating rating={existing.rating} size={15} showLabel /></dd></div>
                         <div><dt>Moderation Status</dt><dd>{existing.status}</dd></div>
                     </dl>
                     {existing.comment && (

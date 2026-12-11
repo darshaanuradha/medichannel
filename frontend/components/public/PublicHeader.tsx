@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import AppIcon, { BrandMark } from "@/components/common/AppIcon";
 
 export default function PublicHeader() {
   const [scrolled, setScrolled] = useState(false);
@@ -20,12 +21,7 @@ export default function PublicHeader() {
     <header className={`public-header${scrolled ? " public-header-scrolled" : ""}`}>
       <div className="public-header-inner">
         <Link href="/" className="public-brand" onClick={() => setMobileMenuOpen(false)}>
-          <span className="mc-brand-mark" aria-hidden="true">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="square">
-              <path d="M12 4v16" />
-              <path d="M4 12h16" />
-            </svg>
-          </span>
+          <BrandMark />
           <span className="public-brand-text">
             <strong>MediChannel</strong>
             <small>Lanka Care Hospital</small>
@@ -54,16 +50,9 @@ export default function PublicHeader() {
             onClick={() => setMobileMenuOpen((open) => !open)}
           >
             {mobileMenuOpen ? (
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="square">
-                <path d="M18 6 6 18" />
-                <path d="m6 6 12 12" />
-              </svg>
+              <AppIcon name="close" size={20} />
             ) : (
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="square">
-                <path d="M4 7h16" />
-                <path d="M4 12h16" />
-                <path d="M4 17h16" />
-              </svg>
+              <AppIcon name="menu" size={20} />
             )}
           </button>
         </div>

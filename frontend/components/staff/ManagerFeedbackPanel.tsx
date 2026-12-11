@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { StarRating } from "@/components/common/AppIcon";
 import PageHeader from "@/components/common/PageHeader";
 import {
     approveFeedback,
@@ -33,11 +34,6 @@ function formatColomboTimestamp(iso: string): string {
         hour: "2-digit",
         minute: "2-digit",
     }).format(date);
-}
-
-function renderStars(rating: number): string {
-    const clamped = Math.min(Math.max(Math.round(rating), 0), 5);
-    return `${"★".repeat(clamped)}${"☆".repeat(5 - clamped)}`;
 }
 
 function feedbackBadgeClass(status: ManagerFeedbackStatus): string {
@@ -328,10 +324,10 @@ export default function ManagerFeedbackPanel() {
                                             </td>
                                             <td data-label="Rating & Comment">
                                                 <div
-                                                    className="font-semibold text-amber-600"
+                                                    className="inline-flex items-center gap-2 font-semibold"
                                                     aria-label={`Rated ${item.rating} out of 5`}
                                                 >
-                                                    {renderStars(item.rating)}{" "}
+                                                    <StarRating rating={item.rating} size={14} />
                                                     <span className="text-xs text-slate-600">
                                                         ({item.rating}/5)
                                                     </span>

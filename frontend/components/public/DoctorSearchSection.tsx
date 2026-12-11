@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
+import AppIcon from "@/components/common/AppIcon";
 import SessionDetailModal from "@/components/public/SessionDetailModal";
 import { apiGet } from "@/lib/api";
 import { subscribePublicSessionAvailability } from "@/lib/realtime-client";
@@ -473,7 +474,8 @@ export default function DoctorSearchSection({
                     applyFilters({ ...filters, name: "", page: 0 });
                   }}
                 >
-                  &ldquo;{filters.name.trim()}&rdquo; ×
+                  <span>&ldquo;{filters.name.trim()}&rdquo;</span>
+                  <AppIcon name="close" size={13} />
                 </button>
               )}
               {filters.specialisation && (
@@ -482,7 +484,8 @@ export default function DoctorSearchSection({
                   className="mc-filter-tag"
                   onClick={() => applyFilters({ ...filters, specialisation: "", page: 0 })}
                 >
-                  {activeSpecialisationName} ×
+                  <span>{activeSpecialisationName}</span>
+                  <AppIcon name="close" size={13} />
                 </button>
               )}
               {filters.date && (
@@ -491,7 +494,8 @@ export default function DoctorSearchSection({
                   className="mc-filter-tag"
                   onClick={() => applyFilters({ ...filters, date: "", page: 0 })}
                 >
-                  {formatFriendlySessionDate(filters.date, todayColombo).label} ×
+                  <span>{formatFriendlySessionDate(filters.date, todayColombo).label}</span>
+                  <AppIcon name="close" size={13} />
                 </button>
               )}
               {filters.sessionType && (
@@ -500,7 +504,8 @@ export default function DoctorSearchSection({
                   className="mc-filter-tag"
                   onClick={() => applyFilters({ ...filters, sessionType: "", page: 0 })}
                 >
-                  {filters.sessionType === "ONLINE" ? "Online" : "In-Clinic"} ×
+                  <span>{filters.sessionType === "ONLINE" ? "Online" : "In-Clinic"}</span>
+                  <AppIcon name="close" size={13} />
                 </button>
               )}
               {onlyOpenSlots && (
@@ -509,7 +514,8 @@ export default function DoctorSearchSection({
                   className="mc-filter-tag"
                   onClick={() => setOnlyOpenSlots(false)}
                 >
-                  Open slots only ×
+                  <span>Open slots only</span>
+                  <AppIcon name="close" size={13} />
                 </button>
               )}
               <button type="button" className="mc-text-link" onClick={handleResetFilters}>
@@ -687,7 +693,14 @@ export default function DoctorSearchSection({
                                         }
                                         onClick={() => setSelectedSessionId(session.id)}
                                       >
-                                        {session.bookingOpen ? "Book / Details →" : "View Details"}
+                                        {session.bookingOpen ? (
+                                          <>
+                                            <span>Book / Details</span>
+                                            <AppIcon name="arrow-right" size={14} />
+                                          </>
+                                        ) : (
+                                          "View Details"
+                                        )}
                                       </button>
                                     </div>
                                   </div>
@@ -724,22 +737,24 @@ export default function DoctorSearchSection({
               <nav className="mc-pagination" aria-label="Doctor search pages">
                 <button
                   type="button"
-                  className="secondary-button"
+                  className="secondary-button mc-inline-btn"
                   disabled={!results.hasPrevious}
                   onClick={() => handlePageChange(results.page - 1)}
                 >
-                  ← Previous
+                  <AppIcon name="arrow-left" size={14} />
+                  <span>Previous</span>
                 </button>
                 <span className="tabular-nums">
                   Page <strong>{results.page + 1}</strong> of {results.totalPages}
                 </span>
                 <button
                   type="button"
-                  className="secondary-button"
+                  className="secondary-button mc-inline-btn"
                   disabled={!results.hasNext}
                   onClick={() => handlePageChange(results.page + 1)}
                 >
-                  Next →
+                  <span>Next</span>
+                  <AppIcon name="arrow-right" size={14} />
                 </button>
               </nav>
             )}

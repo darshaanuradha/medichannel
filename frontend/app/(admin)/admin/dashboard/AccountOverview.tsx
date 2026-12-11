@@ -13,11 +13,11 @@ import type { AdminAccountPage } from "../users/AccountManager";
  */
 
 const COUNTS = [
-  { key: "total", title: "Total Accounts", description: "All roles", icon: "♙", query: "" },
-  { key: "doctors", title: "Doctors", description: "DOCTOR accounts", icon: "⚕", query: "&role=DOCTOR" },
-  { key: "managers", title: "Managers", description: "MANAGER accounts", icon: "▣", query: "&role=MANAGER" },
-  { key: "customers", title: "Patients", description: "CUSTOMER accounts", icon: "♧", query: "&role=CUSTOMER" },
-  { key: "inactive", title: "Inactive", description: "Accounts that cannot sign in", icon: "⊘", query: "&active=false" },
+  { key: "total", title: "Total Accounts", description: "All roles", icon: "users", query: "" },
+  { key: "doctors", title: "Doctors", description: "DOCTOR accounts", icon: "stethoscope", query: "&role=DOCTOR" },
+  { key: "managers", title: "Managers", description: "MANAGER accounts", icon: "user-cog", query: "&role=MANAGER" },
+  { key: "customers", title: "Patients", description: "CUSTOMER accounts", icon: "heart-pulse", query: "&role=CUSTOMER" },
+  { key: "inactive", title: "Inactive", description: "Accounts that cannot sign in", icon: "user-x", query: "&active=false" },
 ] as const;
 
 type CountKey = (typeof COUNTS)[number]["key"];

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { StarRating } from "@/components/common/AppIcon";
 import { apiGet } from "@/lib/api";
 import { formatDoctorDisplayName, type PublicFeedbackItem, type PublicFeedbackPage } from "@/lib/public-discovery";
 
@@ -111,7 +112,7 @@ export default function PublicFeedbackSection() {
                       {review.specialisationName}
                     </span>
                     <span className="mc-rating-text" aria-label={`Rated ${review.rating} out of 5`}>
-                      {Math.max(1, Math.min(5, Math.round(review.rating)))} / 5
+                      <StarRating rating={Math.max(1, Math.min(5, Math.round(review.rating)))} size={13} showLabel />
                     </span>
                   </div>
                 </article>

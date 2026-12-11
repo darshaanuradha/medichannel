@@ -1,5 +1,6 @@
 import { ReactNode } from "react";
 import Link from "next/link";
+import { BrandMark } from "@/components/common/AppIcon";
 import PublicHeader from "@/components/public/PublicHeader";
 
 export default function PublicLayout({
@@ -17,12 +18,7 @@ export default function PublicLayout({
                 <div className="public-footer-grid">
                     <div className="footer-brand-col">
                         <Link href="/" className="public-brand">
-                            <span className="mc-brand-mark mc-brand-mark-light" aria-hidden="true">
-                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="square">
-                                    <path d="M12 4v16" />
-                                    <path d="M4 12h16" />
-                                </svg>
-                            </span>
+                            <BrandMark light />
                             <span className="public-brand-text">
                                 <strong>MediChannel</strong>
                                 <small>Lanka Care Hospital</small>

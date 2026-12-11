@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
+import { StarRating } from "@/components/common/AppIcon";
 import PageHeader from "@/components/common/PageHeader";
 import StatCard from "@/components/common/StatCard";
 import {
@@ -81,11 +82,6 @@ function utilizationBadgeClass(percent: number): string {
         return "";
     }
     return "!bg-slate-100 !text-slate-700";
-}
-
-function renderRatingStars(rating: number): string {
-    const filled = Math.min(Math.max(Math.round(rating), 0), 5);
-    return `${"★".repeat(filled)}${"☆".repeat(5 - filled)}`;
 }
 
 export default function ManagerReportsPanel() {
@@ -466,25 +462,25 @@ export default function ManagerReportsPanel() {
                                 title="Paid Appointments"
                                 value={revenueReport.totalPaidAppointments}
                                 description={`${revenueReport.fromDate} to ${revenueReport.toDate}`}
-                                icon="✓"
+                                icon="badge-check"
                             />
                             <StatCard
                                 title="Total Revenue"
                                 value={formatLkr(revenueReport.totalRevenue)}
                                 description="Confirmed paid payments"
-                                icon="▤"
+                                icon="wallet"
                             />
                             <StatCard
                                 title="Cash Revenue"
                                 value={formatLkr(revenueReport.totalCashRevenue)}
                                 description="Front-desk cash collections"
-                                icon="◈"
+                                icon="banknote"
                             />
                             <StatCard
                                 title="Card Revenue"
                                 value={formatLkr(revenueReport.totalCardRevenue)}
                                 description="Card terminal collections"
-                                icon="▣"
+                                icon="credit-card"
                             />
                         </div>
                     )}
@@ -669,25 +665,25 @@ export default function ManagerReportsPanel() {
                                 title="No-Show Rate"
                                 value={`${summaryReport.noShowRate.noShowRatePercentage.toFixed(2)}%`}
                                 description={`${summaryReport.noShowRate.noShowCount} no-shows / ${summaryReport.noShowRate.totalEligibleAppointments} eligible`}
-                                icon="◷"
+                                icon="calendar-x"
                             />
                             <StatCard
                                 title="Physical Split"
                                 value={`${summaryReport.modeSplit.physicalSessionPercentage.toFixed(2)}%`}
                                 description={`${summaryReport.modeSplit.physicalSessionCount} sessions · ${summaryReport.modeSplit.physicalBookingCount} bookings (${summaryReport.modeSplit.physicalBookingPercentage.toFixed(2)}%)`}
-                                icon="◫"
+                                icon="building"
                             />
                             <StatCard
                                 title="Online Split"
                                 value={`${summaryReport.modeSplit.onlineSessionPercentage.toFixed(2)}%`}
                                 description={`${summaryReport.modeSplit.onlineSessionCount} sessions · ${summaryReport.modeSplit.onlineBookingCount} bookings (${summaryReport.modeSplit.onlineBookingPercentage.toFixed(2)}%)`}
-                                icon="◈"
+                                icon="video"
                             />
                             <StatCard
                                 title="Top Doctors Ranked"
                                 value={summaryReport.topDoctors.length}
                                 description={`${summaryReport.fromDate} to ${summaryReport.toDate}`}
-                                icon="⚕"
+                                icon="award"
                             />
                         </div>
                     )}
@@ -838,11 +834,11 @@ export default function ManagerReportsPanel() {
                                                         {item.approvedReviewCount}
                                                     </td>
                                                     <td data-label="Average Rating">
-                                                        <span className="font-semibold text-amber-600">
-                                                            {renderRatingStars(item.averageRating)}
-                                                        </span>{" "}
-                                                        <span className="text-xs font-semibold text-slate-700">
-                                                            ({item.averageRating.toFixed(2)} / 5.00)
+                                                        <span className="inline-flex items-center gap-2">
+                                                            <StarRating rating={item.averageRating} size={14} />
+                                                            <span className="text-xs font-semibold text-slate-700">
+                                                                ({item.averageRating.toFixed(2)} / 5.00)
+                                                            </span>
                                                         </span>
                                                     </td>
                                                 </tr>
