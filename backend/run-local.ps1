@@ -1,6 +1,7 @@
 ﻿
 param(
-    [switch]$ValidateOnly
+    [switch]$ValidateOnly,
+    [switch]$NoSeed
 )
 
 $ErrorActionPreference = "Stop"
@@ -244,6 +245,17 @@ if ($publicPem -notmatch '-----BEGIN PUBLIC KEY-----') {
     throw "JWT public key must use X.509 PEM format."
 }
 
+# Default to the local dev profile unless explicitly overridden.
+if ([string]::IsNullOrWhiteSpace($env:SPRING_PROFILES_ACTIVE)) {
+    $env:SPRING_PROFILES_ACTIVE = "dev"
+}
+
+if ($NoSeed) {
+    $env:MEDICHANNEL_SEED_DEV_ENABLED = "false"
+} elseif ([string]::IsNullOrWhiteSpace($env:MEDICHANNEL_SEED_DEV_ENABLED)) {
+    $env:MEDICHANNEL_SEED_DEV_ENABLED = "true"
+}
+
 Write-Host ""
 Write-Host "Database configuration: OK"
 Write-Host "AES encryption key: OK"
@@ -253,6 +265,8 @@ Write-Host "Staff display-name encryption key ring: OK"
 Write-Host "Rate-limit scope HMAC key ring: OK"
 Write-Host "JWT private key format: OK"
 Write-Host "JWT public key format: OK"
+Write-Host "Spring profile: $env:SPRING_PROFILES_ACTIVE"
+Write-Host "Dev sample data seeder: $(if ($env:MEDICHANNEL_SEED_DEV_ENABLED -eq 'false') { 'disabled' } else { 'enabled (runs on startup)' })"
 Write-Host ""
 Write-Host "Configuration validation successful."
 
