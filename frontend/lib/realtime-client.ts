@@ -596,3 +596,82 @@ export function subscribeConsultationTyping(
 export function sendConsultationTyping(appointmentId: number, typing: boolean): boolean {
     return sharedRealtimeClient.send(`/app/consultations/${appointmentId}/typing`, { typing });
 }
+
+export const NOTIFICATIONS_SYNC_EVENT = "medichannel:notifications-updated";
+
+export function notifyNotificationsChanged(): void {
+    if (typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent(NOTIFICATIONS_SYNC_EVENT));
+    }
+}
+
+type PublicAvailabilityListener = (payload: SessionAvailabilityUpdatePayload) => void;
+
+let publicAvailabilitySource: EventSource | null = null;
+const publicAvailabilityListeners = new Map<number, Set<PublicAvailabilityListener>>();
+
+function ensurePublicAvailabilityStream(): void {
+    if (typeof window === "undefined" || typeof EventSource === "undefined") {
+        return;
+    }
+    if (publicAvailabilitySource) {
+        return;
+    }
+    const source = new EventSource("/api/v1/public/availability/stream");
+    source.addEventListener("availability", (event) => {
+        if (!(event instanceof MessageEvent) || typeof event.data !== "string") {
+            return;
+        }
+        try {
+            const payload = JSON.parse(event.data) as SessionAvailabilityUpdatePayload;
+            if (typeof payload.sessionId !== "number") {
+                return;
+            }
+            const listeners = publicAvailabilityListeners.get(payload.sessionId);
+            if (!listeners) {
+                return;
+            }
+            for (const listener of listeners) {
+                listener(payload);
+            }
+        } catch {
+            // Ignore malformed event payloads
+        }
+    });
+    publicAvailabilitySource = source;
+}
+
+function closePublicAvailabilityStreamIfIdle(): void {
+    if (publicAvailabilityListeners.size === 0 && publicAvailabilitySource) {
+        publicAvailabilitySource.close();
+        publicAvailabilitySource = null;
+    }
+}
+
+/**
+ * Subscribes to live session slot availability over the public read-only SSE stream
+ * so both unauthenticated guests and signed-in users see live RT-02 slot updates.
+ */
+export function subscribePublicSessionAvailability(
+    sessionId: number,
+    onUpdate: PublicAvailabilityListener,
+): RealtimeSubscriptionCleanup {
+    let listeners = publicAvailabilityListeners.get(sessionId);
+    if (!listeners) {
+        listeners = new Set();
+        publicAvailabilityListeners.set(sessionId, listeners);
+    }
+    listeners.add(onUpdate);
+    ensurePublicAvailabilityStream();
+
+    return () => {
+        const current = publicAvailabilityListeners.get(sessionId);
+        if (current) {
+            current.delete(onUpdate);
+            if (current.size === 0) {
+                publicAvailabilityListeners.delete(sessionId);
+            }
+        }
+        closePublicAvailabilityStreamIfIdle();
+    };
+}

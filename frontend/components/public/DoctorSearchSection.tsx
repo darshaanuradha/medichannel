@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import SessionDetailModal from "@/components/public/SessionDetailModal";
 import { apiGet } from "@/lib/api";
-import { subscribeSessionAvailability } from "@/lib/realtime-client";
+import { subscribePublicSessionAvailability } from "@/lib/realtime-client";
 import {
   formatFeeLkr,
   formatFriendlySessionDate,
@@ -227,7 +227,7 @@ export default function DoctorSearchSection({
     }
     const sessionIds = visibleSessionIdsKey.split(",").map(Number);
     const cleanups = sessionIds.map((sessionId) =>
-      subscribeSessionAvailability(sessionId, (payload) => {
+      subscribePublicSessionAvailability(sessionId, (payload) => {
         setResults((prev) => {
           if (!prev) return prev;
           return {
@@ -239,7 +239,12 @@ export default function DoctorSearchSection({
                   ? {
                     ...session,
                     status: payload.sessionStatus,
+                    maxPatients: payload.maxPatients,
                     numbersRemaining: payload.remainingSlots,
+                    bookingOpen:
+                      payload.remainingSlots > 0
+                      && (payload.sessionStatus === "OPEN" || payload.sessionStatus === "SCHEDULED")
+                      && session.bookingOpen,
                   }
                   : session,
               ),

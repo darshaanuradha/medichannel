@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { apiGet } from "@/lib/api";
+import { subscribePublicSessionAvailability } from "@/lib/realtime-client";
 import {
   formatFeeLkr,
   formatFriendlySessionDate,
@@ -69,8 +70,25 @@ export default function SessionDetailModal({
     }
 
     void fetchDetail();
+    const unsubscribeAvailability = subscribePublicSessionAvailability(sessionId, (payload) => {
+      if (cancelled) return;
+      setDetail((prev) => {
+        if (!prev || prev.id !== payload.sessionId) return prev;
+        return {
+          ...prev,
+          status: payload.sessionStatus,
+          maxPatients: payload.maxPatients,
+          numbersRemaining: payload.remainingSlots,
+          bookingOpen:
+            payload.remainingSlots > 0
+            && (payload.sessionStatus === "OPEN" || payload.sessionStatus === "SCHEDULED")
+            && prev.bookingOpen,
+        };
+      });
+    });
     return () => {
       cancelled = true;
+      unsubscribeAvailability();
     };
   }, [sessionId]);
 

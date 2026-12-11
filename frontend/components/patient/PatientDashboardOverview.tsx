@@ -5,9 +5,14 @@ import { useEffect, useState } from "react";
 import StatCard from "@/components/common/StatCard";
 import { apiGet, ApiError } from "@/lib/api";
 import type { CustomerDashboardData } from "@/lib/customer-dashboard";
+import {
+  subscribeSessionQueue,
+  subscribeUserNotifications,
+} from "@/lib/realtime-client";
 
 export default function PatientDashboardOverview() {
   const [dashboard, setDashboard] = useState<CustomerDashboardData | null>(null);
+  const [refreshNonce, setRefreshNonce] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -45,13 +50,40 @@ export default function PatientDashboardOverview() {
       if (typeof document === "undefined" || document.visibilityState === "visible") {
         void loadDashboard();
       }
-    }, 10000);
+    }, 15000);
 
     return () => {
       active = false;
       window.clearInterval(intervalId);
     };
-  }, []);
+  }, [refreshNonce]);
+
+  const upcomingSessionIdsKey = Array.from(
+    new Set((dashboard?.upcomingPreview ?? []).map((item) => item.sessionId)),
+  )
+    .sort((a, b) => a - b)
+    .join(",");
+
+  useEffect(() => {
+    const cleanups: Array<() => void> = [];
+    if (upcomingSessionIdsKey) {
+      for (const sessionId of upcomingSessionIdsKey.split(",").map(Number)) {
+        cleanups.push(
+          subscribeSessionQueue(sessionId, () => {
+            setRefreshNonce((current) => current + 1);
+          }),
+        );
+      }
+    }
+    cleanups.push(
+      subscribeUserNotifications(() => {
+        setRefreshNonce((current) => current + 1);
+      }),
+    );
+    return () => {
+      cleanups.forEach((cleanup) => cleanup());
+    };
+  }, [upcomingSessionIdsKey]);
 
   return (
     <>
@@ -129,6 +161,14 @@ export default function PatientDashboardOverview() {
                   <div>
                     <dt>Session Mode</dt>
                     <dd>{item.sessionType}</dd>
+                  </div>
+                  <div>
+                    <dt>Now Serving</dt>
+                    <dd>
+                      {item.nowServingNumber != null && item.nowServingNumber > 0
+                        ? `#${item.nowServingNumber}`
+                        : "Not started"}
+                    </dd>
                   </div>
                   <div>
                     <dt>Patients Ahead</dt>

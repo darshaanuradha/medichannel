@@ -49,6 +49,7 @@ public class SecurityConfig {
                                 "/api/v1/public/specialisations",
                                 "/api/v1/public/doctors",
                                 "/api/v1/public/sessions/*",
+                                "/api/v1/public/availability/stream",
                                 "/api/v1/public/notices",
                                 "/api/v1/public/feedback")
                         .permitAll()
@@ -114,6 +115,7 @@ public class SecurityConfig {
                                 "/api/v1/admin/accounts",
                                 "/api/v1/admin/accounts/*/activate",
                                 "/api/v1/admin/accounts/*/deactivate",
+                                "/api/v1/admin/accounts/*/unlock",
                                 "/api/v1/admin/accounts/*/reset-password")
                         .hasRole("ADMIN")
                         // AD-04 (proposed — pending TL-01/TL-02 review): read-only ADMIN audit and overview.

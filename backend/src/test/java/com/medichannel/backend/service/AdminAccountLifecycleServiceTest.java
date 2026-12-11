@@ -241,6 +241,25 @@ class AdminAccountLifecycleServiceTest {
         assertTrue(sql.getValue().contains("pg_advisory_xact_lock"));
     }
 
+    @Test
+    void searchByAccountIdAndUnlockAccountWorkCleanly() {
+        User lockedDoctor = user(10L, "DOCTOR", true);
+        lockedDoctor.setLocked(true);
+        lockedDoctor.setFailedLoginAttempts(5);
+        when(userRepository.findById(10L)).thenReturn(Optional.of(lockedDoctor));
+
+        AdminAccountPageResponse searchResult = service.listAccounts(0, 20, "DOCTOR", true, "#10");
+        assertEquals(1, searchResult.totalElements());
+        assertEquals("10", searchResult.items().get(0).userId());
+
+        when(userRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(lockedDoctor));
+        AdminAccountResponse unlocked = service.unlockAccount(ACTING_ADMIN_ID, 10L);
+        assertEquals("10", unlocked.userId());
+        assertFalse(lockedDoctor.isLocked());
+        assertEquals(0, lockedDoctor.getFailedLoginAttempts());
+        verify(auditWriter).recordUserEvent(ACTING_ADMIN_ID, AdminAuditAction.ACCOUNT_UNLOCKED, 10L);
+    }
+
     private static User user(Long id, String role, boolean active) {
         User user = new User();
         user.setRole(role);

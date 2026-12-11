@@ -1,14 +1,14 @@
 import PageHeader from "@/components/common/PageHeader";
-import AccountManager from "./AccountManager";
+import AdminUsersTabs from "./AdminUsersTabs";
 
 export default function AdminUsersPage() {
     return (
         <>
             <PageHeader
                 title="User Management"
-                description="Create staff accounts and manage account access."
+                description="Search and manage accounts, reset or unlock access, and issue staff activation codes."
             />
-            <AccountManager />
+            <AdminUsersTabs />
         </>
     );
 }

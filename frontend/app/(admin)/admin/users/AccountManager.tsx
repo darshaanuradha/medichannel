@@ -31,10 +31,16 @@ const PAGE_SIZE = 20;
 const ROLE_FILTERS: Array<AccountRole | ""> = ["", "ADMIN", "MANAGER", "DOCTOR", "CUSTOMER"];
 const PROVISIONABLE_ROLES: AccountRole[] = ["DOCTOR", "MANAGER"];
 
-export function accountListEndpoint(page: number, role: string, active: string): string {
+export function accountListEndpoint(
+  page: number,
+  role: string,
+  active: string,
+  search = "",
+): string {
   const params = new URLSearchParams({ page: String(page), size: String(PAGE_SIZE) });
   if (role) params.set("role", role);
   if (active) params.set("active", active);
+  if (search.trim()) params.set("search", search.trim());
   return `/admin/accounts?${params.toString()}`;
 }
 
@@ -61,6 +67,8 @@ export default function AccountManager() {
   const [page, setPage] = useState(0);
   const [roleFilter, setRoleFilter] = useState("");
   const [activeFilter, setActiveFilter] = useState("");
+  const [searchDraft, setSearchDraft] = useState("");
+  const [appliedSearch, setAppliedSearch] = useState("");
   const [loading, setLoading] = useState(true);
   const [listError, setListError] = useState("");
   const [busyAccountId, setBusyAccountId] = useState<string | null>(null);
@@ -79,7 +87,7 @@ export default function AccountManager() {
     setListError("");
     try {
       setAccounts(await apiGet<AdminAccountPage>(
-        accountListEndpoint(page, roleFilter, activeFilter),
+        accountListEndpoint(page, roleFilter, activeFilter, appliedSearch),
       ));
     } catch (error) {
       setAccounts(null);
@@ -87,12 +95,33 @@ export default function AccountManager() {
     } finally {
       setLoading(false);
     }
-  }, [page, roleFilter, activeFilter]);
+  }, [page, roleFilter, activeFilter, appliedSearch]);
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- loads data when filters change
-    void loadAccounts();
-  }, [loadAccounts]);
+    let active = true;
+    async function fetchAccounts() {
+      try {
+        const data = await apiGet<AdminAccountPage>(
+          accountListEndpoint(page, roleFilter, activeFilter, appliedSearch),
+        );
+        if (!active) return;
+        setListError("");
+        setAccounts(data);
+      } catch (error) {
+        if (!active) return;
+        setAccounts(null);
+        setListError(errorMessage(error, "Accounts could not be loaded."));
+      } finally {
+        if (active) {
+          setLoading(false);
+        }
+      }
+    }
+    void fetchAccounts();
+    return () => {
+      active = false;
+    };
+  }, [page, roleFilter, activeFilter, appliedSearch]);
 
   async function handleCreate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -173,9 +202,34 @@ export default function AccountManager() {
     }
   }
 
+  async function handleUnlockAccount(account: AdminAccount) {
+    setBusyAccountId(account.userId);
+    setListError("");
+    setMessage("");
+    try {
+      const unlocked = await apiPost<AdminAccount>(
+        `/admin/accounts/${encodeURIComponent(account.userId)}/unlock`,
+        {},
+      );
+      setMessage(`Account #${unlocked.userId} login lockout was cleared.`);
+      await loadAccounts();
+    } catch (error) {
+      setListError(errorMessage(error, "The account could not be unlocked."));
+    } finally {
+      setBusyAccountId(null);
+    }
+  }
+
   function changeFilter(update: () => void) {
+    setLoading(true);
+    setListError("");
     update();
     setPage(0);
+  }
+
+  function handleSearchSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    changeFilter(() => setAppliedSearch(searchDraft.trim()));
   }
 
   const totalPages = accounts?.totalPages ?? 0;
@@ -185,8 +239,8 @@ export default function AccountManager() {
       <section className="content-panel" aria-labelledby="create-account-heading">
         <h3 id="create-account-heading">Create staff account</h3>
         <p className={styles.hint}>
-          Creates a DOCTOR or MANAGER login. Share the initial password with the staff member
-          through a secure channel; it is never shown again.
+          Creates a DOCTOR or MANAGER login with a 24-hour temporary initial password that must
+          be changed on first sign-in. Share it through a secure channel; it is never shown again.
         </p>
 
         <form className={styles.form} onSubmit={(event) => void handleCreate(event)} noValidate>
@@ -274,7 +328,18 @@ export default function AccountManager() {
             Accounts{accounts ? ` (${accounts.totalElements})` : ""}
           </h3>
 
-          <div className={styles.filters}>
+          <form className={styles.filters} onSubmit={handleSearchSubmit}>
+            <label className={styles.field}>
+              <span>Search (ID, email, or role)</span>
+              <input
+                type="search"
+                value={searchDraft}
+                onChange={(event) => setSearchDraft(event.target.value)}
+                placeholder="e.g. #10 or doctor@clinic.lk"
+                maxLength={120}
+              />
+            </label>
+
             <label className={styles.field}>
               <span>Role</span>
               <select
@@ -299,6 +364,24 @@ export default function AccountManager() {
               </select>
             </label>
 
+            <button type="submit" className="primary-button" disabled={loading}>
+              Search
+            </button>
+
+            {appliedSearch && (
+              <button
+                type="button"
+                className="secondary-button"
+                onClick={() => {
+                  setSearchDraft("");
+                  changeFilter(() => setAppliedSearch(""));
+                }}
+                disabled={loading}
+              >
+                Clear
+              </button>
+            )}
+
             <button
               type="button"
               className="secondary-button"
@@ -307,7 +390,7 @@ export default function AccountManager() {
             >
               Refresh
             </button>
-          </div>
+          </form>
         </div>
 
         {listError && <p className={styles.error} role="alert">{listError}</p>}
@@ -363,6 +446,15 @@ export default function AccountManager() {
                           Reset password
                         </button>
                       )}
+                      <button
+                        type="button"
+                        className={styles.plainButton}
+                        onClick={() => void handleUnlockAccount(account)}
+                        disabled={busyAccountId !== null}
+                        aria-label={`Unlock account #${account.userId}`}
+                      >
+                        Unlock
+                      </button>
                     </td>
                   </tr>
                 ))}

@@ -253,14 +253,15 @@ public class AdminStaffAccountService {
         if (userId == null || userId <= 0) {
             throw new IllegalStateException("Staff account has no database ID");
         }
+        String decryptedEmail = emailEncryptionService.decrypt(user.getEmailCiphertext());
         String encryptedDisplayName = user.getDisplayNameCiphertext();
-        if (encryptedDisplayName == null) {
-            throw new IllegalStateException("Staff account has no encrypted display name");
-        }
+        String displayName = (encryptedDisplayName != null && !encryptedDisplayName.isBlank())
+                ? displayNameEncryptionService.decrypt(userId, encryptedDisplayName)
+                : (decryptedEmail != null && !decryptedEmail.isBlank() ? decryptedEmail : "Staff #" + userId);
         return new StaffAccountSummary(
                 userId,
-                displayNameEncryptionService.decrypt(userId, encryptedDisplayName),
-                emailEncryptionService.decrypt(user.getEmailCiphertext()),
+                displayName,
+                decryptedEmail,
                 user.getRole(),
                 user.getAccountStatus(),
                 user.getCreatedAt());

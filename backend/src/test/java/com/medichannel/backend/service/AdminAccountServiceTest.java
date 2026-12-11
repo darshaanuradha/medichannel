@@ -80,6 +80,7 @@ class AdminAccountServiceTest {
         assertEquals(emailHmacService.computeEmailHmac(NORMALIZED_EMAIL), saved.getEmailHmac());
         assertNotEquals(PASSWORD, saved.getPasswordHash());
         assertTrue(passwordEncoder.matches(PASSWORD, saved.getPasswordHash()));
+        assertTrue(saved.isMustChangePassword());
         assertFalse(response.toString().contains(PASSWORD));
         assertFalse(response.toString().contains(NORMALIZED_EMAIL));
         verify(auditWriter).recordUserEvent(

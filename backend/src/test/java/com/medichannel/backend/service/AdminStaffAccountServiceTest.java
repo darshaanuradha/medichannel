@@ -406,6 +406,25 @@ class AdminStaffAccountServiceTest {
     }
 
     @Test
+    void listGracefullyFallsBackWhenLegacyStaffHasNoDisplayNameCiphertext() {
+        User user = new User();
+        ReflectionTestUtils.setField(user, "id", STAFF_ID);
+        user.setRole("MANAGER");
+        user.setAccountStatus(AccountStatus.ACTIVE);
+        user.setEmailCiphertext(EMAIL_CIPHERTEXT);
+        user.setDisplayNameCiphertext(null);
+        when(emailEncryptionService.decrypt(EMAIL_CIPHERTEXT)).thenReturn(EMAIL);
+        when(userRepository.findByRoleIn(
+                org.mockito.ArgumentMatchers.eq(java.util.List.of("DOCTOR", "MANAGER")),
+                any(PageRequest.class)))
+                .thenReturn(new PageImpl<>(java.util.List.of(user)));
+
+        var response = service.list(0, 20, null);
+        assertEquals(1, response.content().size());
+        assertEquals(EMAIL, response.content().getFirst().displayName());
+    }
+
+    @Test
     void filtersByStatusAndRejectsOutOfRangePageSizes() {
         when(userRepository.findByRoleInAndAccountStatus(
                         any(), org.mockito.ArgumentMatchers.eq(AccountStatus.ACTIVE),

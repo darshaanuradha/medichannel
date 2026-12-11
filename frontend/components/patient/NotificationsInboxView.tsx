@@ -7,6 +7,11 @@ import {
   markNotificationRead,
   type NotificationFeedResponse,
 } from "@/lib/notifications-api";
+import {
+  NOTIFICATIONS_SYNC_EVENT,
+  notifyNotificationsChanged,
+  subscribeUserNotifications,
+} from "@/lib/realtime-client";
 
 export default function NotificationsInboxView() {
   const [feed, setFeed] = useState<NotificationFeedResponse | null>(null);
@@ -60,12 +65,42 @@ export default function NotificationsInboxView() {
     };
   }, [page, unreadOnly]);
 
+  useEffect(() => {
+    const unsubscribe = subscribeUserNotifications((incoming) => {
+      setFeed((previous) => {
+        if (!previous) return previous;
+        const alreadyExists = previous.content.some((item) => item.id === incoming.id);
+        const withoutDuplicate = previous.content.filter((item) => item.id !== incoming.id);
+        const nextUnread =
+          !incoming.read && !alreadyExists ? previous.unreadCount + 1 : previous.unreadCount;
+        if (page !== 0 || (unreadOnly && incoming.read)) {
+          return { ...previous, unreadCount: nextUnread };
+        }
+        return {
+          ...previous,
+          unreadCount: nextUnread,
+          totalElements: alreadyExists ? previous.totalElements : previous.totalElements + 1,
+          content: [incoming, ...withoutDuplicate].slice(0, 20),
+        };
+      });
+    });
+    function handleSync() {
+      void loadFeed(page, unreadOnly);
+    }
+    window.addEventListener(NOTIFICATIONS_SYNC_EVENT, handleSync);
+    return () => {
+      unsubscribe();
+      window.removeEventListener(NOTIFICATIONS_SYNC_EVENT, handleSync);
+    };
+  }, [loadFeed, page, unreadOnly]);
+
   async function handleMarkRead(id: number) {
     setBusy(true);
     setError("");
     try {
       await markNotificationRead(id);
       await loadFeed(page, unreadOnly);
+      notifyNotificationsChanged();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unable to mark notification as read.");
     } finally {
@@ -80,6 +115,7 @@ export default function NotificationsInboxView() {
       await markAllNotificationsRead();
       await loadFeed(0, unreadOnly);
       setPage(0);
+      notifyNotificationsChanged();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unable to mark all notifications as read.");
     } finally {

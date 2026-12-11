@@ -71,8 +71,12 @@ public class AdminAccountController {
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size,
             @RequestParam(required = false) String role,
-            @RequestParam(required = false) Boolean active) {
-        return adminAccountService.listAccounts(page, size, role, active);
+            @RequestParam(required = false) Boolean active,
+            @RequestParam(required = false) String search) {
+        if (search == null || search.isBlank()) {
+            return adminAccountService.listAccounts(page, size, role, active);
+        }
+        return adminAccountService.listAccounts(page, size, role, active, search);
     }
 
     @PostMapping("/{userId}/activate")
@@ -87,6 +91,14 @@ public class AdminAccountController {
             @PathVariable Long userId, Authentication authentication) {
         return ResponseEntity.ok(
                 adminAccountService.setAccountActive(actingAdminId(authentication), userId, false));
+    }
+
+    @PostMapping("/{userId}/unlock")
+    public ResponseEntity<AdminAccountResponse> unlock(
+            @PathVariable Long userId, Authentication authentication) {
+        return ResponseEntity.ok()
+                .header("Cache-Control", "no-store")
+                .body(adminAccountService.unlockAccount(actingAdminId(authentication), userId));
     }
 
     // ---- AD-03 ----

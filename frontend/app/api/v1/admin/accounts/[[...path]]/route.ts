@@ -53,7 +53,10 @@ export async function POST(request: NextRequest, context: RouteContext) {
   const isCreate = path.length === 0;
   const isStatusChange = path.length === 2
     && ACCOUNT_ID.test(path[0])
-    && (path[1] === "activate" || path[1] === "deactivate" || path[1] === "reset-password");
+    && (path[1] === "activate"
+      || path[1] === "deactivate"
+      || path[1] === "unlock"
+      || path[1] === "reset-password");
   if ((!isCreate && !isStatusChange) || request.nextUrl.search) {
     return notAvailable();
   }
@@ -91,7 +94,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
 }
 
 function listQuery(params: URLSearchParams): URLSearchParams | null {
-  const allowed = new Set(["page", "size", "role", "active"]);
+  const allowed = new Set(["page", "size", "role", "active", "search"]);
   for (const key of params.keys()) {
     if (!allowed.has(key) || params.getAll(key).length > 1) {
       return null;
@@ -103,6 +106,7 @@ function listQuery(params: URLSearchParams): URLSearchParams | null {
   const size = params.get("size");
   const role = params.get("role");
   const active = params.get("active");
+  const search = params.get("search");
 
   if (page !== null) {
     if (!/^\d{1,6}$/.test(page)) return null;
@@ -119,6 +123,13 @@ function listQuery(params: URLSearchParams): URLSearchParams | null {
   if (active !== null) {
     if (active !== "true" && active !== "false") return null;
     query.set("active", active);
+  }
+  if (search !== null) {
+    const trimmed = search.trim();
+    if (trimmed.length === 0 || trimmed.length > 120 || /[\u0000-\u001f\u007f]/.test(trimmed)) {
+      return null;
+    }
+    query.set("search", trimmed);
   }
   return query;
 }

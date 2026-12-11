@@ -2,21 +2,31 @@ package com.medichannel.backend.realtime;
 
 import java.util.Objects;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 
 /**
- * Publishes WebSocket STOMP updates strictly after database transactions commit.
+ * Publishes WebSocket STOMP and public SSE updates strictly after database transactions commit.
  */
 @Component
 public class RealtimeEventListener {
 
     private final ObjectProvider<SimpMessagingTemplate> messagingTemplateProvider;
+    private final ObjectProvider<PublicAvailabilityStreamService> publicAvailabilityStreamProvider;
 
     public RealtimeEventListener(ObjectProvider<SimpMessagingTemplate> messagingTemplateProvider) {
+        this(messagingTemplateProvider, null);
+    }
+
+    @Autowired
+    public RealtimeEventListener(
+            ObjectProvider<SimpMessagingTemplate> messagingTemplateProvider,
+            ObjectProvider<PublicAvailabilityStreamService> publicAvailabilityStreamProvider) {
         this.messagingTemplateProvider = Objects.requireNonNull(messagingTemplateProvider);
+        this.publicAvailabilityStreamProvider = publicAvailabilityStreamProvider;
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
@@ -42,6 +52,12 @@ public class RealtimeEventListener {
             template.convertAndSend(
                     "/topic/sessions/" + event.payload().sessionId() + "/availability",
                     event.payload());
+        }
+        if (publicAvailabilityStreamProvider != null) {
+            PublicAvailabilityStreamService streamService = publicAvailabilityStreamProvider.getIfAvailable();
+            if (streamService != null) {
+                streamService.broadcast(event.payload());
+            }
         }
     }
 

@@ -13,7 +13,9 @@ import {
     type ManagerDailyRevenueReport,
     type ManagerReceptionAppointment,
     type ManagerSession,
+    type ManagerSessionStatus,
 } from "@/lib/manager-api";
+import { subscribeSessionQueue } from "@/lib/realtime-client";
 
 function getColomboToday(): string {
     return new Intl.DateTimeFormat("en-CA", {
@@ -40,6 +42,7 @@ export default function StaffDashboardPage() {
     const [todayDate, setTodayDate] = useState(getColomboToday);
 
     const [sessions, setSessions] = useState<ManagerSession[]>([]);
+    const [nowServingBySessionId, setNowServingBySessionId] = useState<Record<number, number>>({});
     const [appointments, setAppointments] = useState<ManagerReceptionAppointment[]>([]);
     const [totalAppointmentsCount, setTotalAppointmentsCount] = useState(0);
     const [revenueReport, setRevenueReport] = useState<ManagerDailyRevenueReport | null>(null);
@@ -96,6 +99,56 @@ export default function StaffDashboardPage() {
     }, [refreshKey, router, todayDate]);
 
     const activeSessions = sessions.filter((session) => session.status !== "CANCELLED");
+    const activeSessionIdsKey = activeSessions
+        .map((session) => session.id)
+        .sort((a, b) => a - b)
+        .join(",");
+
+    useEffect(() => {
+        if (!activeSessionIdsKey) {
+            return;
+        }
+        const sessionIds = activeSessionIdsKey.split(",").map(Number);
+        const cleanups = sessionIds.map((sessionId) =>
+            subscribeSessionQueue(sessionId, (payload) => {
+                if (typeof payload.currentAppointmentNumber === "number" && payload.currentAppointmentNumber > 0) {
+                    setNowServingBySessionId((prev) => ({
+                        ...prev,
+                        [payload.sessionId]: payload.currentAppointmentNumber!,
+                    }));
+                }
+                setSessions((prev) =>
+                    prev.map((session) =>
+                        session.id === payload.sessionId
+                            ? {
+                                ...session,
+                                status: (payload.sessionStatus as ManagerSessionStatus) || session.status,
+                                delayMinutes:
+                                    typeof payload.delayMinutes === "number"
+                                        ? payload.delayMinutes
+                                        : session.delayMinutes,
+                            }
+                            : session,
+                    ),
+                );
+                if (payload.updatedAppointmentId && payload.updatedAppointmentStatus) {
+                    setAppointments((prev) =>
+                        prev.map((item) =>
+                            item.appointmentId === payload.updatedAppointmentId
+                                ? {
+                                    ...item,
+                                    status: payload.updatedAppointmentStatus as ManagerReceptionAppointment["status"],
+                                }
+                                : item,
+                        ),
+                    );
+                }
+            }),
+        );
+        return () => {
+            cleanups.forEach((cleanup) => cleanup());
+        };
+    }, [activeSessionIdsKey]);
     const awaitingArrivalCount = appointments.filter((item) => item.status === "BOOKED").length;
     const checkedInCount = appointments.filter(
         (item) => item.status === "ARRIVED" || item.status === "IN_CONSULTATION",
@@ -218,11 +271,14 @@ export default function StaffDashboardPage() {
                                     <th scope="col">Time</th>
                                     <th scope="col">Mode / Room</th>
                                     <th scope="col">Booked</th>
+                                    <th scope="col">Now Serving</th>
                                     <th scope="col">Status</th>
                                 </tr>
                             </thead>
                             <tbody>
-                                {activeSessions.slice(0, 8).map((session) => (
+                                {activeSessions.slice(0, 8).map((session) => {
+                                    const nowServing = nowServingBySessionId[session.id];
+                                    return (
                                     <tr key={session.id}>
                                         <td data-label="Doctor">
                                             <div className="font-semibold">{session.doctorName}</div>
@@ -242,6 +298,13 @@ export default function StaffDashboardPage() {
                                         <td data-label="Booked">
                                             {session.bookedCount} / {session.maxPatients}
                                         </td>
+                                        <td data-label="Now Serving">
+                                            {nowServing
+                                                ? `#${nowServing}`
+                                                : session.status === "IN_PROGRESS"
+                                                    ? "Waiting"
+                                                    : "—"}
+                                        </td>
                                         <td data-label="Status">
                                             <div className="flex flex-wrap gap-1">
                                                 <span className="booking-status">{session.status}</span>
@@ -253,7 +316,8 @@ export default function StaffDashboardPage() {
                                             </div>
                                         </td>
                                     </tr>
-                                ))}
+                                    );
+                                })}
                             </tbody>
                         </table>
                     </div>

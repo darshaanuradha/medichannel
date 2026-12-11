@@ -8,6 +8,8 @@ import {
     type UserNotificationItem,
 } from "@/lib/notifications-api";
 import {
+    NOTIFICATIONS_SYNC_EVENT,
+    notifyNotificationsChanged,
     sharedRealtimeClient,
     subscribeUserNotifications,
     type RealtimeConnectionState,
@@ -48,6 +50,7 @@ function notificationTypeLabel(type: string): { text: string; toneClass: string 
 export default function NotificationBell({ userId }: NotificationBellProps) {
     const normalizedUserId = String(userId).trim();
     const containerRef = useRef<HTMLDivElement | null>(null);
+    const seenNotificationIdsRef = useRef<Set<number>>(new Set());
     const [open, setOpen] = useState(false);
     const [unreadOnly, setUnreadOnly] = useState(false);
     const [notifications, setNotifications] = useState<UserNotificationItem[]>([]);
@@ -69,6 +72,7 @@ export default function NotificationBell({ userId }: NotificationBellProps) {
                 page: 0,
                 size: 15,
             });
+            response.content.forEach((item) => seenNotificationIdsRef.current.add(item.id));
             setNotifications(response.content);
             setUnreadCount(response.unreadCount);
         } catch (err: unknown) {
@@ -122,6 +126,8 @@ export default function NotificationBell({ userId }: NotificationBellProps) {
         const stopStateListener =
             sharedRealtimeClient.onConnectionStateChange(setConnectionState);
         const stopNotifications = subscribeUserNotifications((incoming) => {
+            const alreadySeen = seenNotificationIdsRef.current.has(incoming.id);
+            seenNotificationIdsRef.current.add(incoming.id);
             setNotifications((previous) => {
                 const withoutDuplicate = previous.filter((item) => item.id !== incoming.id);
                 if (unreadOnly && incoming.read) {
@@ -129,17 +135,22 @@ export default function NotificationBell({ userId }: NotificationBellProps) {
                 }
                 return [incoming, ...withoutDuplicate].slice(0, 20);
             });
-            if (!incoming.read) {
+            if (!incoming.read && !alreadySeen) {
                 setUnreadCount((count) => count + 1);
                 setLiveBanner(incoming);
             }
         });
+        function handleExternalSync() {
+            void loadFeed(unreadOnly);
+        }
+        window.addEventListener(NOTIFICATIONS_SYNC_EVENT, handleExternalSync);
 
         return () => {
             stopNotifications();
             stopStateListener();
+            window.removeEventListener(NOTIFICATIONS_SYNC_EVENT, handleExternalSync);
         };
-    }, [unreadOnly, normalizedUserId]);
+    }, [loadFeed, unreadOnly, normalizedUserId]);
 
     useEffect(() => {
         if (!liveBanner) {
@@ -195,6 +206,7 @@ export default function NotificationBell({ userId }: NotificationBellProps) {
             if (liveBanner?.id === updated.id) {
                 setLiveBanner(null);
             }
+            notifyNotificationsChanged();
         } catch (err: unknown) {
             setError(
                 err instanceof Error ? err.message : "Unable to mark notification as read.",
@@ -217,6 +229,7 @@ export default function NotificationBell({ userId }: NotificationBellProps) {
             );
             setUnreadCount(0);
             setLiveBanner(null);
+            notifyNotificationsChanged();
         } catch (err: unknown) {
             setError(
                 err instanceof Error ? err.message : "Unable to mark all notifications as read.",

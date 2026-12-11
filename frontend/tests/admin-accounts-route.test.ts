@@ -295,6 +295,8 @@ describe("server BFF allow-list for ADMIN accounts", () => {
     expect(bff.backendUrl("admin/accounts").href).toBe(`${LOCAL_BACKEND_URL}/admin/accounts`);
     expect(bff.backendUrl("admin/accounts/7/deactivate").href)
       .toBe(`${LOCAL_BACKEND_URL}/admin/accounts/7/deactivate`);
+    expect(bff.backendUrl("admin/accounts/7/unlock").href)
+      .toBe(`${LOCAL_BACKEND_URL}/admin/accounts/7/unlock`);
     expect(bff.backendUrl("admin/accounts/7/reset-password").href)
       .toBe(`${LOCAL_BACKEND_URL}/admin/accounts/7/reset-password`);
     expect(bff.backendUrl("auth/first-login-password").href)
