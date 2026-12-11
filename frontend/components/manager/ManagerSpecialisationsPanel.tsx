@@ -44,8 +44,33 @@ export default function ManagerSpecialisationsPanel() {
   }, [activeFilter, page, search]);
 
   useEffect(() => {
-    void loadSpecialisations();
-  }, [loadSpecialisations]);
+    let active = true;
+    async function fetchSpecialisations() {
+      try {
+        const response = await listSpecialisations({
+          page,
+          size: 20,
+          active: activeFilter === "all" ? undefined : activeFilter === "active",
+          search: search.trim() || undefined,
+        });
+        if (!active) return;
+        setError("");
+        setItems(response.content);
+        setTotalPages(response.totalPages);
+      } catch (err) {
+        if (!active) return;
+        setError(err instanceof Error ? err.message : "Unable to load specialisations.");
+      } finally {
+        if (active) {
+          setLoading(false);
+        }
+      }
+    }
+    void fetchSpecialisations();
+    return () => {
+      active = false;
+    };
+  }, [activeFilter, page, search]);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -168,6 +193,8 @@ export default function ManagerSpecialisationsPanel() {
               aria-label="Search specialisations"
               value={search}
               onChange={(e) => {
+                setLoading(true);
+                setError("");
                 setSearch(e.target.value);
                 setPage(0);
               }}
@@ -178,6 +205,8 @@ export default function ManagerSpecialisationsPanel() {
               aria-label="Filter by status"
               value={activeFilter}
               onChange={(e) => {
+                setLoading(true);
+                setError("");
                 setActiveFilter(e.target.value as "all" | "active" | "inactive");
                 setPage(0);
               }}

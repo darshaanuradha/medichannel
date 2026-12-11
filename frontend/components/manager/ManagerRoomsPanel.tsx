@@ -52,13 +52,13 @@ export default function ManagerRoomsPanel() {
     const [bannerMessage, setBannerMessage] = useState("");
 
     const refreshRooms = useCallback(() => {
+        setLoading(true);
+        setListError("");
         setRefreshKey((current) => current + 1);
     }, []);
 
     useEffect(() => {
         let activeRequest = true;
-        setLoading(true);
-        setListError("");
 
         const activeParam =
             statusFilter === "ALL" ? undefined : statusFilter === "ACTIVE";
@@ -71,6 +71,7 @@ export default function ManagerRoomsPanel() {
         })
             .then((response) => {
                 if (activeRequest) {
+                    setListError("");
                     setRoomsPage(response);
                 }
             })

@@ -123,6 +123,8 @@ export default function ManagerSessionsPanel() {
     const [cancelSubmitting, setCancelSubmitting] = useState(false);
 
     const refreshSessions = useCallback(() => {
+        setLoading(true);
+        setListError("");
         setRefreshKey((current) => current + 1);
     }, []);
 
@@ -156,8 +158,6 @@ export default function ManagerSessionsPanel() {
 
     useEffect(() => {
         let activeRequest = true;
-        setLoading(true);
-        setListError("");
 
         void listSessions({
             page,
@@ -169,6 +169,7 @@ export default function ManagerSessionsPanel() {
         })
             .then((response) => {
                 if (activeRequest) {
+                    setListError("");
                     setSessionsPage(response);
                 }
             })

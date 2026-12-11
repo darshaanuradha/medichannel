@@ -118,6 +118,40 @@ class PublicDiscoveryServiceTest {
     }
 
     @Test
+    void searchDoctorsMatchesMultiTokenPrefixAndSlmcQueries() {
+        Specialisation spec = mock(Specialisation.class);
+        when(spec.getId()).thenReturn(1L);
+        when(spec.getName()).thenReturn("Cardiology");
+
+        Doctor doctor = mock(Doctor.class);
+        when(doctor.getId()).thenReturn(10L);
+        when(doctor.getDisplayName()).thenReturn("Dr. Anura Perera");
+        when(doctor.getSlmcNumber()).thenReturn("SLMC-1001");
+        when(doctor.getQualifications()).thenReturn("MBBS, MD");
+        when(doctor.getSpecialisationId()).thenReturn(1L);
+        when(doctor.getConsultationFee()).thenReturn(new BigDecimal("3000.00"));
+
+        when(specialisationRepository.findByActiveTrueOrderByNameAsc()).thenReturn(List.of(spec));
+        when(doctorRepository.findByActiveTrue()).thenReturn(List.of(doctor));
+        when(roomRepository.findByActiveTrue()).thenReturn(List.of(new Room()));
+        when(sessionRepository
+                .findByDoctorIdInAndSessionDateGreaterThanEqualAndStatusInOrderBySessionDateAscStartTimeAsc(
+                        any(), any(), any()))
+                .thenReturn(List.of());
+
+        PublicDoctorSearchResponse byTitleAndLastName = service.searchDoctors(
+                "Dr. Perera", null, null, null, 0, 10, "name_asc");
+        PublicDoctorSearchResponse bySlmc = service.searchDoctors(
+                "SLMC 1001", null, null, null, 0, 10, "name_asc");
+        PublicDoctorSearchResponse unmatched = service.searchDoctors(
+                "Dr. Fernando", null, null, null, 0, 10, "name_asc");
+
+        assertEquals(1, byTitleAndLastName.items().size());
+        assertEquals(1, bySlmc.items().size());
+        assertEquals(0, unmatched.items().size());
+    }
+
+    @Test
     void listPublishedNoticesReturnsPublishedRows() {
         Notice notice = new Notice();
         notice.setTitle("Holiday Clinic Hours");

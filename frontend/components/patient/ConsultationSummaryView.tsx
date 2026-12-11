@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { ApiError } from "@/lib/api";
 import {
   fetchAppointmentFeedback,
@@ -25,32 +25,40 @@ export default function ConsultationSummaryView({ appointmentId }: ConsultationS
   const [error, setError] = useState("");
   const [feedbackNotice, setFeedbackNotice] = useState("");
 
-  const loadSummary = useCallback(async () => {
-    setLoading(true);
-    setError("");
-    try {
-      const summaryData = await fetchConsultationSummary(appointmentId);
-      setSummary(summaryData);
+  useEffect(() => {
+    let active = true;
+    async function loadSummary() {
       try {
-        const feedbackData = await fetchAppointmentFeedback(appointmentId);
-        setFeedback(feedbackData);
-      } catch (fbErr) {
-        if (fbErr instanceof ApiError && fbErr.status === 404) {
-          setFeedback(null);
-        } else {
-          throw fbErr;
+        const summaryData = await fetchConsultationSummary(appointmentId);
+        if (!active) return;
+        setSummary(summaryData);
+        setError("");
+        try {
+          const feedbackData = await fetchAppointmentFeedback(appointmentId);
+          if (!active) return;
+          setFeedback(feedbackData);
+        } catch (fbErr) {
+          if (!active) return;
+          if (fbErr instanceof ApiError && fbErr.status === 404) {
+            setFeedback(null);
+          } else {
+            throw fbErr;
+          }
+        }
+      } catch (err) {
+        if (!active) return;
+        setError(err instanceof Error ? err.message : "Unable to load consultation summary.");
+      } finally {
+        if (active) {
+          setLoading(false);
         }
       }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Unable to load consultation summary.");
-    } finally {
-      setLoading(false);
     }
-  }, [appointmentId]);
-
-  useEffect(() => {
     void loadSummary();
-  }, [loadSummary]);
+    return () => {
+      active = false;
+    };
+  }, [appointmentId]);
 
   async function handleSubmitFeedback(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

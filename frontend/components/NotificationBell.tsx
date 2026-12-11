@@ -83,8 +83,40 @@ export default function NotificationBell({ userId }: NotificationBellProps) {
     }, []);
 
     useEffect(() => {
-        void loadFeed(unreadOnly);
-    }, [loadFeed, unreadOnly, normalizedUserId]);
+        let active = true;
+        async function fetchFeed() {
+            try {
+                const response = await listNotifications({
+                    unreadOnly,
+                    page: 0,
+                    size: 15,
+                });
+                if (!active) {
+                    return;
+                }
+                setError("");
+                setNotifications(response.content);
+                setUnreadCount(response.unreadCount);
+            } catch (err: unknown) {
+                if (!active) {
+                    return;
+                }
+                setError(
+                    err instanceof Error
+                        ? err.message
+                        : "Unable to load notifications.",
+                );
+            } finally {
+                if (active) {
+                    setLoading(false);
+                }
+            }
+        }
+        void fetchFeed();
+        return () => {
+            active = false;
+        };
+    }, [unreadOnly, normalizedUserId]);
 
     useEffect(() => {
         const stopStateListener =
@@ -324,7 +356,11 @@ export default function NotificationBell({ userId }: NotificationBellProps) {
                                     ? "bg-slate-900 text-white"
                                     : "text-slate-600 hover:bg-slate-100"
                             }`}
-                            onClick={() => setUnreadOnly(false)}
+                            onClick={() => {
+                                setLoading(true);
+                                setError("");
+                                setUnreadOnly(false);
+                            }}
                         >
                             All
                         </button>
@@ -335,7 +371,11 @@ export default function NotificationBell({ userId }: NotificationBellProps) {
                                     ? "bg-slate-900 text-white"
                                     : "text-slate-600 hover:bg-slate-100"
                             }`}
-                            onClick={() => setUnreadOnly(true)}
+                            onClick={() => {
+                                setLoading(true);
+                                setError("");
+                                setUnreadOnly(true);
+                            }}
                         >
                             Unread ({unreadCount})
                         </button>

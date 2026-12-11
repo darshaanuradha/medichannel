@@ -9,7 +9,7 @@ import {
     type PageResponse,
 } from "@/lib/doctor-schedule";
 import { subscribeSessionQueue } from "@/lib/realtime-client";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 // Appointments that have been called, so a consultation exists for them.
 const CONSULTED_STATUSES = ["IN_CONSULTATION", "COMPLETED", "NO_SHOW"];
@@ -49,6 +49,18 @@ export default function DoctorAppointmentsPage() {
         };
     }, []);
 
+    // Reloads the session list and the selected session's appointments after a queue action.
+    const refreshAfterAction = useCallback(async (sessionId: number) => {
+        const [sessionData, appointmentData] = await Promise.all([
+            apiGet<PageResponse<DoctorSession>>("/doctor/sessions"),
+            apiGet<PageResponse<DoctorAppointment>>(`/doctor/sessions/${sessionId}/appointments`),
+        ]);
+        setSessions(sessionData);
+        if (selectedIdRef.current === sessionId) {
+            setAppointments(appointmentData);
+        }
+    }, []);
+
     useEffect(() => {
         if (selectedId === null) return;
         let cancelled = false;
@@ -73,7 +85,7 @@ export default function DoctorAppointmentsPage() {
             cancelled = true;
             unsubscribeQueue();
         };
-    }, [selectedId]);
+    }, [refreshAfterAction, selectedId]);
 
     function selectSession(session: DoctorSession) {
         selectedIdRef.current = session.id;
@@ -83,18 +95,6 @@ export default function DoctorAppointmentsPage() {
         setAppointmentsError("");
         setActionError("");
         setLoadingAppointments(true);
-    }
-
-    // Reloads the session list and the selected session's appointments after a queue action.
-    async function refreshAfterAction(sessionId: number) {
-        const [sessionData, appointmentData] = await Promise.all([
-            apiGet<PageResponse<DoctorSession>>("/doctor/sessions"),
-            apiGet<PageResponse<DoctorAppointment>>(`/doctor/sessions/${sessionId}/appointments`),
-        ]);
-        setSessions(sessionData);
-        if (selectedIdRef.current === sessionId) {
-            setAppointments(appointmentData);
-        }
     }
 
     async function runQueueAction(sessionId: number, path: string) {

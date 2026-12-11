@@ -76,6 +76,8 @@ export default function ManagerDoctorsPanel() {
     const [bannerMessage, setBannerMessage] = useState("");
 
     const refreshDoctors = useCallback(() => {
+        setLoading(true);
+        setListError("");
         setRefreshKey((current) => current + 1);
     }, []);
 
@@ -105,8 +107,6 @@ export default function ManagerDoctorsPanel() {
 
     useEffect(() => {
         let activeRequest = true;
-        setLoading(true);
-        setListError("");
 
         const activeParam =
             statusFilter === "ALL" ? undefined : statusFilter === "ACTIVE";
@@ -121,6 +121,7 @@ export default function ManagerDoctorsPanel() {
         })
             .then((response) => {
                 if (activeRequest) {
+                    setListError("");
                     setDoctorsPage(response);
                 }
             })

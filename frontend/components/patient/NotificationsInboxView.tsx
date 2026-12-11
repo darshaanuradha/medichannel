@@ -34,8 +34,31 @@ export default function NotificationsInboxView() {
   }, []);
 
   useEffect(() => {
-    void loadFeed(page, unreadOnly);
-  }, [loadFeed, page, unreadOnly]);
+    let active = true;
+    async function fetchFeed() {
+      try {
+        const response = await listNotifications({
+          unreadOnly,
+          page,
+          size: 20,
+        });
+        if (!active) return;
+        setError("");
+        setFeed(response);
+      } catch (err) {
+        if (!active) return;
+        setError(err instanceof Error ? err.message : "Unable to load notifications.");
+      } finally {
+        if (active) {
+          setLoading(false);
+        }
+      }
+    }
+    void fetchFeed();
+    return () => {
+      active = false;
+    };
+  }, [page, unreadOnly]);
 
   async function handleMarkRead(id: number) {
     setBusy(true);
@@ -76,6 +99,8 @@ export default function NotificationsInboxView() {
             type="button"
             className="booking-button"
             onClick={() => {
+              setLoading(true);
+              setError("");
               setUnreadOnly((prev) => !prev);
               setPage(0);
             }}
@@ -140,7 +165,11 @@ export default function NotificationsInboxView() {
           <button
             type="button"
             disabled={loading || page === 0}
-            onClick={() => setPage((p) => Math.max(0, p - 1))}
+            onClick={() => {
+              setLoading(true);
+              setError("");
+              setPage((p) => Math.max(0, p - 1));
+            }}
           >
             Previous
           </button>
@@ -150,7 +179,11 @@ export default function NotificationsInboxView() {
           <button
             type="button"
             disabled={loading || page + 1 >= feed.totalPages}
-            onClick={() => setPage((p) => p + 1)}
+            onClick={() => {
+              setLoading(true);
+              setError("");
+              setPage((p) => p + 1);
+            }}
           >
             Next
           </button>

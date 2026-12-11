@@ -117,6 +117,12 @@ export default function ManagerReportsPanel() {
     const [summaryError, setSummaryError] = useState("");
 
     const refreshReports = useCallback(() => {
+        setRevenueLoading(true);
+        setRevenueError("");
+        setDoctorLoadLoading(true);
+        setDoctorLoadError("");
+        setSummaryLoading(true);
+        setSummaryError("");
         setRefreshKey((current) => current + 1);
     }, []);
 
@@ -146,8 +152,6 @@ export default function ManagerReportsPanel() {
 
     useEffect(() => {
         let activeRequest = true;
-        setRevenueLoading(true);
-        setRevenueError("");
 
         void getDailyRevenueReport({
             fromDate: appliedFromDate,
@@ -155,6 +159,7 @@ export default function ManagerReportsPanel() {
         })
             .then((report) => {
                 if (activeRequest) {
+                    setRevenueError("");
                     setRevenueReport(report);
                 }
             })
@@ -189,8 +194,6 @@ export default function ManagerReportsPanel() {
 
     useEffect(() => {
         let activeRequest = true;
-        setDoctorLoadLoading(true);
-        setDoctorLoadError("");
 
         void getDoctorLoadReport({
             fromDate: appliedFromDate,
@@ -199,6 +202,7 @@ export default function ManagerReportsPanel() {
         })
             .then((report) => {
                 if (activeRequest) {
+                    setDoctorLoadError("");
                     setDoctorLoadReport(report);
                 }
             })
@@ -233,8 +237,6 @@ export default function ManagerReportsPanel() {
 
     useEffect(() => {
         let activeRequest = true;
-        setSummaryLoading(true);
-        setSummaryError("");
 
         void getOperationalSummaryReport({
             fromDate: appliedFromDate,
@@ -242,6 +244,7 @@ export default function ManagerReportsPanel() {
         })
             .then((report) => {
                 if (activeRequest) {
+                    setSummaryError("");
                     setSummaryReport(report);
                 }
             })

@@ -589,13 +589,17 @@ export default function CustomerAppointments() {
         };
     }, [historyPage, historyRevision, router]);
 
+    const visibleSessionIdsKey = Array.from(
+        new Set((sessions?.content ?? []).map((s) => s.sessionId)),
+    )
+        .sort((a, b) => a - b)
+        .join(",");
+
     useEffect(() => {
-        const visibleSessionIds = Array.from(
-            new Set((sessions?.content ?? []).map((s) => s.sessionId)),
-        );
-        if (visibleSessionIds.length === 0) {
+        if (!visibleSessionIdsKey) {
             return;
         }
+        const visibleSessionIds = visibleSessionIdsKey.split(",").map(Number);
         const cleanups = visibleSessionIds.map((sessionId) =>
             subscribeSessionAvailability(sessionId, (payload) => {
                 setSessions((prev) => {
@@ -617,24 +621,28 @@ export default function CustomerAppointments() {
         return () => {
             cleanups.forEach((cleanup) => cleanup());
         };
-    }, [sessions?.content.length]);
+    }, [visibleSessionIdsKey]);
+
+    const activeHistorySessionIdsKey = Array.from(
+        new Set(
+            (history?.content ?? [])
+                .filter(
+                    (item) =>
+                        item.status === "BOOKED"
+                        || item.status === "ARRIVED"
+                        || item.status === "IN_CONSULTATION",
+                )
+                .map((item) => item.sessionId),
+        ),
+    )
+        .sort((a, b) => a - b)
+        .join(",");
 
     useEffect(() => {
-        const activeSessionIds = Array.from(
-            new Set(
-                (history?.content ?? [])
-                    .filter(
-                        (item) =>
-                            item.status === "BOOKED"
-                            || item.status === "ARRIVED"
-                            || item.status === "IN_CONSULTATION",
-                    )
-                    .map((item) => item.sessionId),
-            ),
-        );
-        if (activeSessionIds.length === 0) {
+        if (!activeHistorySessionIdsKey) {
             return;
         }
+        const activeSessionIds = activeHistorySessionIdsKey.split(",").map(Number);
         const cleanups = activeSessionIds.map((sessionId) =>
             subscribeSessionQueue(sessionId, () => {
                 setHistoryRevision((current) => current + 1);
@@ -643,7 +651,7 @@ export default function CustomerAppointments() {
         return () => {
             cleanups.forEach((cleanup) => cleanup());
         };
-    }, [history?.content.length]);
+    }, [activeHistorySessionIdsKey]);
 
     useEffect(() => {
         const hasLiveQueue = history?.content.some(

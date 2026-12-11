@@ -87,8 +87,30 @@ export default function AuditLog() {
   }, [filters, page]);
 
   useEffect(() => {
-    void loadEvents();
-  }, [loadEvents]);
+    const endpoint = auditEventsEndpoint(filters, page);
+    if (!endpoint) return;
+    let active = true;
+    async function fetchEvents() {
+      try {
+        const response = await apiGet<AdminAuditEventPage>(endpoint!);
+        if (!active) return;
+        setEvents(response);
+        setError("");
+      } catch {
+        if (!active) return;
+        setEvents(null);
+        setError("Audit events could not be loaded. Please try again.");
+      } finally {
+        if (active) {
+          setLoading(false);
+        }
+      }
+    }
+    void fetchEvents();
+    return () => {
+      active = false;
+    };
+  }, [filters, page]);
 
   function applyFilters(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -97,12 +119,16 @@ export default function AuditLog() {
       return;
     }
     setFilterError("");
+    setError("");
+    setLoading(true);
     setPage(0);
     setFilters({ ...draft });
   }
 
   function clearFilters() {
     setFilterError("");
+    setError("");
+    setLoading(true);
     setDraft(EMPTY_FILTERS);
     setPage(0);
     setFilters(EMPTY_FILTERS);
@@ -227,7 +253,11 @@ export default function AuditLog() {
           <button
             type="button"
             className="secondary-button"
-            onClick={() => setPage((current) => Math.max(0, current - 1))}
+            onClick={() => {
+              setLoading(true);
+              setError("");
+              setPage((current) => Math.max(0, current - 1));
+            }}
             disabled={loading || page === 0}
           >
             Previous
@@ -236,7 +266,11 @@ export default function AuditLog() {
           <button
             type="button"
             className="secondary-button"
-            onClick={() => setPage((current) => current + 1)}
+            onClick={() => {
+              setLoading(true);
+              setError("");
+              setPage((current) => current + 1);
+            }}
             disabled={loading || page + 1 >= totalPages}
           >
             Next

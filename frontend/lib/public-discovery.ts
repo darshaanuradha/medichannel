@@ -11,6 +11,24 @@ export interface PublicNotice {
   publishedAt: string | null;
 }
 
+export interface PublicFeedbackItem {
+  id: number;
+  doctorId: number;
+  doctorName: string;
+  specialisationName: string;
+  rating: number;
+  comment: string | null;
+  createdAt: string;
+}
+
+export interface PublicFeedbackPage {
+  content: PublicFeedbackItem[];
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+}
+
 export interface PublicSessionSummary {
   id: number;
   sessionDate: string;
@@ -169,4 +187,64 @@ export function formatSessionTime(time: string): string {
   const suffix = hours >= 12 ? "PM" : "AM";
   const displayHour = hours % 12 === 0 ? 12 : hours % 12;
   return `${displayHour}:${minutesRaw.slice(0, 2)} ${suffix}`;
+}
+
+export function shiftIsoDate(isoDate: string, daysOffset: number): string {
+  const parts = isoDate.split("-").map(Number);
+  if (parts.length !== 3 || parts.some(Number.isNaN)) {
+    return isoDate;
+  }
+  const shifted = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2] + daysOffset));
+  return shifted.toISOString().slice(0, 10);
+}
+
+export function getColomboIsoDate(daysOffset = 0): string {
+  const now = new Date();
+  const colomboToday = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Colombo",
+  }).format(now);
+  if (daysOffset === 0) {
+    return colomboToday;
+  }
+  return shiftIsoDate(colomboToday, daysOffset);
+}
+
+export function formatFriendlySessionDate(
+  isoDate: string,
+  todayIso?: string,
+): {
+  label: string;
+  relativeTag: "Today" | "Tomorrow" | null;
+} {
+  const tomorrowIso = todayIso ? shiftIsoDate(todayIso, 1) : "";
+  const relativeTag =
+    todayIso && isoDate === todayIso
+      ? "Today"
+      : tomorrowIso && isoDate === tomorrowIso
+        ? "Tomorrow"
+        : null;
+
+  const parts = isoDate.split("-").map(Number);
+  if (parts.length !== 3 || parts.some(Number.isNaN)) {
+    return { label: isoDate, relativeTag };
+  }
+  const dateObj = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2], 12, 0, 0));
+  const label = new Intl.DateTimeFormat("en-US", {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+    timeZone: "UTC",
+  }).format(dateObj);
+
+  return { label, relativeTag };
+}
+
+export function getDoctorInitials(displayName: string): string {
+  const cleaned = displayName
+    .replace(/^(dr\.?|prof\.?|mr\.?|ms\.?|mrs\.?)\s+/i, "")
+    .trim();
+  const words = cleaned.split(/\s+/).filter(Boolean);
+  if (words.length === 0) return "DR";
+  if (words.length === 1) return words[0].slice(0, 2).toUpperCase();
+  return `${words[0][0]}${words[words.length - 1][0]}`.toUpperCase();
 }

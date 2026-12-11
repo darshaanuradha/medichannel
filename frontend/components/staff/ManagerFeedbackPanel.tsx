@@ -71,6 +71,8 @@ export default function ManagerFeedbackPanel() {
     const [deleting, setDeleting] = useState(false);
 
     const refreshFeedback = useCallback(() => {
+        setLoading(true);
+        setListError("");
         setRefreshKey((current) => current + 1);
     }, []);
 
@@ -100,8 +102,6 @@ export default function ManagerFeedbackPanel() {
 
     useEffect(() => {
         let activeRequest = true;
-        setLoading(true);
-        setListError("");
 
         void listFeedback({
             page,
@@ -111,6 +111,7 @@ export default function ManagerFeedbackPanel() {
         })
             .then((response) => {
                 if (activeRequest) {
+                    setListError("");
                     setFeedbackPage(response);
                 }
             })

@@ -75,13 +75,13 @@ export default function ManagerNoticesPanel() {
     const [deleting, setDeleting] = useState(false);
 
     const refreshNotices = useCallback(() => {
+        setLoading(true);
+        setListError("");
         setRefreshKey((current) => current + 1);
     }, []);
 
     useEffect(() => {
         let activeRequest = true;
-        setLoading(true);
-        setListError("");
 
         const publishedParam =
             publishedFilter === "ALL" ? undefined : publishedFilter === "PUBLISHED";
@@ -94,6 +94,7 @@ export default function ManagerNoticesPanel() {
         })
             .then((response) => {
                 if (activeRequest) {
+                    setListError("");
                     setNoticesPage(response);
                 }
             })

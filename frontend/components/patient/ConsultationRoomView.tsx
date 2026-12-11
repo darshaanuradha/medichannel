@@ -53,7 +53,26 @@ export default function ConsultationRoomView({ appointmentId }: ConsultationRoom
 
   useEffect(() => {
     let active = true;
-    void loadRoom();
+    async function fetchInitialRoom() {
+      try {
+        const [summaryData, chatData] = await Promise.all([
+          fetchConsultationSummary(appointmentId),
+          fetchChatMessages(appointmentId),
+        ]);
+        if (!active) return;
+        setSummary(summaryData);
+        setChat(chatData);
+        setError("");
+      } catch (err) {
+        if (!active) return;
+        setError(err instanceof Error ? err.message : "Unable to load consultation room.");
+      } finally {
+        if (active) {
+          setLoading(false);
+        }
+      }
+    }
+    void fetchInitialRoom();
 
     const unsubState = sharedRealtimeClient.onConnectionStateChange(setConnectionState);
     const unsubMessages = subscribeConsultationMessages(appointmentId, (incoming) => {

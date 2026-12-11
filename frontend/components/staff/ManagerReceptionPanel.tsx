@@ -118,6 +118,8 @@ export default function ManagerReceptionPanel() {
     const [walkInSubmitting, setWalkInSubmitting] = useState(false);
 
     const refreshQueue = useCallback(() => {
+        setLoading(true);
+        setListError("");
         setRefreshKey((current) => current + 1);
     }, []);
 
@@ -151,8 +153,6 @@ export default function ManagerReceptionPanel() {
 
     useEffect(() => {
         let activeRequest = true;
-        setLoading(true);
-        setListError("");
 
         void listReceptionAppointments({
             page,
@@ -164,6 +164,7 @@ export default function ManagerReceptionPanel() {
         })
             .then((response) => {
                 if (activeRequest) {
+                    setListError("");
                     setAppointmentsPage(response);
                 }
             })

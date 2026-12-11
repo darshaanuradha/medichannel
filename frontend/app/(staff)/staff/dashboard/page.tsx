@@ -45,14 +45,14 @@ export default function StaffDashboardPage() {
     const [revenueReport, setRevenueReport] = useState<ManagerDailyRevenueReport | null>(null);
 
     const refreshDashboard = useCallback(() => {
+        setLoading(true);
+        setErrorMessage("");
         setTodayDate(getColomboToday());
         setRefreshKey((current) => current + 1);
     }, []);
 
     useEffect(() => {
         let activeRequest = true;
-        setLoading(true);
-        setErrorMessage("");
 
         void Promise.all([
             listSessions({ page: 0, size: 100, date: todayDate }),
@@ -63,6 +63,7 @@ export default function StaffDashboardPage() {
                 if (!activeRequest) {
                     return;
                 }
+                setErrorMessage("");
                 setSessions(sessionsPage.content);
                 setAppointments(appointmentsPage.content);
                 setTotalAppointmentsCount(appointmentsPage.totalElements);

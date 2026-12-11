@@ -18,6 +18,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
@@ -25,6 +26,19 @@ import org.springframework.web.server.ResponseStatusException;
  * rollback transaction: the row lock must work across real connections.
  */
 @SpringBootTest
+@TestPropertySource(properties = {
+        "medichannel.security.email-encryption.key=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+        "medichannel.security.clinical-encryption.key=BAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQ=",
+        "medichannel.security.email-hmac.key=synthetic-test-hmac-key-material-32-bytes",
+        "medichannel.security.staff-activation-hmac.active-key-version=1",
+        "medichannel.security.staff-activation-hmac.key-ring=1=AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=",
+        "medichannel.security.staff-display-name-encryption.active-key-version=1",
+        "medichannel.security.staff-display-name-encryption.key-ring=1=AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=",
+        "medichannel.security.rate-limit-scope-hmac.active-key-version=1",
+        "medichannel.security.rate-limit-scope-hmac.key-ring=1=AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM=",
+        "medichannel.security.jwt.private-key-pem=-----BEGIN PRIVATE KEY-----\\nsynthetic\\n-----END PRIVATE KEY-----",
+        "medichannel.security.jwt.public-key-pem=-----BEGIN PUBLIC KEY-----\\nsynthetic\\n-----END PUBLIC KEY-----"
+})
 class DoctorQueueConcurrencyTest {
 
     private static final LocalDate DATE = LocalDate.of(2032, 7, 1);
