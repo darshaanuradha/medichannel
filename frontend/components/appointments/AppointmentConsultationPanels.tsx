@@ -281,7 +281,7 @@ function ChatPanel({
                         </p>
                     )}
                     {doctorTyping && (
-                        <p role="status" style={{ color: "#2563eb", fontSize: "13px", margin: "0 0 8px" }}>
+                        <p role="status" style={{ color: "var(--primary)", fontSize: "13px", margin: "0 0 8px" }}>
                             Doctor is typing...
                         </p>
                     )}

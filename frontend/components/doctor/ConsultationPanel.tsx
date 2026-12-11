@@ -303,7 +303,7 @@ export default function ConsultationPanel({
                         Connection: <strong>{connectionState === "connected" ? "Live" : connectionState}</strong> · Messages are encrypted and visible only to you and this patient.
                     </p>
                     {patientTyping && (
-                        <p role="status" style={{ color: "#2563eb", fontSize: "13px" }}>
+                        <p role="status" style={{ color: "var(--primary)", fontSize: "13px" }}>
                             Patient is typing...
                         </p>
                     )}

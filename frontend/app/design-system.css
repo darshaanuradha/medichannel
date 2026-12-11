@@ -1,40 +1,40 @@
 /* ==========================================================================
-   MediChannel — Editorial Swiss Healthcare Design System
-   Warm alabaster paper, deep botanical pine, restrained ochre, crisp rules.
+   MediChannel â€” Editorial Swiss Healthcare Design System
+   Cool porcelain canvas, classic hospital navy blue, warm copper-amber complement, crisp rules.
    Zero decorative gradients, glassmorphism, floating shapes, or pill soup.
    ========================================================================== */
 
 :root {
-    --background: #f6f4ee;
-    --surface: #fcfbf8;
+    --background: #f4f7fb;
+    --surface: #fbfcfe;
     --surface-raised: #ffffff;
-    --surface-muted: #ece9e0;
-    --surface-hover: #f2efe7;
+    --surface-muted: #e9eff6;
+    --surface-hover: #eef3fa;
 
-    --foreground: #141c19;
-    --text: #141c19;
-    --ink-secondary: #3c4742;
-    --muted: #5d6a64;
-    --muted-strong: #3c4742;
+    --foreground: #0f1b2d;
+    --text: #0f1b2d;
+    --ink-secondary: #334863;
+    --muted: #586d87;
+    --muted-strong: #334863;
 
-    --border: #dcd8cd;
-    --border-strong: #b9b3a3;
-    --rule-dark: #214e40;
+    --border: #d6e0ec;
+    --border-strong: #b1c1d6;
+    --rule-dark: #1e3a63;
 
-    --primary: #143b30;
-    --primary-dark: #0c2921;
-    --primary-soft: #e4eee9;
-    --primary-tint: #eef4f1;
+    --primary: #16325c;
+    --primary-dark: #0d203d;
+    --primary-soft: #e2ebf6;
+    --primary-tint: #edf3fa;
 
-    --accent: #a8542a;
-    --accent-soft: #f5e6dc;
+    --accent: #c26a2d;
+    --accent-soft: #faede2;
 
-    --success: #1d6346;
-    --success-soft: #e3f0e9;
-    --warning: #9a5514;
-    --warning-soft: #faf0de;
-    --danger: #992e26;
-    --danger-soft: #f8e5e3;
+    --success: #166d5b;
+    --success-soft: #e1f3ef;
+    --warning: #9a5b13;
+    --warning-soft: #fdf2de;
+    --danger: #a62b2b;
+    --danger-soft: #fbe7e7;
 
     --display-font: "Source Sans 3 Variable", "Source Sans 3", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
     --ui-font: "Source Sans 3 Variable", "Source Sans 3", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
@@ -63,7 +63,7 @@ pre {
 }
 
 ::selection {
-    background: #c7ddd2;
+    background: #c8dcf3;
     color: var(--primary-dark);
 }
 
@@ -103,7 +103,7 @@ pre {
 .booking-button-primary {
     border: 1px solid var(--primary);
     background: var(--primary);
-    color: #fcfbf8;
+    color: #fbfcfe;
     padding: 11px 20px;
 }
 
@@ -146,7 +146,7 @@ pre {
 }
 
 .booking-button-danger {
-    border-color: #c8847e;
+    border-color: #d48a8a;
     color: var(--danger);
     background: var(--surface-raised);
 }
@@ -158,7 +158,7 @@ pre {
 }
 
 /* --------------------------------------------------------------------------
-   Public Header & Footer — Architectural Hospital Masthead
+   Public Header & Footer â€” Architectural Hospital Masthead
    -------------------------------------------------------------------------- */
 
 .public-layout {
@@ -220,14 +220,14 @@ pre {
     height: 34px;
     border-radius: 3px;
     background: var(--primary);
-    color: #fcfbf8;
+    color: #fbfcfe;
     display: grid;
     place-items: center;
     flex-shrink: 0;
 }
 
 .mc-brand-mark-light {
-    background: #fcfbf8;
+    background: #fbfcfe;
     color: var(--primary);
 }
 
@@ -358,7 +358,7 @@ pre {
 }
 
 /* --------------------------------------------------------------------------
-   Hero — Editorial Asymmetric Split + Live Clinic Schedule Board
+   Hero â€” Editorial Asymmetric Split + Live Clinic Schedule Board
    -------------------------------------------------------------------------- */
 
 .mc-hero {
@@ -464,7 +464,7 @@ pre {
 }
 
 .mc-search-cell input::placeholder {
-    color: #828d87;
+    color: #7388a3;
     font-weight: 400;
 }
 
@@ -476,7 +476,7 @@ pre {
     border: 0;
     border-radius: 0 2px 2px 0;
     background: var(--primary);
-    color: #fcfbf8;
+    color: #fbfcfe;
     font-size: 14px;
     font-weight: 600;
     padding: 0 24px;
@@ -499,7 +499,7 @@ pre {
     background: var(--surface-raised);
     border: 1px solid var(--border-strong);
     border-radius: 3px;
-    box-shadow: 0 18px 42px rgba(20, 28, 25, 0.12);
+    box-shadow: 0 18px 42px rgba(15, 27, 45, 0.12);
 }
 
 .mc-quick-head {
@@ -592,7 +592,7 @@ pre {
 .mc-quick-slot-btn:hover {
     border-color: var(--primary);
     background: var(--primary);
-    color: #fcfbf8;
+    color: #fbfcfe;
 }
 
 .mc-quick-empty {
@@ -824,7 +824,7 @@ pre {
 }
 
 .mc-mode-online {
-    border-color: #b7d2c6;
+    border-color: #aec3df;
     background: var(--primary-tint);
     color: var(--primary);
 }
@@ -1014,7 +1014,7 @@ pre {
 .mc-field select:focus {
     border-color: var(--primary);
     outline: none;
-    box-shadow: 0 0 0 2px rgba(20, 59, 48, 0.14);
+    box-shadow: 0 0 0 2px rgba(22, 50, 92, 0.16);
 }
 
 .mc-filter-toolbar {
@@ -1068,7 +1068,7 @@ pre {
 .mc-segment button[aria-pressed="true"],
 .mc-segment button.mc-seg-active {
     background: var(--primary);
-    color: #fcfbf8;
+    color: #fbfcfe;
     font-weight: 600;
 }
 
@@ -1321,7 +1321,7 @@ pre {
 .mc-session-cta {
     border: 1px solid var(--primary);
     background: var(--primary);
-    color: #fcfbf8;
+    color: #fbfcfe;
     border-radius: 3px;
     padding: 8px 14px;
     font-size: 13px;
@@ -1402,7 +1402,7 @@ pre {
 }
 
 /* --------------------------------------------------------------------------
-   Section 4: Editorial Spread — Patient Journey & Moderated Patient Voices
+   Section 4: Editorial Spread â€” Patient Journey & Moderated Patient Voices
    -------------------------------------------------------------------------- */
 
 .mc-editorial-spread {
@@ -1539,7 +1539,7 @@ pre {
 
 .mc-closing-band {
     background: var(--primary);
-    color: #fcfbf8;
+    color: #fbfcfe;
     padding: 58px 0;
     border-top: 3px solid var(--accent);
 }
@@ -1552,11 +1552,11 @@ pre {
 }
 
 .mc-closing-band .mc-eyebrow {
-    color: #e4b496;
+    color: #eab88a;
 }
 
 .mc-closing-band .mc-eyebrow-rule {
-    background: #e4b496;
+    background: #eab88a;
 }
 
 .mc-closing-band h2 {
@@ -1570,7 +1570,7 @@ pre {
 
 .mc-closing-band p {
     margin: 0;
-    color: #d2e0da;
+    color: #d0ddf0;
     font-size: 15px;
     max-width: 58ch;
 }
@@ -1587,8 +1587,8 @@ pre {
     justify-content: center;
     padding: 12px 22px;
     border-radius: 3px;
-    border: 1px solid #fcfbf8;
-    background: #fcfbf8;
+    border: 1px solid #fbfcfe;
+    background: #fbfcfe;
     color: var(--primary-dark);
     font-size: 14px;
     font-weight: 700;
@@ -1605,21 +1605,21 @@ pre {
     justify-content: center;
     padding: 12px 22px;
     border-radius: 3px;
-    border: 1px solid rgba(252, 251, 248, 0.45);
+    border: 1px solid rgba(251, 252, 254, 0.45);
     background: transparent;
-    color: #fcfbf8;
+    color: #fbfcfe;
     font-size: 14px;
     font-weight: 600;
 }
 
 .mc-btn-ghost-light:hover {
-    border-color: #fcfbf8;
+    border-color: #fbfcfe;
     background: rgba(255, 255, 255, 0.08);
 }
 
 .public-footer-modern {
     background: var(--primary-dark);
-    color: #c5d4cd;
+    color: #b9cae2;
     padding: 56px 0 32px;
 }
 
@@ -1637,14 +1637,14 @@ pre {
 }
 
 .public-footer-modern .public-brand-text small {
-    color: #9cb3a9;
+    color: #92abc9;
 }
 
 .footer-tagline {
     margin: 14px 0 0;
     font-size: 13.5px;
     line-height: 1.6;
-    color: #a9bdb4;
+    color: #9fb6d4;
     max-width: 34ch;
 }
 
@@ -1654,7 +1654,7 @@ pre {
     font-weight: 700;
     letter-spacing: 0.12em;
     text-transform: uppercase;
-    color: #e4b496;
+    color: #eab88a;
 }
 
 .footer-links-col ul {
@@ -1668,7 +1668,7 @@ pre {
 
 .footer-links-col a {
     font-size: 13.5px;
-    color: #c5d4cd;
+    color: #b9cae2;
 }
 
 .footer-links-col a:hover {
@@ -1679,7 +1679,7 @@ pre {
 .footer-info-line {
     margin: 0 0 8px;
     font-size: 13.5px;
-    color: #c5d4cd;
+    color: #b9cae2;
 }
 
 .public-footer-bottom {
@@ -1692,15 +1692,15 @@ pre {
     justify-content: space-between;
     gap: 12px;
     font-size: 12px;
-    color: #8fa69c;
+    color: #839ec0;
 }
 
 /* --------------------------------------------------------------------------
-   Session Detail Modal — Crisp Clinical Dossier Dialog
+   Session Detail Modal â€” Crisp Clinical Dossier Dialog
    -------------------------------------------------------------------------- */
 
 .modal-backdrop {
-    background: rgba(12, 41, 33, 0.56);
+    background: rgba(13, 32, 61, 0.56);
     backdrop-filter: none;
 }
 
@@ -1709,7 +1709,7 @@ pre {
     border: 1px solid var(--border-strong);
     border-top: 3px solid var(--primary);
     border-radius: 3px;
-    box-shadow: 0 24px 64px rgba(12, 41, 33, 0.24);
+    box-shadow: 0 24px 64px rgba(13, 32, 61, 0.24);
 }
 
 .modal-header {
@@ -1776,24 +1776,24 @@ pre {
 
 .callout-open {
     background: var(--primary-tint);
-    border-color: #b7d2c6;
+    border-color: #aec3df;
 }
 
 .callout-closed {
     background: var(--warning-soft);
-    border-color: #dec293;
+    border-color: #e6c38d;
 }
 
 /* --------------------------------------------------------------------------
-   Authenticated App Shell — Sidebar, Topbar, Calm Queue Board & Booking
+   Authenticated App Shell â€” Sidebar, Topbar, Calm Queue Board & Booking
    -------------------------------------------------------------------------- */
 
 .sidebar {
     width: 252px;
     min-width: 252px;
     background: var(--primary-dark);
-    color: #e5eee9;
-    border-right: 1px solid #081e18;
+    color: #e6eef8;
+    border-right: 1px solid #09172d;
 }
 
 .sidebar-brand {
@@ -1809,14 +1809,14 @@ pre {
 }
 
 .sidebar-brand span {
-    color: #9cb3a9;
+    color: #92abc9;
     font-size: 10px;
     letter-spacing: 0.08em;
     text-transform: uppercase;
 }
 
 .sidebar-role {
-    color: #e4b496;
+    color: #eab88a;
     font-size: 10px;
     letter-spacing: 0.14em;
     padding: 20px 20px 10px;
@@ -1829,7 +1829,7 @@ pre {
 
 .nav-item {
     border-radius: 3px;
-    color: #c5d6ce;
+    color: #c0d1e8;
     padding: 10px 12px;
     font-size: 14px;
     font-weight: 500;

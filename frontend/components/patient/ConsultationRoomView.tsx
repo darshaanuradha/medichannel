@@ -223,7 +223,7 @@ export default function ConsultationRoomView({ appointmentId }: ConsultationRoom
       {!loading && chat && (
         <div style={{ marginTop: "16px", display: "grid", gap: "14px" }}>
           {doctorTyping && (
-            <p role="status" style={{ color: "#2563eb", fontSize: "13px", margin: 0 }}>
+            <p role="status" style={{ color: "var(--primary)", fontSize: "13px", margin: 0 }}>
               Doctor is typing...
             </p>
           )}
