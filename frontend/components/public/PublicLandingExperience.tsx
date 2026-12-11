@@ -292,6 +292,23 @@ export default function PublicLandingExperience() {
       <section className="hero-modern" aria-labelledby="hero-headline">
         <div className="hero-index" aria-hidden="true">01 / BOOKING</div>
         <div className="hero-3d-scene" aria-hidden="true">
+          <svg className="hero-3d-figure" viewBox="0 0 500 500" fill="none">
+            <g className="hero-3d-figure-orbits">
+              <ellipse cx="250" cy="250" rx="186" ry="82" transform="rotate(-18 250 250)" />
+              <ellipse cx="250" cy="250" rx="118" ry="214" transform="rotate(42 250 250)" />
+              <ellipse cx="250" cy="250" rx="78" ry="192" transform="rotate(-58 250 250)" />
+            </g>
+            <g className="hero-3d-figure-cross">
+              <path d="M219 126h62l18 18v61h61l18 18v62l-18 18h-61v61l-18 18h-62l-18-18v-61h-61l-18-18v-62l18-18h61v-61l18-18Z" />
+              <path d="M219 126h62l18 18v61h61l18 18v62l-18 18h-61v61l-18 18h-62l-18-18v-61h-61l-18-18v-62l18-18h61v-61l18-18Z" transform="translate(20 18)" />
+              <path d="M219 126h62l18 18v61h61l18 18v62l-18 18h-61v61l-18 18h-62l-18-18v-61h-61l-18-18v-62l18-18h61v-61l18-18Z" transform="translate(10 9)" />
+            </g>
+            <g className="hero-3d-figure-nodes">
+              <circle cx="118" cy="176" r="8" />
+              <circle cx="398" cy="310" r="10" />
+              <circle cx="232" cy="428" r="6" />
+            </g>
+          </svg>
           <div className="hero-3d-orbit hero-3d-orbit-one" />
           <div className="hero-3d-orbit hero-3d-orbit-two" />
           <div className="hero-3d-orbit hero-3d-orbit-three" />

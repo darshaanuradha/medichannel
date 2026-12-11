@@ -4023,6 +4023,10 @@ button {
     }
 }
 
+.hero-modern > .hero-3d-scene {
+    z-index: 3;
+}
+
 @media print {
     .no-print {
         display: none !important;
@@ -4620,7 +4624,7 @@ body {
 
 .auth-container > * {
     position: relative;
-    z-index: 1;
+    z-index: 3;
 }
 
 .auth-brand {
@@ -4854,15 +4858,60 @@ body {
 
 .hero-3d-scene {
     position: absolute;
-    top: 48%;
-    right: clamp(-80px, 4vw, 76px);
-    width: clamp(280px, 31vw, 470px);
+    top: 58%;
+    left: 49%;
+    width: clamp(340px, 38vw, 560px);
     aspect-ratio: 1;
     pointer-events: none;
     perspective: 900px;
-    transform: translateY(-50%);
+    transform: translate(-50%, -50%);
     transform-style: preserve-3d;
-    opacity: 0.38;
+    opacity: 0.58;
+    z-index: 1;
+}
+
+.hero-3d-figure {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+    filter: drop-shadow(18px 24px 26px rgba(23, 77, 60, 0.12));
+    animation: heroFigureDrift 9s ease-in-out infinite;
+}
+
+.hero-3d-figure-orbits {
+    stroke: rgba(23, 77, 60, 0.34);
+    stroke-width: 1.2;
+    stroke-dasharray: 5 9;
+    animation: heroFigureOrbit 20s linear infinite;
+    transform-origin: 250px 250px;
+}
+
+.hero-3d-figure-cross {
+    fill: rgba(23, 77, 60, 0.12);
+    stroke: rgba(23, 77, 60, 0.58);
+    stroke-width: 1.5;
+}
+
+.hero-3d-figure-cross path:nth-child(2) {
+    fill: rgba(181, 90, 51, 0.08);
+    stroke: rgba(181, 90, 51, 0.42);
+}
+
+.hero-3d-figure-cross path:nth-child(3) {
+    fill: rgba(255, 253, 248, 0.62);
+    stroke: rgba(23, 77, 60, 0.74);
+}
+
+.hero-3d-figure-nodes {
+    fill: var(--accent);
+    stroke: var(--surface);
+    stroke-width: 3;
+}
+
+.hero-3d-figure-nodes circle:nth-child(2) {
+    fill: var(--primary);
 }
 
 .hero-3d-core,
@@ -4878,7 +4927,7 @@ body {
     width: 112px;
     height: 112px;
     border: 1px solid rgba(23, 77, 60, 0.26);
-    background: rgba(255, 253, 248, 0.3);
+    background: rgba(255, 253, 248, 0.72);
     box-shadow:
         inset 18px 18px 28px rgba(255, 255, 255, 0.56),
         inset -16px -16px 24px rgba(23, 77, 60, 0.12),
@@ -4985,6 +5034,25 @@ body {
     }
     50% {
         transform: translate(-50%, -52%) rotateX(64deg) rotateZ(63deg) translateZ(18px);
+    }
+}
+
+@keyframes heroFigureDrift {
+    0%,
+    100% {
+        transform: translateY(0) rotate(-1deg);
+    }
+    50% {
+        transform: translateY(-12px) rotate(2deg);
+    }
+}
+
+@keyframes heroFigureOrbit {
+    from {
+        transform: rotate(0);
+    }
+    to {
+        transform: rotate(360deg);
     }
 }
 
@@ -5583,10 +5651,10 @@ body {
     }
 
     .hero-3d-scene {
-        top: 46%;
-        right: -110px;
-        width: 420px;
-        opacity: 0.18;
+        top: 54%;
+        left: 58%;
+        width: 470px;
+        opacity: 0.16;
     }
 
     .specialties-grid {
@@ -5639,10 +5707,10 @@ body {
     }
 
     .hero-3d-scene {
-        top: 42%;
-        right: -150px;
-        width: 360px;
-        opacity: 0.12;
+        top: 46%;
+        left: 62%;
+        width: 390px;
+        opacity: 0.11;
     }
 
     .hero-finder-bar {
@@ -5750,5 +5818,13 @@ body {
         transition-duration: 0.01ms !important;
         animation-duration: 0.01ms !important;
         animation-iteration-count: 1 !important;
+    }
+
+    .hero-3d-figure,
+    .hero-3d-figure-orbits,
+    .hero-3d-core,
+    .hero-3d-orbit,
+    .hero-3d-node {
+        animation: none !important;
     }
 }

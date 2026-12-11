@@ -12,6 +12,8 @@ describe("public booking landing experience", () => {
         expect(markup).toContain("Without the Wait.");
         expect(markup).toContain('aria-label="Quick doctor availability checker"');
         expect(markup).toContain("THE BOOKING ROUTE");
+        expect(markup).toContain('class="hero-3d-figure"');
+        expect(markup).toContain('class="hero-3d-figure-cross"');
         expect(markup).not.toContain("hero-ambient-bg");
         expect(markup).not.toContain("hero-showcase-stack");
     });
