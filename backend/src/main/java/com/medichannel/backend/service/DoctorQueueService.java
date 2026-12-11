@@ -105,11 +105,17 @@ public class DoctorQueueService {
         if (currentPatientInConsultation(session)) {
             throw conflict("Finish the current consultation first");
         }
-        Appointment next = appointments
-                .findNextWaiting(sessionId, session.getCurrentAppointmentNumber(), PageRequest.of(0, 1))
+        boolean isOnline = "ONLINE".equalsIgnoreCase(session.getSessionType());
+        List<Appointment> candidates = isOnline
+                ? appointments.findNextBookedForOnline(
+                        sessionId, session.getCurrentAppointmentNumber(), PageRequest.of(0, 1))
+                : appointments.findNextArrived(sessionId, PageRequest.of(0, 1));
+        Appointment next = candidates
                 .stream()
                 .findFirst()
-                .orElseThrow(() -> conflict("No patient is waiting to be called"));
+                .orElseThrow(() -> conflict(isOnline
+                        ? "No patient is waiting to be called"
+                        : "No arrived patient is waiting to be called"));
 
         OffsetDateTime now = OffsetDateTime.now(clock);
         next.setStatus(APPT_IN_CONSULTATION);
@@ -129,10 +135,13 @@ public class DoctorQueueService {
         return DoctorAppointmentResponse.from(next);
     }
 
-    /** BOOKED -> ARRIVED, while the session is OPEN, SCHEDULED, or IN_PROGRESS. */
+    /** BOOKED -> ARRIVED for physical sessions, while the session is OPEN, SCHEDULED, or IN_PROGRESS (BR-08). */
     @Transactional
     public DoctorAppointmentResponse markArrived(long userId, long sessionId, long appointmentId) {
         Session session = lockOwnedSession(userId, sessionId);
+        if ("ONLINE".equalsIgnoreCase(session.getSessionType())) {
+            throw conflict("Online appointments skip arrival check-in and start directly when called");
+        }
         if (!SESSION_OPEN.equals(session.getStatus())
                 && !SESSION_SCHEDULED.equals(session.getStatus())
                 && !SESSION_IN_PROGRESS.equals(session.getStatus())) {

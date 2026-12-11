@@ -75,8 +75,8 @@ class DoctorQueueServiceTest {
     void callNextGoesInNumberOrderAndBlocksUntilCurrentIsFinished() {
         long[] doctor = createDoctor();
         long session = createSession(doctor[1], "IN_PROGRESS");
-        addAppointment(session, 1, "BOOKED");
-        addAppointment(session, 2, "BOOKED");
+        addAppointment(session, 1, "ARRIVED");
+        addAppointment(session, 2, "ARRIVED");
 
         DoctorAppointmentResponse first = queue.callNext(doctor[0], session);
         assertThat(first.appointmentNumber()).isEqualTo(1);
@@ -93,8 +93,8 @@ class DoctorQueueServiceTest {
     void onlyTheCurrentPatientCanBeCompletedOrMarkedNoShow() {
         long[] doctor = createDoctor();
         long session = createSession(doctor[1], "IN_PROGRESS");
-        long first = addAppointment(session, 1, "BOOKED");
-        long second = addAppointment(session, 2, "BOOKED");
+        long first = addAppointment(session, 1, "ARRIVED");
+        long second = addAppointment(session, 2, "ARRIVED");
         queue.callNext(doctor[0], session);
 
         assertConflict(() -> queue.completeCurrent(doctor[0], session, second));
@@ -135,7 +135,7 @@ class DoctorQueueServiceTest {
     void cannotEndSessionWhilePatientIsInConsultation() {
         long[] doctor = createDoctor();
         long session = createSession(doctor[1], "IN_PROGRESS");
-        long first = addAppointment(session, 1, "BOOKED");
+        long first = addAppointment(session, 1, "ARRIVED");
         queue.callNext(doctor[0], session);
 
         assertConflict(() -> queue.endSession(doctor[0], session));
@@ -169,7 +169,7 @@ class DoctorQueueServiceTest {
     void callingPatientOpensConsultationAndCompletingItClosesIt() {
         long[] doctor = createDoctor();
         long session = createSession(doctor[1], "IN_PROGRESS");
-        long appointment = addAppointment(session, 1, "BOOKED");
+        long appointment = addAppointment(session, 1, "ARRIVED");
 
         queue.callNext(doctor[0], session);
         Consultation opened = consultations.findByAppointmentId(appointment).orElseThrow();
@@ -178,6 +178,26 @@ class DoctorQueueServiceTest {
 
         queue.completeCurrent(doctor[0], session, appointment);
         assertThat(opened.getEndedAt()).isNotNull();
+    }
+
+    @Test
+    void physicalSessionRequiresArrivedBeforeCallingAndOnlineSessionSkipsArrived() {
+        long[] doctor = createDoctor();
+        long physicalSession = createSession(doctor[1], "IN_PROGRESS");
+        long physicalAppt = addAppointment(physicalSession, 1, "BOOKED");
+
+        // BR-08: physical BOOKED patient cannot be called until marked ARRIVED
+        assertConflict(() -> queue.callNext(doctor[0], physicalSession));
+        queue.markArrived(doctor[0], physicalSession, physicalAppt);
+        assertThat(queue.callNext(doctor[0], physicalSession).id()).isEqualTo(physicalAppt);
+
+        // BR-08: online appointments skip ARRIVED and transition BOOKED -> IN_CONSULTATION
+        long onlineSession = createOnlineSession(doctor[1], "IN_PROGRESS");
+        long onlineAppt = addAppointment(onlineSession, 1, "BOOKED");
+        assertConflict(() -> queue.markArrived(doctor[0], onlineSession, onlineAppt));
+        DoctorAppointmentResponse calledOnline = queue.callNext(doctor[0], onlineSession);
+        assertThat(calledOnline.id()).isEqualTo(onlineAppt);
+        assertThat(calledOnline.status()).isEqualTo("IN_CONSULTATION");
     }
 
     private static void assertConflict(Runnable action) {
@@ -219,6 +239,15 @@ class DoctorQueueServiceTest {
                 values (?, ?, ?, ?, ?, 'PHYSICAL', 10, 10, ?) returning id
                 """, Long.class,
                 doctorId, roomId, DATE, LocalTime.of(9, 0), LocalTime.of(11, 0), status);
+    }
+
+    private long createOnlineSession(long doctorId, String status) {
+        return jdbc.queryForObject("""
+                insert into sessions (doctor_id, room_id, session_date, start_time, end_time,
+                    session_type, max_patients, minutes_per_patient, status)
+                values (?, null, ?, ?, ?, 'ONLINE', 10, 10, ?) returning id
+                """, Long.class,
+                doctorId, DATE, LocalTime.of(13, 0), LocalTime.of(15, 0), status);
     }
 
     private long addAppointment(long sessionId, int number, String status) {

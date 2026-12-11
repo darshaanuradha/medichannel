@@ -258,7 +258,8 @@ export default function DoctorAppointmentsPage() {
                                             <td className="optional-column">{appointment.paymentStatus}</td>
                                             <td>
                                                 <div className="row-actions">
-                                                {appointment.status.toUpperCase() === "BOOKED"
+                                                {selected.sessionType.toUpperCase() === "PHYSICAL"
+                                                    && appointment.status.toUpperCase() === "BOOKED"
                                                     && selected.status.toUpperCase() !== "COMPLETED"
                                                     && selected.status.toUpperCase() !== "CANCELLED" && (
                                                     <button

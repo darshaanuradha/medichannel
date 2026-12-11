@@ -505,10 +505,47 @@ class AppointmentServiceTest {
         return payment;
     }
 
-    private void stubCustomerAndSession() {
+        private void stubCustomerAndSession() {
         when(patientRepository.findByUserId(USER_ID)).thenReturn(Optional.of(patient));
         when(sessionRepository.findByIdForUpdate(SESSION_ID))
                 .thenReturn(Optional.of(session));
+    }
+
+    @Test
+    void bookWalkInAllowsInProgressSessionPastOnlineCutoffAndRejectsEndedSessions() {
+        // CLOCK is 2026-12-04T05:00:00Z = 10:30+05:30 Colombo.
+        // Session starts at 10:00 and ends at 12:00 (already IN_PROGRESS, past 60m customer cutoff).
+        session.setStartTime(LocalTime.of(10, 0));
+        session.setEndTime(LocalTime.of(12, 0));
+        session.setStatus("IN_PROGRESS");
+
+        stubCustomerAndSession();
+        when(appointmentRepository.existsByPatientIdAndSessionIdAndStatusIn(
+                eq(PATIENT_ID), eq(SESSION_ID), any())).thenReturn(false);
+        when(appointmentRepository.findHighestAppointmentNumberForSession(SESSION_ID)).thenReturn(2);
+        when(sessionRepository.findDetailsById(SESSION_ID)).thenReturn(Optional.of(sessionDetails()));
+        when(appointmentRepository.saveAndFlush(any(Appointment.class)))
+                .thenAnswer(inv -> {
+                    Appointment a = inv.getArgument(0, Appointment.class);
+                    a.setId(909L);
+                    return a;
+                });
+
+        AppointmentResponse response = service.bookWalkIn(
+                USER_ID, new BookAppointmentRequest(SESSION_ID, "Walk-in fever"));
+        assertEquals(3, response.appointmentNumber());
+        assertEquals("BOOKED", response.status());
+
+        // Customer self-booking on the same IN_PROGRESS session must still fail
+        assertThrows(
+                BookingConflictException.class,
+                () -> service.book(USER_ID, new BookAppointmentRequest(SESSION_ID, "Self book")));
+
+        // Walk-in on an already ended session must fail
+        session.setEndTime(LocalTime.of(10, 15));
+        assertThrows(
+                BookingConflictException.class,
+                () -> service.bookWalkIn(USER_ID, new BookAppointmentRequest(SESSION_ID, "Too late")));
     }
 
     private static SessionRepository.SessionDetailsProjection sessionDetails() {

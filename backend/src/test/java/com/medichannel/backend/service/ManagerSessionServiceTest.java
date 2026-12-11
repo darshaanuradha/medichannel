@@ -294,6 +294,25 @@ class ManagerSessionServiceTest {
                 () -> service.cancelSession(55L, null, 99L, null));
     }
 
+    @Test
+    void delaySessionAllowsOpenSessions() {
+        Session openSession = scheduledSession(56L);
+        openSession.setStatus("OPEN");
+        when(sessionRepository.findByIdForUpdate(56L)).thenReturn(Optional.of(openSession));
+        when(appointmentRepository.findBySessionIdAndStatusInForUpdate(
+                eq(56L), eq(List.of("BOOKED", "ARRIVED", "IN_CONSULTATION"))))
+                .thenReturn(List.of());
+        when(sessionRepository.saveAndFlush(openSession)).thenReturn(openSession);
+        when(doctorRepository.findById(12L)).thenReturn(Optional.of(activeDoctor));
+        when(roomRepository.findById(3L)).thenReturn(Optional.of(activeRoom));
+        when(specialisationRepository.findById(2L)).thenReturn(Optional.of(specialisation));
+
+        ManagerSessionResponse delayed = service.delaySession(
+                56L, new DelayManagerSessionRequest(15, "Traffic"), 99L, "127.0.0.1");
+        assertEquals("OPEN", delayed.status());
+        assertEquals(15, delayed.delayMinutes());
+    }
+
     private static Session scheduledSession(Long id) {
         Session session = new Session();
         ReflectionTestUtils.setField(session, "id", id);

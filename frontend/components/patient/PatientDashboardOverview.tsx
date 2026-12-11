@@ -136,12 +136,20 @@ export default function PatientDashboardOverview() {
                   </div>
                 </dl>
                 <div className="booking-actions">
-                  {item.sessionType === "ONLINE" && (
+                  {item.sessionType === "ONLINE" && item.status === "IN_CONSULTATION" && (
                     <Link
                       href={`/patient/appointments/${item.appointmentId}/consultation`}
                       className="booking-button booking-button-primary"
                     >
                       Open Online Consultation
+                    </Link>
+                  )}
+                  {item.sessionType === "ONLINE" && item.status === "COMPLETED" && (
+                    <Link
+                      href={`/patient/appointments/${item.appointmentId}/consultation`}
+                      className="booking-button"
+                    >
+                      View Consultation Chat
                     </Link>
                   )}
                   <Link

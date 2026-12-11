@@ -233,6 +233,53 @@ class RealtimeNotificationAndWebSocketTest {
         assertThrows(
                 AccessDeniedException.class,
                 () -> interceptor.preSend(sendFrame("/user/101/queue/notifications", customer101), outboundChannel));
+        // Unknown /app destinations are also rejected
+        assertThrows(
+                AccessDeniedException.class,
+                () -> interceptor.preSend(sendFrame("/app/unknown/action", customer101), outboundChannel));
+    }
+
+    @Test
+    void consultationWebSocketEnforcesBr09RoomLifecycleAndOnlineType() {
+        UsernamePasswordAuthenticationToken customer101 = authFor(101L, "ROLE_CUSTOMER");
+
+        Patient patient101 = new Patient();
+        patient101.setId(55L);
+        patient101.setUserId(101L);
+
+        Session onlineSession = new Session();
+        onlineSession.setId(10L);
+        onlineSession.setSessionType("ONLINE");
+
+        Appointment appt = new Appointment();
+        appt.setId(77L);
+        appt.setPatientId(55L);
+        appt.setSessionId(10L);
+        appt.setStatus("BOOKED");
+
+        when(patientRepository.findByUserId(101L)).thenReturn(Optional.of(patient101));
+        when(appointmentRepository.findByIdAndPatientId(77L, 55L)).thenReturn(Optional.of(appt));
+        when(sessionRepository.findById(10L)).thenReturn(Optional.of(onlineSession));
+
+        // BR-09: cannot subscribe or send typing before doctor starts the appointment
+        assertThrows(
+                AccessDeniedException.class,
+                () -> interceptor.preSend(subscribeFrame("/topic/consultations/77/messages", customer101), outboundChannel));
+        assertThrows(
+                AccessDeniedException.class,
+                () -> interceptor.preSend(sendFrame("/app/consultations/77/typing", customer101), outboundChannel));
+
+        // Once IN_CONSULTATION, subscribe and typing are allowed
+        appt.setStatus("IN_CONSULTATION");
+        interceptor.preSend(subscribeFrame("/topic/consultations/77/messages", customer101), outboundChannel);
+        interceptor.preSend(sendFrame("/app/consultations/77/typing", customer101), outboundChannel);
+
+        // Once COMPLETED, subscribe stays readable but typing send is denied
+        appt.setStatus("COMPLETED");
+        interceptor.preSend(subscribeFrame("/topic/consultations/77/messages", customer101), outboundChannel);
+        assertThrows(
+                AccessDeniedException.class,
+                () -> interceptor.preSend(sendFrame("/app/consultations/77/typing", customer101), outboundChannel));
     }
 
     @Test

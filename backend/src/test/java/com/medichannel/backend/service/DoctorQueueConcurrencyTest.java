@@ -81,7 +81,7 @@ class DoctorQueueConcurrencyTest {
             jdbc.update("""
                     insert into appointments (patient_id, session_id, appointment_number,
                         booking_reference, status)
-                    values (?, ?, ?, ?, 'BOOKED')
+                    values (?, ?, ?, ?, 'ARRIVED')
                     """, patientId, sessionId, number, "BK-" + UUID.randomUUID());
         }
 

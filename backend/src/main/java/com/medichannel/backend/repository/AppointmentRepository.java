@@ -27,18 +27,31 @@ public interface AppointmentRepository extends JpaRepository<Appointment, Long> 
     Optional<Appointment> findByIdAndSessionId(Long id, Long sessionId);
 
     /**
-     * Next patients to call, lowest number first: every arrived patient (even one
-     * below the current number, who arrived late), plus booked patients above the
-     * current number.
+     * Next physical patients to call, lowest number first: only ARRIVED patients
+     * (including late arrivals below the current number) per BR-08.
      */
     @Query("""
             select a from Appointment a
             where a.sessionId = :sessionId
-              and (a.status = 'ARRIVED'
-                   or (a.status = 'BOOKED' and a.appointmentNumber > :afterNumber))
+              and a.status = 'ARRIVED'
             order by a.appointmentNumber asc
             """)
-    List<Appointment> findNextWaiting(
+    List<Appointment> findNextArrived(
+            @Param("sessionId") Long sessionId,
+            Pageable pageable);
+
+    /**
+     * Next online patients to call, lowest number above the current number first:
+     * online appointments skip ARRIVED and transition BOOKED -> IN_CONSULTATION per BR-08.
+     */
+    @Query("""
+            select a from Appointment a
+            where a.sessionId = :sessionId
+              and a.status = 'BOOKED'
+              and a.appointmentNumber > :afterNumber
+            order by a.appointmentNumber asc
+            """)
+    List<Appointment> findNextBookedForOnline(
             @Param("sessionId") Long sessionId,
             @Param("afterNumber") int afterNumber,
             Pageable pageable);

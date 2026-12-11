@@ -219,6 +219,11 @@ class ManagerReceptionServiceTest {
 
         appointment.setStatus("CANCELLED");
         assertThrows(ResourceConflictException.class, () -> service.markArrived(201L, 99L, null));
+
+        // BR-08: online sessions skip ARRIVED
+        appointment.setStatus("BOOKED");
+        session.setSessionType("ONLINE");
+        assertThrows(ResourceConflictException.class, () -> service.markArrived(201L, 99L, null));
     }
 
     @Test
@@ -308,7 +313,7 @@ class ManagerReceptionServiceTest {
         walkIn.setStatus("BOOKED");
         walkIn.setPaymentStatus("pending");
 
-        when(appointmentService.book(401L, new BookAppointmentRequest(55L, "Fever check")))
+        when(appointmentService.bookWalkIn(401L, new BookAppointmentRequest(55L, "Fever check")))
                 .thenReturn(bookedResponse);
         when(appointmentRepository.findById(305L)).thenReturn(Optional.of(walkIn));
         when(sessionRepository.findById(55L)).thenReturn(Optional.of(session));
@@ -328,7 +333,7 @@ class ManagerReceptionServiceTest {
         assertEquals(4, result.appointmentNumber());
         assertEquals("******4567", result.patientPhone());
 
-        verify(appointmentService).book(eq(401L), eq(new BookAppointmentRequest(55L, "Fever check")));
+        verify(appointmentService).bookWalkIn(eq(401L), eq(new BookAppointmentRequest(55L, "Fever check")));
 
         ArgumentCaptor<AuditLog> auditCaptor = ArgumentCaptor.forClass(AuditLog.class);
         verify(auditLogRepository).saveAndFlush(auditCaptor.capture());

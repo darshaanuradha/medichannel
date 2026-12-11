@@ -185,6 +185,23 @@ class CustomerConsultationServiceTest {
     }
 
     @Test
+    void chatRoomCannotBeOpenedBeforeDoctorStartsOnlineAppointment() {
+        when(appointmentRepository.findByIdAndPatientId(APPOINTMENT_ID, PATIENT_ID))
+                .thenReturn(Optional.of(appointment));
+        when(sessionRepository.findById(SESSION_ID)).thenReturn(Optional.of(session));
+
+        appointment.setStatus("BOOKED");
+        org.junit.jupiter.api.Assertions.assertThrows(
+                BookingConflictException.class,
+                () -> service.getChatMessages(USER_ID, APPOINTMENT_ID));
+
+        appointment.setStatus("CANCELLED");
+        org.junit.jupiter.api.Assertions.assertThrows(
+                BookingConflictException.class,
+                () -> service.getChatMessages(USER_ID, APPOINTMENT_ID));
+    }
+
+    @Test
     void feedbackRequiresCompletedAppointmentAndAllowsOnlyOneSubmission() {
         appointment.setStatus("COMPLETED");
         when(appointmentRepository.findByIdAndPatientIdForUpdate(APPOINTMENT_ID, PATIENT_ID))

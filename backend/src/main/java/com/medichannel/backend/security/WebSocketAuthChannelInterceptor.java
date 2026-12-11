@@ -150,7 +150,7 @@ public class WebSocketAuthChannelInterceptor implements ChannelInterceptor {
         Matcher consultationMatcher = CONSULTATION_TOPIC.matcher(destination);
         if (consultationMatcher.matches()) {
             long appointmentId = Long.parseLong(consultationMatcher.group(1));
-            authorizeConsultationSubscription(actor, appointmentId);
+            authorizeConsultationSubscription(actor, appointmentId, false);
             return;
         }
 
@@ -166,8 +166,10 @@ public class WebSocketAuthChannelInterceptor implements ChannelInterceptor {
         Matcher typingMatcher = CONSULTATION_APP_SEND.matcher(destination);
         if (typingMatcher.matches()) {
             long appointmentId = Long.parseLong(typingMatcher.group(1));
-            authorizeConsultationSubscription(actor, appointmentId);
+            authorizeConsultationSubscription(actor, appointmentId, true);
+            return;
         }
+        throw new AccessDeniedException("Unauthorized application destination");
     }
 
     private void authorizeSessionQueueSubscription(AuthenticatedActor actor, long sessionId) {
@@ -205,30 +207,50 @@ public class WebSocketAuthChannelInterceptor implements ChannelInterceptor {
         throw new AccessDeniedException("Access denied");
     }
 
-    private void authorizeConsultationSubscription(AuthenticatedActor actor, long appointmentId) {
+    private void authorizeConsultationSubscription(
+            AuthenticatedActor actor,
+            long appointmentId,
+            boolean requireActiveConsultation) {
+        com.medichannel.backend.entity.Appointment appointment;
+        Session session = null;
+
         if (hasRole(actor.auth(), "ROLE_CUSTOMER")) {
             var patient = patientRepository.findByUserId(actor.userId())
                     .orElseThrow(() -> new AccessDeniedException("Access denied"));
-            if (appointmentRepository.findByIdAndPatientId(appointmentId, patient.getId()).isEmpty()) {
-                throw new AccessDeniedException("Access denied");
+            appointment = appointmentRepository.findByIdAndPatientId(appointmentId, patient.getId())
+                    .orElseThrow(() -> new AccessDeniedException("Access denied"));
+            if (sessionRepository != null) {
+                session = sessionRepository.findById(appointment.getSessionId())
+                        .orElseThrow(() -> new AccessDeniedException("Access denied"));
             }
-            return;
-        }
-        if (hasRole(actor.auth(), "ROLE_DOCTOR")
+        } else if (hasRole(actor.auth(), "ROLE_DOCTOR")
                 && doctorRepository != null
                 && sessionRepository != null) {
             Doctor doctor = doctorRepository.findByUserId(actor.userId())
                     .orElseThrow(() -> new AccessDeniedException("Access denied"));
-            var appointment = appointmentRepository.findById(appointmentId)
+            appointment = appointmentRepository.findById(appointmentId)
                     .orElseThrow(() -> new AccessDeniedException("Access denied"));
-            Session session = sessionRepository.findById(appointment.getSessionId())
+            session = sessionRepository.findById(appointment.getSessionId())
                     .orElseThrow(() -> new AccessDeniedException("Access denied"));
             if (!Objects.equals(doctor.getId(), session.getDoctorId())) {
                 throw new AccessDeniedException("Access denied");
             }
-            return;
+        } else {
+            throw new AccessDeniedException("Access denied");
         }
-        throw new AccessDeniedException("Access denied");
+
+        if (session != null && !"ONLINE".equalsIgnoreCase(session.getSessionType())) {
+            throw new AccessDeniedException("Consultation room is available only for online sessions");
+        }
+
+        String status = appointment.getStatus();
+        if (requireActiveConsultation) {
+            if (!"IN_CONSULTATION".equals(status)) {
+                throw new AccessDeniedException("Consultation room is not active");
+            }
+        } else if ("BOOKED".equals(status) || "ARRIVED".equals(status) || "CANCELLED".equals(status)) {
+            throw new AccessDeniedException("Consultation room has not been opened by the doctor");
+        }
     }
 
     private static AuthenticatedActor requireAuthenticatedActor(StompHeaderAccessor accessor) {

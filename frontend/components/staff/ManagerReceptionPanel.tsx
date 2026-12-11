@@ -677,10 +677,14 @@ export default function ManagerReceptionPanel() {
                                 <tbody>
                                     {visibleAppointments.map((appointment) => {
                                         const isPaid = appointment.paymentStatus.toLowerCase() === "paid";
-                                        const canMarkArrived = appointment.status === "BOOKED";
+                                        const sessionInfo = sessionsById.get(appointment.sessionId);
+                                        const isOnlineSession = sessionInfo
+                                            ? sessionInfo.sessionType === "ONLINE"
+                                            : appointment.roomNumber === null;
+                                        const canMarkArrived =
+                                            appointment.status === "BOOKED" && !isOnlineSession;
                                         const canRecordPayment =
                                             !isPaid && appointment.status !== "CANCELLED";
-                                        const sessionInfo = sessionsById.get(appointment.sessionId);
 
                                         return (
                                             <tr key={appointment.appointmentId}>

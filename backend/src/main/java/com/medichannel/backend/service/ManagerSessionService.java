@@ -388,9 +388,11 @@ public class ManagerSessionService {
 
         Session session = sessionRepository.findByIdForUpdate(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Session was not found"));
-        if (!"SCHEDULED".equals(session.getStatus()) && !"IN_PROGRESS".equals(session.getStatus())) {
+        if (!"OPEN".equals(session.getStatus())
+                && !"SCHEDULED".equals(session.getStatus())
+                && !"IN_PROGRESS".equals(session.getStatus())) {
             throw new ResourceConflictException(
-                    "Only scheduled or in-progress sessions can be delayed");
+                    "Only open, scheduled, or in-progress sessions can be delayed");
         }
 
         int delayMinutes = request.delayMinutes();

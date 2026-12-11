@@ -107,18 +107,39 @@ public class AppointmentService {
         @CacheEvict(cacheNames = CacheConfig.CACHE_PUBLIC_DOCTORS, allEntries = true)
         @Transactional
         public AppointmentResponse book(Long authenticatedUserId, BookAppointmentRequest request) {
+                return bookInternal(authenticatedUserId, request, false);
+        }
+
+        @CacheEvict(cacheNames = CacheConfig.CACHE_PUBLIC_DOCTORS, allEntries = true)
+        @Transactional
+        public AppointmentResponse bookWalkIn(Long patientUserId, BookAppointmentRequest request) {
+                return bookInternal(patientUserId, request, true);
+        }
+
+        private AppointmentResponse bookInternal(
+                        Long authenticatedUserId,
+                        BookAppointmentRequest request,
+                        boolean walkIn) {
                 Patient patient = patientRepository.findByUserId(authenticatedUserId)
                                 .orElseThrow(PatientProfileMissingException::new);
                 Session session = sessionRepository.findByIdForUpdate(request.sessionId())
                                 .orElseThrow(SessionNotFoundException::new);
 
-                validateBookableSession(session);
+                validateBookableSession(session, walkIn);
                 LocalDateTime nowInColombo = LocalDateTime.ofInstant(clock.instant(), COLOMBO);
-                LocalDateTime sessionStart = LocalDateTime.of(
-                                session.getSessionDate(), session.getStartTime());
-                long cutoffMinutes = "PHYSICAL".equals(session.getSessionType()) ? 60 : 30;
-                if (!sessionStart.isAfter(nowInColombo.plusMinutes(cutoffMinutes))) {
-                        throw new BookingConflictException("The booking cutoff has passed");
+                if (walkIn) {
+                        LocalDateTime sessionEnd = LocalDateTime.of(
+                                        session.getSessionDate(), session.getEndTime());
+                        if (!sessionEnd.isAfter(nowInColombo)) {
+                                throw new BookingConflictException("Session has already ended");
+                        }
+                } else {
+                        LocalDateTime sessionStart = LocalDateTime.of(
+                                        session.getSessionDate(), session.getStartTime());
+                        long cutoffMinutes = "PHYSICAL".equals(session.getSessionType()) ? 60 : 30;
+                        if (!sessionStart.isAfter(nowInColombo.plusMinutes(cutoffMinutes))) {
+                                throw new BookingConflictException("The booking cutoff has passed");
+                        }
                 }
 
                 if (appointmentRepository.existsByPatientIdAndSessionIdAndStatusIn(
@@ -268,8 +289,14 @@ public class AppointmentService {
                 return PageResponse.from(appointments.map(this::toResponse));
         }
 
-        private static void validateBookableSession(Session session) {
-                if (!"OPEN".equals(session.getStatus()) && !"SCHEDULED".equals(session.getStatus())) {
+        private static void validateBookableSession(Session session, boolean walkIn) {
+                boolean validStatus = walkIn
+                                ? ("OPEN".equals(session.getStatus())
+                                                || "SCHEDULED".equals(session.getStatus())
+                                                || "IN_PROGRESS".equals(session.getStatus()))
+                                : ("OPEN".equals(session.getStatus())
+                                                || "SCHEDULED".equals(session.getStatus()));
+                if (!validStatus) {
                         throw new BookingConflictException("Session is not open for booking");
                 }
                 if (!"PHYSICAL".equals(session.getSessionType())

@@ -283,6 +283,10 @@ public class ManagerReceptionService {
         Session session = sessionRepository.findById(appointment.getSessionId())
                 .orElseThrow(() -> new ResourceNotFoundException("Session was not found"));
 
+        if ("ONLINE".equalsIgnoreCase(session.getSessionType())) {
+            throw new ResourceConflictException(
+                    "Online appointments do not require reception arrival check-in");
+        }
         if ("CANCELLED".equals(session.getStatus()) || "COMPLETED".equals(session.getStatus())) {
             throw new ResourceConflictException(
                     "Cannot mark patient arrived for a completed or cancelled session");
@@ -384,7 +388,7 @@ public class ManagerReceptionService {
         String effectiveReason = (request.reason() != null && !request.reason().isBlank())
                 ? request.reason()
                 : "Walk-in consultation";
-        AppointmentResponse booked = appointmentService.book(
+        AppointmentResponse booked = appointmentService.bookWalkIn(
                 request.patientUserId(),
                 new BookAppointmentRequest(request.sessionId(), effectiveReason));
 
