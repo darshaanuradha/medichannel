@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import type { FormEvent } from "react";
+import PasswordField from "@/components/auth/PasswordField";
 import { AuthRequestError, submitAuthRequest } from "@/lib/auth-client";
 import {
   getTodayInColombo,
@@ -98,74 +99,74 @@ export default function RegisterPage() {
 
   return (
     <>
+      <span className="auth-card-eyebrow">Patient Registration</span>
       <h2>Create Account</h2>
       <p className="auth-description">
-        Register your MediChannel patient account to book appointments and manage consultations.
+        Register to book appointments, follow live clinic queues, and view visit summaries.
       </p>
 
       {success ? (
-        <p className="auth-success" role="status">
-          Account created.{" "}
+        <div className="auth-success" role="status">
+          Account created successfully.{" "}
           <Link href="/login">Sign in to continue.</Link>
-        </p>
+        </div>
       ) : (
         <form className="auth-form" onSubmit={handleSubmit} noValidate>
-          <div className="auth-field">
-            <label htmlFor="register-full-name">Full Name</label>
-            <input
-              id="register-full-name"
-              name="fullName"
-              type="text"
-              autoComplete="name"
-              required
-              maxLength={150}
-              value={values.fullName}
-              onChange={(event) => handleFieldChange("fullName", event.target.value)}
-              aria-invalid={Boolean(fieldErrors.fullName)}
-              aria-describedby={fieldErrors.fullName ? "register-full-name-error" : undefined}
-              className={fieldErrors.fullName ? "input-invalid" : undefined}
-            />
-            {fieldErrors.fullName && (
-              <p id="register-full-name-error" className="auth-field-error" role="alert">
-                {fieldErrors.fullName}
-              </p>
-            )}
-          </div>
-
           <div className="auth-row">
+            <div className="auth-field">
+              <label htmlFor="register-full-name">Full Name</label>
+              <input
+                id="register-full-name"
+                name="fullName"
+                type="text"
+                autoComplete="name"
+                placeholder="e.g. Kavindi Perera"
+                required
+                maxLength={150}
+                value={values.fullName}
+                onChange={(event) => handleFieldChange("fullName", event.target.value)}
+                aria-invalid={Boolean(fieldErrors.fullName)}
+                aria-describedby={fieldErrors.fullName ? "register-full-name-error" : undefined}
+                className={fieldErrors.fullName ? "input-invalid" : undefined}
+              />
+              {fieldErrors.fullName && (
+                <p id="register-full-name-error" className="auth-field-error" role="alert">
+                  {fieldErrors.fullName}
+                </p>
+              )}
+            </div>
+
             <div className="auth-field">
               <label htmlFor="register-nic">NIC</label>
               <input
                 id="register-nic"
                 name="nic"
                 type="text"
-                placeholder="912345678V or 199123456789"
+                placeholder="912345678V or 12 digits"
                 required
                 maxLength={12}
                 value={values.nic}
                 onChange={(event) => handleFieldChange("nic", event.target.value)}
                 aria-invalid={Boolean(fieldErrors.nic)}
-                aria-describedby={
-                  fieldErrors.nic ? "register-nic-error register-nic-hint" : "register-nic-hint"
-                }
+                aria-describedby={fieldErrors.nic ? "register-nic-error" : undefined}
                 className={fieldErrors.nic ? "input-invalid" : undefined}
               />
-              <p id="register-nic-hint" className="auth-hint">
-                9 digits + V/X, or 12 digits.
-              </p>
               {fieldErrors.nic && (
                 <p id="register-nic-error" className="auth-field-error" role="alert">
                   {fieldErrors.nic}
                 </p>
               )}
             </div>
+          </div>
 
+          <div className="auth-row">
             <div className="auth-field">
               <label htmlFor="register-phone">Phone Number</label>
               <input
                 id="register-phone"
                 name="phone"
                 type="tel"
+                inputMode="numeric"
                 autoComplete="tel"
                 placeholder="07XXXXXXXX"
                 required
@@ -182,9 +183,7 @@ export default function RegisterPage() {
                 </p>
               )}
             </div>
-          </div>
 
-          <div className="auth-row">
             <div className="auth-field">
               <label htmlFor="register-dob">Date of Birth</label>
               <input
@@ -206,7 +205,9 @@ export default function RegisterPage() {
                 </p>
               )}
             </div>
+          </div>
 
+          <div className="auth-row">
             <div className="auth-field">
               <label htmlFor="register-gender">Gender</label>
               <select
@@ -230,28 +231,29 @@ export default function RegisterPage() {
                 </p>
               )}
             </div>
-          </div>
 
-          <div className="auth-field">
-            <label htmlFor="register-email">Email Address</label>
-            <input
-              id="register-email"
-              name="email"
-              type="email"
-              autoComplete="email"
-              required
-              maxLength={254}
-              value={values.email}
-              onChange={(event) => handleFieldChange("email", event.target.value)}
-              aria-invalid={Boolean(fieldErrors.email)}
-              aria-describedby={fieldErrors.email ? "register-email-error" : undefined}
-              className={fieldErrors.email ? "input-invalid" : undefined}
-            />
-            {fieldErrors.email && (
-              <p id="register-email-error" className="auth-field-error" role="alert">
-                {fieldErrors.email}
-              </p>
-            )}
+            <div className="auth-field">
+              <label htmlFor="register-email">Email Address</label>
+              <input
+                id="register-email"
+                name="email"
+                type="email"
+                autoComplete="email"
+                placeholder="you@example.com"
+                required
+                maxLength={254}
+                value={values.email}
+                onChange={(event) => handleFieldChange("email", event.target.value)}
+                aria-invalid={Boolean(fieldErrors.email)}
+                aria-describedby={fieldErrors.email ? "register-email-error" : undefined}
+                className={fieldErrors.email ? "input-invalid" : undefined}
+              />
+              {fieldErrors.email && (
+                <p id="register-email-error" className="auth-field-error" role="alert">
+                  {fieldErrors.email}
+                </p>
+              )}
+            </div>
           </div>
 
           <div className="auth-field">
@@ -260,6 +262,7 @@ export default function RegisterPage() {
               id="register-address"
               name="address"
               autoComplete="street-address"
+              placeholder="House number, street, and city"
               rows={2}
               required
               maxLength={500}
@@ -276,33 +279,18 @@ export default function RegisterPage() {
             )}
           </div>
 
-          <div className="auth-field">
-            <label htmlFor="register-password">Password</label>
-            <input
-              id="register-password"
-              name="password"
-              type="password"
-              autoComplete="new-password"
-              required
-              value={values.password}
-              onChange={(event) => handleFieldChange("password", event.target.value)}
-              aria-invalid={Boolean(fieldErrors.password)}
-              aria-describedby={
-                fieldErrors.password
-                  ? "register-password-error password-requirements"
-                  : "password-requirements"
-              }
-              className={fieldErrors.password ? "input-invalid" : undefined}
-            />
-            <p id="password-requirements" className="auth-hint">
-              At least 8 characters, including a letter, a number, and a symbol.
-            </p>
-            {fieldErrors.password && (
-              <p id="register-password-error" className="auth-field-error" role="alert">
-                {fieldErrors.password}
-              </p>
-            )}
-          </div>
+          <PasswordField
+            id="register-password"
+            name="password"
+            label="Password"
+            autoComplete="new-password"
+            placeholder="Create a strong password"
+            value={values.password}
+            onChange={(nextValue) => handleFieldChange("password", nextValue)}
+            error={fieldErrors.password}
+            errorId="register-password-error"
+            showPolicyChecklist
+          />
 
           {error && (
             <p className="auth-error" role="alert">
@@ -310,15 +298,23 @@ export default function RegisterPage() {
             </p>
           )}
 
-          <button type="submit" disabled={submitting}>
-            {submitting ? "Creating Account..." : "Create Account"}
-          </button>
+          <div className="auth-form-actions">
+            <button type="submit" className="primary-button" disabled={submitting}>
+              {submitting ? "Creating Account..." : "Create Account"}
+            </button>
+          </div>
         </form>
       )}
 
-      <p className="auth-switch">
-        Already have an account? <Link href="/login">Login</Link>
-      </p>
+      <div className="auth-footer-links">
+        <p className="auth-switch">
+          Already have an account? <Link href="/login">Sign in</Link>
+        </p>
+        <p className="auth-switch">
+          Hospital staff with an activation code?{" "}
+          <Link href="/activate-staff">Activate Staff Account</Link>
+        </p>
+      </div>
     </>
   );
 }

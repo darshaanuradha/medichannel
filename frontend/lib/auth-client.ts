@@ -3,18 +3,29 @@
 import { isCurrentUser } from "@/lib/auth-contract";
 import type { CurrentUser } from "@/lib/auth-contract";
 
+/** Carries optional machine-readable `code` (AD-03) and `fieldErrors` from a BFF error body. */
 export class AuthRequestError extends Error {
+  readonly code?: string;
   readonly fieldErrors?: Record<string, string>;
 
-  constructor(message: string, fieldErrors?: Record<string, string>) {
+  constructor(
+    message: string,
+    codeOrFieldErrors?: string | Record<string, string>,
+    fieldErrors?: Record<string, string>,
+  ) {
     super(message);
     this.name = "AuthRequestError";
-    this.fieldErrors = fieldErrors;
+    if (typeof codeOrFieldErrors === "string") {
+      this.code = codeOrFieldErrors;
+      this.fieldErrors = fieldErrors;
+    } else {
+      this.fieldErrors = codeOrFieldErrors ?? fieldErrors;
+    }
   }
 }
 
 export async function submitAuthRequest(
-  action: "login" | "register" | "logout",
+  action: "login" | "register" | "logout" | "first-login-password",
   body?: Record<string, string>,
 ): Promise<CurrentUser | void> {
   const csrfResponse = await fetch("/api/v1/auth/csrf", {
@@ -41,8 +52,11 @@ export async function submitAuthRequest(
     const error = isErrorResponse(responseBody)
       ? responseBody.error
       : "The request could not be completed";
+    const code = isErrorResponse(responseBody) && typeof responseBody.code === "string"
+      ? responseBody.code
+      : undefined;
     const fieldErrors = extractFieldErrors(responseBody);
-    throw new AuthRequestError(error, fieldErrors);
+    throw new AuthRequestError(error, code ?? fieldErrors, code ? fieldErrors : undefined);
   }
 
   if (action === "login") {
@@ -61,7 +75,7 @@ function isCsrfResponse(value: unknown): value is { csrfToken: string } {
     && value.csrfToken.length > 0;
 }
 
-function isErrorResponse(value: unknown): value is { error: string } {
+function isErrorResponse(value: unknown): value is { error: string; code?: unknown } {
   return !!value
     && typeof value === "object"
     && "error" in value

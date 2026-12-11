@@ -1,9 +1,12 @@
 import type { Metadata } from "next";
+import "@fontsource-variable/source-sans-3";
 import "./globals.css";
+import "./design-system.css";
 
 export const metadata: Metadata = {
-    title: "MediChannel",
-    description: "Hospital Channeling and Appointment Management System",
+    title: "MediChannel — Lanka Care Hospital Digital Channelling",
+    description:
+        "Check specialist availability instantly, book physical or online hospital appointments, and track live clinic queues with MediChannel.",
 };
 
 export default function RootLayout({

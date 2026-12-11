@@ -45,6 +45,10 @@ public class Notice {
         return createdBy;
     }
 
+    public void setCreatedBy(Long createdBy) {
+        this.createdBy = createdBy;
+    }
+
     public String getTitle() {
         return title;
     }

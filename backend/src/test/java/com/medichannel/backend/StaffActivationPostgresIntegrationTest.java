@@ -114,6 +114,8 @@ class StaffActivationPostgresIntegrationTest {
         registry.add("spring.flyway.locations", () -> "classpath:db/migration");
         registry.add("medichannel.security.email-encryption.key",
                 () -> "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=");
+        registry.add("medichannel.security.clinical-encryption.key",
+                () -> "BAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQ=");
         registry.add("medichannel.security.email-hmac.key",
                 () -> "synthetic-d24-integration-email-hmac-key-material");
         registry.add("medichannel.security.staff-activation-hmac.active-key-version",
@@ -224,7 +226,9 @@ class StaffActivationPostgresIntegrationTest {
                 .apply(springSecurity())
                 .build();
         jdbcTemplate.update("DELETE FROM public.staff_activation_rate_limits");
-        jdbcTemplate.update("DELETE FROM public.audit_logs");
+        // V11 makes audit_logs append-only; the purge flag allows cleanup of this disposable database.
+        jdbcTemplate.execute("DO $$ BEGIN PERFORM set_config('medichannel.audit_purge', 'on', true); "
+                + "DELETE FROM public.audit_logs; END $$");
         jdbcTemplate.update(
                 "DELETE FROM public.staff_activation_codes");
         jdbcTemplate.update("DELETE FROM public.users");

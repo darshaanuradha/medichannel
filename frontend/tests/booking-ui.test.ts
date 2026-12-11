@@ -275,6 +275,7 @@ describe("booking and queue views", () => {
         expect(markup).toContain("7 appointments available");
         expect(markup).toContain("synthetic-booking-reference");
         expect(markup).toContain("Appointment number: 8");
+        expect(markup).toContain("Room: Room R-3 · Level 1");
         expect(markup).toContain("Payment");
         expect(markup).toContain("Estimated time (Asia/Colombo)");
         expect(markup).toContain("Reason for visit");
@@ -282,6 +283,29 @@ describe("booking and queue views", () => {
         expect(markup).toContain("Confirm cancellation");
         expect(markup).toContain("at least three hours");
         expect(markup).toContain('role="alert"');
+    });
+
+    it("does not duplicate Dr. or Room prefixes when backend values already include them", () => {
+        const prefixedSession: BookableSession = {
+            ...session,
+            doctorName: "Dr. Kavinda Perera",
+            roomNumber: "Room 101",
+        };
+        const prefixedAppointment: CustomerAppointment = {
+            ...appointment,
+            doctorName: "Dr. Kavinda Perera",
+            roomNumber: "Room 101",
+        };
+        const markup = renderToStaticMarkup(createElement(CustomerAppointmentsView, customerViewProps({
+            sessions: page([prefixedSession]),
+            bookingSuccess: prefixedAppointment,
+            history: page([prefixedAppointment]),
+        })));
+
+        expect(markup).toContain("Dr. Kavinda Perera");
+        expect(markup).not.toContain("Dr. Dr.");
+        expect(markup).toContain("Room 101");
+        expect(markup).not.toContain("Room Room");
     });
 
     it("renders live now serving, patients ahead, and completed actions", () => {

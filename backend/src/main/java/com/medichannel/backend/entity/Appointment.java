@@ -10,6 +10,9 @@ import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import java.time.OffsetDateTime;
 
+/**
+ * Maps the {@code appointments} table for the booking engine.
+ */
 @Entity
 @Table(
         name = "appointments",
@@ -52,6 +55,17 @@ public class Appointment {
     private OffsetDateTime cancelledAt;
 
     public Appointment() {
+    }
+
+    public Appointment(Long patientId, Long sessionId, int appointmentNumber,
+            String bookingReference, OffsetDateTime bookedAt) {
+        this.patientId = patientId;
+        this.sessionId = sessionId;
+        this.appointmentNumber = appointmentNumber;
+        this.bookingReference = bookingReference;
+        this.status = "BOOKED";
+        this.paymentStatus = "pending";
+        this.bookedAt = bookedAt;
     }
 
     public Long getId() {

@@ -8,6 +8,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.OffsetDateTime;
 
+/** Maps the {@code chat_messages} table. Message text is stored as ciphertext only. */
 @Entity
 @Table(name = "chat_messages", schema = "public")
 public class ChatMessage {

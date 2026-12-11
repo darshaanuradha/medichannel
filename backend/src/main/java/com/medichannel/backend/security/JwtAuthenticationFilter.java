@@ -11,6 +11,7 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -81,6 +82,12 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             return;
         }
 
+        Object purposeClaim = claims.getClaim(JwtService.PURPOSE_CLAIM);
+        if (JwtService.PURPOSE_WEBSOCKET.equals(purposeClaim)) {
+            reject(request, response);
+            return;
+        }
+
         Object roleClaim = claims.getClaim("role");
         if (!(roleClaim instanceof String role) || !CANONICAL_ROLES.contains(role)) {
             reject(request, response);
@@ -119,6 +126,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
         AuthenticatedUserView view = currentUser.orElseThrow();
         if (view.accountStatus() != AccountStatus.ACTIVE
+                || view.mustChangePassword()
+                || view.isCurrentlyLocked(Instant.now())
                 || !CANONICAL_ROLES.contains(view.role())
                 || !view.role().equals(role)) {
             reject(request, response);

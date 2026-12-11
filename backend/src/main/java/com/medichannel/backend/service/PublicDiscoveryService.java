@@ -34,7 +34,9 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import com.medichannel.backend.config.CacheConfig;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -95,6 +97,7 @@ public class PublicDiscoveryService {
         this.clock = Objects.requireNonNull(clock);
     }
 
+    @Cacheable(cacheNames = CacheConfig.CACHE_PUBLIC_SPECIALISATIONS)
     @Transactional(readOnly = true)
     public List<PublicSpecialisationResponse> listActiveSpecialisations() {
         return specialisationRepository.findByActiveTrueOrderByNameAsc()
@@ -106,6 +109,7 @@ public class PublicDiscoveryService {
                 .toList();
     }
 
+    @Cacheable(cacheNames = CacheConfig.CACHE_PUBLIC_NOTICES)
     @Transactional(readOnly = true)
     public List<PublicNoticeResponse> listPublishedNotices() {
         return noticeRepository.findAllPublishedOrderByLatest()
@@ -118,6 +122,7 @@ public class PublicDiscoveryService {
                 .toList();
     }
 
+    @Cacheable(cacheNames = CacheConfig.CACHE_PUBLIC_DOCTORS)
     @Transactional(readOnly = true)
     public PublicDoctorSearchResponse searchDoctors(
             String name,
@@ -155,7 +160,8 @@ public class PublicDiscoveryService {
         List<Doctor> activeDoctors = doctorRepository.findByActiveTrue()
                 .stream()
                 .filter(doctor -> activeSpecsById.containsKey(doctor.getSpecialisationId()))
-                .filter(doctor -> matchesName(doctor, normalizedName))
+                .filter(doctor -> matchesName(
+                        doctor, activeSpecsById.get(doctor.getSpecialisationId()), normalizedName))
                 .filter(doctor -> matchesSpecialisation(
                         activeSpecsById.get(doctor.getSpecialisationId()), normalizedSpecialisation))
                 .sorted(sortComparator)
@@ -424,14 +430,44 @@ public class PublicDiscoveryService {
                 && nowColombo.toOffsetDateTime().isBefore(bookingClosesAt);
     }
 
-    private static boolean matchesName(Doctor doctor, String normalizedName) {
+    private static boolean matchesName(
+            Doctor doctor,
+            Specialisation specialisation,
+            String normalizedName) {
         if (normalizedName == null) {
             return true;
         }
-        String displayName = doctor.getDisplayName();
-        return displayName != null
-                && displayName.toLowerCase(Locale.ROOT)
-                .contains(normalizedName.toLowerCase(Locale.ROOT));
+        String queryLower = normalizedName.toLowerCase(Locale.ROOT);
+        String displayName = doctor.getDisplayName() != null ? doctor.getDisplayName() : "";
+        String slmc = doctor.getSlmcNumber() != null ? doctor.getSlmcNumber() : "";
+        String qualifications = doctor.getQualifications() != null ? doctor.getQualifications() : "";
+        String specName = specialisation != null && specialisation.getName() != null
+                ? specialisation.getName()
+                : "";
+
+        String combinedRaw = (displayName + " " + slmc + " " + qualifications + " " + specName)
+                .toLowerCase(Locale.ROOT);
+        if (combinedRaw.contains(queryLower)) {
+            return true;
+        }
+
+        String normalizedHaystack = normalizeSearchText(combinedRaw);
+        String[] queryTokens = normalizeSearchText(queryLower).split(" ");
+        boolean hasToken = false;
+        for (String token : queryTokens) {
+            if (token.isEmpty()) {
+                continue;
+            }
+            hasToken = true;
+            if (!normalizedHaystack.contains(token)) {
+                return false;
+            }
+        }
+        return hasToken;
+    }
+
+    private static String normalizeSearchText(String text) {
+        return text.replaceAll("[^a-z0-9]+", " ").trim();
     }
 
     private static boolean matchesSpecialisation(

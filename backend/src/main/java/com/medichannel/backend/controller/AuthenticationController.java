@@ -7,11 +7,17 @@ import com.medichannel.backend.dto.RegistrationRequest;
 import com.medichannel.backend.exception.PasswordComplexityException;
 import com.medichannel.backend.security.JwtAuthenticationDetails;
 import com.medichannel.backend.service.AuthenticationService;
+import com.medichannel.backend.service.CurrentUserDisplayNameService;
 import com.medichannel.backend.service.CustomerRegistrationService;
+import com.medichannel.backend.service.JwtService;
 import com.medichannel.backend.service.RevokedTokenService;
+import com.medichannel.backend.service.StaffPasswordService;
 import com.medichannel.backend.service.UserCreationService;
 import jakarta.validation.Valid;
 import java.util.Map;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -37,14 +43,30 @@ public class AuthenticationController {
     private final AuthenticationService authenticationService;
     private final RevokedTokenService revokedTokenService;
     private final CustomerRegistrationService customerRegistrationService;
+    private final JwtService jwtService;
+    private final CurrentUserDisplayNameService displayNameService;
 
     public AuthenticationController(
             AuthenticationService authenticationService,
             RevokedTokenService revokedTokenService,
             CustomerRegistrationService customerRegistrationService) {
+        this(authenticationService, revokedTokenService, customerRegistrationService, null, null);
+    }
+
+    @Autowired
+    public AuthenticationController(
+            AuthenticationService authenticationService,
+            RevokedTokenService revokedTokenService,
+            CustomerRegistrationService customerRegistrationService,
+            ObjectProvider<JwtService> jwtServiceProvider,
+            ObjectProvider<CurrentUserDisplayNameService> displayNameServiceProvider) {
         this.authenticationService = authenticationService;
         this.revokedTokenService = revokedTokenService;
         this.customerRegistrationService = customerRegistrationService;
+        this.jwtService = jwtServiceProvider != null ? jwtServiceProvider.getIfAvailable() : null;
+        this.displayNameService = displayNameServiceProvider != null
+                ? displayNameServiceProvider.getIfAvailable()
+                : null;
     }
 
     @PostMapping("/login")
@@ -80,7 +102,10 @@ public class AuthenticationController {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
         }
 
-        return ResponseEntity.ok(new CurrentUserResponse(userId.toString(), role));
+        String displayName = displayNameService != null
+                ? displayNameService.resolveDisplayName(userId, role)
+                : null;
+        return ResponseEntity.ok(new CurrentUserResponse(userId.toString(), role, displayName));
     }
 
     @PostMapping("/logout")
@@ -95,10 +120,46 @@ public class AuthenticationController {
         return ResponseEntity.noContent().build();
     }
 
+    @PostMapping("/ws-token")
+    public ResponseEntity<Map<String, String>> issueWebSocketToken(Authentication authentication) {
+        if (jwtService == null
+                || authentication == null
+                || !authentication.isAuthenticated()
+                || !(authentication.getPrincipal() instanceof Long userId)
+                || !(authentication.getDetails() instanceof JwtAuthenticationDetails details)
+                || authentication.getAuthorities().size() != 1) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .cacheControl(CacheControl.noStore())
+                    .build();
+        }
+        String authority = authentication.getAuthorities().iterator().next().getAuthority();
+        if (authority == null || !authority.startsWith("ROLE_")) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .cacheControl(CacheControl.noStore())
+                    .build();
+        }
+        String role = authority.substring("ROLE_".length());
+        String wsToken = jwtService.generateWebSocketToken(
+                userId.toString(),
+                role,
+                details.jti(),
+                details.expiresAt());
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .body(Map.of("token", wsToken));
+    }
+
     @ExceptionHandler(BadCredentialsException.class)
     ResponseEntity<Map<String, String>> handleInvalidCredentials() {
         return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
                 .body(Map.of("error", INVALID_CREDENTIALS_MESSAGE));
+    }
+
+    // AD-03 (proposed — pending TL-01/TL-02 review): correct temporary password, change required.
+    @ExceptionHandler(StaffPasswordService.PasswordChangeRequiredException.class)
+    ResponseEntity<Map<String, String>> handlePasswordChangeRequired() {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                .body(Map.of("error", "Password change required", "code", "PASSWORD_CHANGE_REQUIRED"));
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)

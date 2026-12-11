@@ -30,6 +30,9 @@ public class JwtService {
     private static final String PRIVATE_KEY_PROPERTY = "medichannel.security.jwt.private-key-pem";
     private static final String PUBLIC_KEY_PROPERTY = "medichannel.security.jwt.public-key-pem";
     private static final String ROLE_CLAIM = "role";
+    public static final String PURPOSE_CLAIM = "purpose";
+    public static final String PURPOSE_WEBSOCKET = "ws";
+    public static final String SESSION_JTI_CLAIM = "sid";
     private static final int MAX_JWT_ID_LENGTH = 128;
     private static final SecureRandom JTI_RANDOM = new SecureRandom();
     private static final Set<String> CANONICAL_ROLES =
@@ -37,6 +40,10 @@ public class JwtService {
 
     private final JwtProperties properties;
     private final Clock clock;
+    private volatile RSAPrivateKey cachedPrivateKey;
+    private volatile String cachedPrivatePem;
+    private volatile RSAPublicKey cachedPublicKey;
+    private volatile String cachedPublicPem;
 
     public JwtService(JwtProperties properties) {
         this(properties, Clock.systemUTC());
@@ -48,17 +55,33 @@ public class JwtService {
     }
 
     public String generateToken(String subject) {
-        return generateTokenInternal(subject, null);
+        return generateTokenInternal(subject, null, null, null, null);
     }
 
     public String generateToken(String subject, String role) {
         if (!CANONICAL_ROLES.contains(role)) {
             throw new IllegalArgumentException("JWT role must be canonical");
         }
-        return generateTokenInternal(subject, role);
+        return generateTokenInternal(subject, role, null, null, null);
     }
 
-    private String generateTokenInternal(String subject, String role) {
+    public String generateWebSocketToken(
+            String subject,
+            String role,
+            String sessionJti,
+            Instant sessionExpiresAt) {
+        if (!CANONICAL_ROLES.contains(role)) {
+            throw new IllegalArgumentException("JWT role must be canonical");
+        }
+        return generateTokenInternal(subject, role, PURPOSE_WEBSOCKET, sessionJti, sessionExpiresAt);
+    }
+
+    private String generateTokenInternal(
+            String subject,
+            String role,
+            String purpose,
+            String sessionJti,
+            Instant customExpiry) {
         if (subject == null || subject.isBlank()) {
             throw new IllegalArgumentException("JWT subject must not be blank");
         }
@@ -67,6 +90,10 @@ public class JwtService {
         String audience = requiredValue(properties.getAudience(), "audience");
         Duration lifetime = requiredLifetime();
         Instant issuedAt = clock.instant();
+        Instant maxExpiry = issuedAt.plus(lifetime);
+        Instant expiresAt = (customExpiry != null && customExpiry.isAfter(issuedAt) && !customExpiry.isAfter(maxExpiry))
+                ? customExpiry
+                : maxExpiry;
 
         JWTClaimsSet.Builder claimsBuilder = new JWTClaimsSet.Builder()
                 .issuer(issuer)
@@ -74,9 +101,15 @@ public class JwtService {
                 .subject(subject)
                 .jwtID(generateJwtId())
                 .issueTime(Date.from(issuedAt))
-                .expirationTime(Date.from(issuedAt.plus(lifetime)));
+                .expirationTime(Date.from(expiresAt));
         if (role != null) {
             claimsBuilder.claim(ROLE_CLAIM, role);
+        }
+        if (purpose != null) {
+            claimsBuilder.claim(PURPOSE_CLAIM, purpose);
+        }
+        if (sessionJti != null && !sessionJti.isBlank()) {
+            claimsBuilder.claim(SESSION_JTI_CLAIM, sessionJti);
         }
         JWTClaimsSet claims = claimsBuilder.build();
         SignedJWT signedJwt = new SignedJWT(
@@ -132,14 +165,20 @@ public class JwtService {
     }
 
     private RSAPrivateKey loadPrivateKey() {
+        String pem = properties.getPrivateKeyPem();
+        if (cachedPrivateKey != null && Objects.equals(pem, cachedPrivatePem)) {
+            return cachedPrivateKey;
+        }
         byte[] keyBytes = decodePem(
-                properties.getPrivateKeyPem(),
+                pem,
                 "PRIVATE KEY",
                 PRIVATE_KEY_PROPERTY);
         try {
             var key = KeyFactory.getInstance("RSA")
                     .generatePrivate(new PKCS8EncodedKeySpec(keyBytes));
             if (key instanceof RSAPrivateKey rsaPrivateKey) {
+                cachedPrivatePem = pem;
+                cachedPrivateKey = rsaPrivateKey;
                 return rsaPrivateKey;
             }
             throw new IllegalStateException("Configured JWT private key is not an RSA key");
@@ -151,14 +190,20 @@ public class JwtService {
     }
 
     private RSAPublicKey loadPublicKey() {
+        String pem = properties.getPublicKeyPem();
+        if (cachedPublicKey != null && Objects.equals(pem, cachedPublicPem)) {
+            return cachedPublicKey;
+        }
         byte[] keyBytes = decodePem(
-                properties.getPublicKeyPem(),
+                pem,
                 "PUBLIC KEY",
                 PUBLIC_KEY_PROPERTY);
         try {
             var key = KeyFactory.getInstance("RSA")
                     .generatePublic(new X509EncodedKeySpec(keyBytes));
             if (key instanceof RSAPublicKey rsaPublicKey) {
+                cachedPublicPem = pem;
+                cachedPublicKey = rsaPublicKey;
                 return rsaPublicKey;
             }
             throw new IllegalStateException("Configured JWT public key is not an RSA key");

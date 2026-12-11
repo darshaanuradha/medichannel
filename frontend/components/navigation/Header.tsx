@@ -1,8 +1,16 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import type { CurrentUser } from "@/lib/auth-contract";
+import AppIcon from "@/components/common/AppIcon";
+import NotificationBell from "@/components/NotificationBell";
+import {
+    getUserDisplayName,
+    getUserInitials,
+    roleProfile,
+    type CurrentUser,
+} from "@/lib/auth-contract";
 import { submitAuthRequest } from "@/lib/auth-client";
 
 interface HeaderProps {
@@ -19,6 +27,8 @@ export default function Header({
     const router = useRouter();
     const [signingOut, setSigningOut] = useState(false);
     const [error, setError] = useState("");
+    const displayName = getUserDisplayName(user);
+    const profileHref = roleProfile[user.role];
 
     async function handleLogout() {
         setError("");
@@ -48,7 +58,8 @@ export default function Header({
                     onClick={onMenuClick}
                     aria-label="Toggle navigation"
                 >
-                    ☰
+                    <AppIcon name="menu" size={16} />
+                    <span>Menu</span>
                 </button>
 
                 <h1>{title}</h1>
@@ -57,45 +68,43 @@ export default function Header({
 
             <div className="topbar-actions">
 
-                <button
-                    className="notification-button"
-                    aria-label="Notifications"
+                <NotificationBell userId={user.userId} />
+
+                <Link
+                    href={profileHref}
+                    className="topbar-profile topbar-profile-link"
+                    aria-label={displayName ? `${displayName} profile` : `${user.role} profile`}
                 >
-                    <svg
-                        aria-hidden="true"
-                        viewBox="0 0 24 24"
-                        width="20"
-                        height="20"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="1.8"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                    >
-                        <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9" />
-                        <path d="M10 21h4" />
-                    </svg>
-                    <span className="notification-dot"></span>
-                </button>
 
-                <div className="topbar-profile">
-
-                    <div className="user-avatar">U</div>
-
-                    <div>
-                        <strong>User {user.userId}</strong>
-                        <span>{user.role}</span>
+                    <div className="user-avatar" aria-hidden="true">
+                        {displayName ? (
+                            getUserInitials(displayName)
+                        ) : (
+                            <AppIcon name="profile" size={17} />
+                        )}
                     </div>
 
-                </div>
+                    <div className="topbar-profile-meta">
+                        {displayName ? (
+                            <>
+                                <strong>{displayName}</strong>
+                                <span>{user.role}</span>
+                            </>
+                        ) : (
+                            <strong>{user.role}</strong>
+                        )}
+                    </div>
+
+                </Link>
 
                 <button
                     type="button"
-                    className="secondary-button"
+                    className="secondary-button topbar-logout-button"
                     onClick={() => void handleLogout()}
                     disabled={signingOut}
                 >
-                    {signingOut ? "Signing out..." : "Sign out"}
+                    <AppIcon name="logout" size={15} />
+                    <span>{signingOut ? "Signing out..." : "Sign out"}</span>
                 </button>
 
             </div>

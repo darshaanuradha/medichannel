@@ -60,6 +60,19 @@ function statusLabel(status: AppointmentStatus): string {
     return status.replace(/_/g, " ");
 }
 
+function statusTone(status: AppointmentStatus): "active" | "complete" | "attention" | "neutral" {
+    if (status === "IN_CONSULTATION") {
+        return "active";
+    }
+    if (status === "COMPLETED") {
+        return "complete";
+    }
+    if (status === "NO_SHOW" || status === "CANCELLED") {
+        return "attention";
+    }
+    return "neutral";
+}
+
 interface DoctorAppointmentsViewProps {
     sessionIdInput: string;
     selectedSessionId: number | null;
@@ -181,7 +194,9 @@ export function DoctorAppointmentsView({
                                             <h4>Appointment #{appointment.appointmentNumber}</h4>
                                             <p>Patient ID: {appointment.patientId}</p>
                                         </div>
-                                        <span className="booking-status">{statusLabel(appointment.status)}</span>
+                                        <span className={`booking-status queue-status-${statusTone(appointment.status)}`}>
+                                            {statusLabel(appointment.status)}
+                                        </span>
                                     </div>
                                     <dl className="booking-details">
                                         <div><dt>Session type</dt><dd>{appointment.sessionType}</dd></div>
