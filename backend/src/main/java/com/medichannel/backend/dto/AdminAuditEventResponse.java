@@ -2,12 +2,13 @@ package com.medichannel.backend.dto;
 
 import java.time.OffsetDateTime;
 
-/** AD-04 (proposed): one audit event. Ids are strings, like the account DTOs. IP is left out (TL-02). */
+/** One read-only audit event (FR-021): operational metadata + client IP only, never medical data. */
 public record AdminAuditEventResponse(
         String id,
         OffsetDateTime occurredAt,
         String actorId,
         String action,
         String targetType,
-        String targetId) {
+        String targetId,
+        String ipAddress) {
 }

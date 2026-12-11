@@ -271,4 +271,30 @@ describe("booking BFF routes", () => {
         expect(invalidRating.status).toBe(400);
         expect(fetchMock).toHaveBeenCalledTimes(2);
     });
+
+    it("forwards safe 409 messages for doctor/customer routes and uses generic 502 message", async () => {
+        const route = await loadRoute();
+        vi.stubGlobal("fetch", vi.fn<typeof fetch>()
+            .mockResolvedValueOnce(jsonResponse({ error: "No arrived patient is waiting to be called" }, 409))
+            .mockResolvedValueOnce(jsonResponse({ error: "Internal SQL error" }, 500)));
+
+        const conflict = await route.POST(
+            request("/api/v1/doctor/sessions/7/call-next", "POST", {
+                session: true,
+                csrf: true,
+                contentType: "application/json",
+                body: "{}",
+            }),
+            context(["doctor", "sessions", "7", "call-next"]),
+        );
+        expect(conflict.status).toBe(409);
+        expect(await conflict.json()).toEqual({ error: "No arrived patient is waiting to be called" });
+
+        const serverErr = await route.GET(
+            request("/api/v1/appointments/me", "GET", { session: true }),
+            context(["appointments", "me"]),
+        );
+        expect(serverErr.status).toBe(502);
+        expect(await serverErr.json()).toEqual({ error: "Service is temporarily unavailable" });
+    });
 });

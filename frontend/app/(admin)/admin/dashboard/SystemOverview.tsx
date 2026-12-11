@@ -77,8 +77,11 @@ export default function SystemOverview() {
                 <time dateTime={item.occurredAt}>{new Date(item.occurredAt).toLocaleString()}</time>
                 {" — "}
                 {auditActionLabel(item.action)}
-                {item.targetId ? ` on account #${item.targetId}` : ""}
+                {item.targetId
+                  ? ` on ${item.targetType ? item.targetType.toLowerCase() : "account"} #${item.targetId}`
+                  : ""}
                 {item.actorId ? ` by #${item.actorId}` : ""}
+                {item.ipAddress ? ` (${item.ipAddress})` : ""}
               </li>
             ))}
           </ul>

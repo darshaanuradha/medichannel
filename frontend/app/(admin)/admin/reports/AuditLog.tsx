@@ -4,6 +4,7 @@ import { FormEvent, useCallback, useEffect, useState } from "react";
 import { apiGet } from "@/lib/api";
 import {
   AUDIT_ACTIONS,
+  AUDIT_TARGET_TYPES,
   auditActionLabel,
   type AdminAuditEventPage,
 } from "@/lib/admin-audit";
@@ -21,12 +22,20 @@ const ID = /^[1-9]\d{0,18}$/;
 type Filters = {
   action: string;
   actorId: string;
+  targetType?: string;
   targetId: string;
   fromDate: string;
   toDate: string;
 };
 
-const EMPTY_FILTERS: Filters = { action: "", actorId: "", targetId: "", fromDate: "", toDate: "" };
+const EMPTY_FILTERS: Filters = {
+  action: "",
+  actorId: "",
+  targetType: "",
+  targetId: "",
+  fromDate: "",
+  toDate: "",
+};
 
 /** Builds the BFF query. Dates are local calendar days; "to" includes the whole day. */
 export function auditEventsEndpoint(filters: Filters, page: number): string | null {
@@ -39,7 +48,12 @@ export function auditEventsEndpoint(filters: Filters, page: number): string | nu
       query.set(key, value);
     }
   }
-  if (filters.targetId.trim()) query.set("targetType", "USER");
+  const resolvedTargetType = filters.targetType?.trim() ?? "";
+  if (resolvedTargetType) {
+    query.set("targetType", resolvedTargetType);
+  } else if (filters.targetType === undefined && filters.targetId.trim()) {
+    query.set("targetType", "USER");
+  }
 
   const from = filters.fromDate ? startOfLocalDay(filters.fromDate, 0) : null;
   const to = filters.toDate ? startOfLocalDay(filters.toDate, 1) : null;
@@ -176,7 +190,19 @@ export default function AuditLog() {
           />
         </label>
         <label className={styles.field}>
-          <span>On account #</span>
+          <span>Target type</span>
+          <select
+            value={draft.targetType ?? ""}
+            onChange={(event) => setDraft({ ...draft, targetType: event.target.value })}
+          >
+            <option value="">Any target</option>
+            {AUDIT_TARGET_TYPES.map((type) => (
+              <option key={type} value={type}>{type}</option>
+            ))}
+          </select>
+        </label>
+        <label className={styles.field}>
+          <span>Target #</span>
           <input
             inputMode="numeric"
             value={draft.targetId}
@@ -228,6 +254,7 @@ export default function AuditLog() {
                 <th scope="col">Action</th>
                 <th scope="col">By account</th>
                 <th scope="col">Target</th>
+                <th scope="col">IP Address</th>
               </tr>
             </thead>
             <tbody>
@@ -235,12 +262,13 @@ export default function AuditLog() {
                 <tr key={item.id}>
                   <td><time dateTime={item.occurredAt}>{formatTime(item.occurredAt)}</time></td>
                   <td>{auditActionLabel(item.action)}</td>
-                  <td>{item.actorId ? `#${item.actorId}` : "Deleted account"}</td>
+                  <td>{item.actorId ? `#${item.actorId}` : "—"}</td>
                   <td>
                     {item.targetId
                       ? `${item.targetType ? `${item.targetType} ` : ""}#${item.targetId}`
                       : "—"}
                   </td>
+                  <td>{item.ipAddress || "—"}</td>
                 </tr>
               ))}
             </tbody>

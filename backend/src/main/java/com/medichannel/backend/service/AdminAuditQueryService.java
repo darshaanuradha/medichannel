@@ -130,7 +130,8 @@ public class AdminAuditQueryService {
                 log.getUserId() == null ? null : String.valueOf(log.getUserId()),
                 log.getAction(),
                 log.getEntityType(),
-                log.getEntityId() == null ? null : String.valueOf(log.getEntityId()));
+                log.getEntityId() == null ? null : String.valueOf(log.getEntityId()),
+                log.getIpAddress() == null ? null : log.getIpAddress().getHostAddress());
     }
 
     public static final class InvalidAuditQueryException extends RuntimeException {

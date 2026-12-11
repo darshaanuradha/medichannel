@@ -64,7 +64,7 @@ class AdminAuditQueryServiceTest {
                 pageable.getValue());
         assertEquals(41, page.totalElements());
         assertEquals(3, page.totalPages());
-        assertEquals(new AdminAuditEventResponse("5", NOW_OFFSET, "1", "STAFF_PASSWORD_RESET", "USER", "10"),
+        assertEquals(new AdminAuditEventResponse("5", NOW_OFFSET, "1", "STAFF_PASSWORD_RESET", "USER", "10", "127.0.0.1"),
                 page.items().get(0));
     }
 
@@ -136,7 +136,7 @@ class AdminAuditQueryServiceTest {
     @Test
     void responseTypesCarryNoSensitiveFields() {
         List<String> forbidden = List.of(
-                "email", "password", "token", "hash", "hmac", "ciphertext", "ip", "note", "reason",
+                "email", "password", "token", "hash", "hmac", "ciphertext", "note", "reason",
                 "prescription", "message", "payload", "name");
         for (RecordComponent component : AdminAuditEventResponse.class.getRecordComponents()) {
             String field = component.getName().toLowerCase();
@@ -150,7 +150,7 @@ class AdminAuditQueryServiceTest {
             assertEquals(true, fieldType == long.class || fieldType == OffsetDateTime.class,
                     "AdminSystemOverviewResponse." + component.getName());
         }
-        assertEquals(List.of("id", "occurredAt", "actorId", "action", "targetType", "targetId"),
+        assertEquals(List.of("id", "occurredAt", "actorId", "action", "targetType", "targetId", "ipAddress"),
                 Arrays.stream(AdminAuditEventResponse.class.getRecordComponents())
                         .map(RecordComponent::getName).toList());
     }
@@ -162,6 +162,7 @@ class AdminAuditQueryServiceTest {
         log.setAction(action);
         log.setEntityType("USER");
         log.setEntityId(targetId);
+        log.setIpAddress(java.net.InetAddress.getByName("127.0.0.1"));
         set(log, "id", id);
         set(log, "createdAt", at);
         return log;

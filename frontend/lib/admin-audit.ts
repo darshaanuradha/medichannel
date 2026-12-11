@@ -33,8 +33,7 @@ export const AUDIT_ACTIONS = [
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 
-const ACTIONS = new Set<string>(AUDIT_ACTIONS);
-const ALLOWED_TARGET_TYPES = new Set([
+export const AUDIT_TARGET_TYPES = [
   "USER",
   "SESSION",
   "APPOINTMENT",
@@ -42,7 +41,10 @@ const ALLOWED_TARGET_TYPES = new Set([
   "PAYMENT",
   "NOTICE",
   "FEEDBACK",
-]);
+] as const;
+
+const ACTIONS = new Set<string>(AUDIT_ACTIONS);
+const ALLOWED_TARGET_TYPES = new Set<string>(AUDIT_TARGET_TYPES);
 const ID = /^[1-9]\d{0,18}$/;
 // ISO-8601 instant with an explicit offset, e.g. 2026-12-05T00:00:00Z or ...+05:30.
 const INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?(?:Z|[+-]\d{2}:\d{2})$/;
@@ -134,7 +136,7 @@ export function auditActionLabel(action: string): string {
   return (AUDIT_ACTION_LABELS as Record<string, string>)[action] ?? action;
 }
 
-/** One event as returned by the backend: operational metadata only. */
+/** One event as returned by the backend: operational metadata + client IP only. */
 export type AdminAuditEvent = {
   id: string;
   occurredAt: string;
@@ -142,6 +144,7 @@ export type AdminAuditEvent = {
   action: string;
   targetType: string | null;
   targetId: string | null;
+  ipAddress?: string | null;
 };
 
 export type AdminAuditEventPage = {

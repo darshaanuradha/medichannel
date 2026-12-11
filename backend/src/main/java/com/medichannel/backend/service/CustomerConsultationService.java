@@ -150,6 +150,7 @@ public class CustomerConsultationService {
                 entry.setAction("CONSULTATION_OPENED");
                 entry.setEntityType("CONSULTATION");
                 entry.setEntityId(consultation.getId());
+                entry.setIpAddress(com.medichannel.backend.security.ClientIpResolver.resolveCurrentRequestIp());
                 auditRepo.save(entry);
             }
         }

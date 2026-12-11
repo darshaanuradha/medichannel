@@ -2,13 +2,14 @@ package com.medichannel.backend.service;
 
 import com.medichannel.backend.entity.AuditLog;
 import com.medichannel.backend.repository.AuditLogRepository;
+import com.medichannel.backend.security.ClientIpResolver;
 import java.util.Objects;
 import org.springframework.stereotype.Component;
 
 /**
  * AD-04 (proposed): writes ADMIN account events to {@code audit_logs}. Callers run inside their
  * own transaction, so the event is committed or rolled back together with the change it records.
- * Only ids and the action name are stored.
+ * Only ids, action metadata, and client IP are stored.
  */
 @Component
 public class AdminAuditWriter {
@@ -27,6 +28,7 @@ public class AdminAuditWriter {
         auditLog.setAction(action.name());
         auditLog.setEntityType(AdminAuditAction.TARGET_USER);
         auditLog.setEntityId(targetUserId);
+        auditLog.setIpAddress(ClientIpResolver.resolveCurrentRequestIp());
         auditLogRepository.saveAndFlush(auditLog);
     }
 }

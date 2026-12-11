@@ -224,6 +224,16 @@ describe("audit query helpers", () => {
     expect(Date.parse(params.get("to")!) - Date.parse(params.get("from")!)).toBeGreaterThanOrEqual(23 * 3600_000);
     // The page's query must pass the BFF's own validation.
     expect(auditQuery(params)).not.toBeNull();
+
+    const sessionEndpoint = auditEventsEndpoint(
+      { action: "SESSION_CANCELLED", actorId: "", targetType: "SESSION", targetId: "12", fromDate: "", toDate: "" },
+      0,
+    );
+    expect(sessionEndpoint).not.toBeNull();
+    const sessionParams = new URL(`http://x${sessionEndpoint}`).searchParams;
+    expect(sessionParams.get("targetType")).toBe("SESSION");
+    expect(sessionParams.get("targetId")).toBe("12");
+    expect(auditQuery(sessionParams)).not.toBeNull();
   });
 
   it("refuses invalid ids and reversed dates before sending anything", () => {

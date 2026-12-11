@@ -119,6 +119,46 @@ class AuthenticationServiceTest {
     }
 
     @Test
+    void loginSuccessAndFailureRecordAuditLogsWithIpAddress() {
+        com.medichannel.backend.repository.AuditLogRepository auditRepo =
+                mock(com.medichannel.backend.repository.AuditLogRepository.class);
+        AuthenticationService auditedAuth = new AuthenticationService(
+                userRepository,
+                passwordEncoder,
+                emailHmacService,
+                jwtService,
+                auditRepo,
+                Clock.fixed(NOW, ZoneOffset.UTC));
+
+        org.springframework.mock.web.MockHttpServletRequest httpRequest =
+                new org.springframework.mock.web.MockHttpServletRequest();
+        httpRequest.setRemoteAddr("198.51.100.24");
+        org.springframework.web.context.request.RequestContextHolder.setRequestAttributes(
+                new org.springframework.web.context.request.ServletRequestAttributes(httpRequest));
+        try {
+            User user = user(AccountStatus.ACTIVE, false, "CUSTOMER", 0, null);
+            when(userRepository.findByEmailHmacForUpdate(EMAIL_HMAC)).thenReturn(Optional.of(user));
+            when(passwordEncoder.matches(PASSWORD, STORED_PASSWORD_HASH)).thenReturn(true, false);
+            when(jwtService.generateToken("42", "CUSTOMER")).thenReturn("synthetic.jwt");
+
+            auditedAuth.authenticate(new LoginRequest(EMAIL, PASSWORD));
+            assertThrows(BadCredentialsException.class,
+                    () -> auditedAuth.authenticate(new LoginRequest(EMAIL, PASSWORD)));
+
+            org.mockito.ArgumentCaptor<com.medichannel.backend.entity.AuditLog> captor =
+                    org.mockito.ArgumentCaptor.forClass(com.medichannel.backend.entity.AuditLog.class);
+            verify(auditRepo, org.mockito.Mockito.times(2)).saveAndFlush(captor.capture());
+
+            assertEquals("LOGIN_SUCCEEDED", captor.getAllValues().get(0).getAction());
+            assertEquals("198.51.100.24", captor.getAllValues().get(0).getIpAddress().getHostAddress());
+            assertEquals("LOGIN_FAILED", captor.getAllValues().get(1).getAction());
+            assertEquals("198.51.100.24", captor.getAllValues().get(1).getIpAddress().getHostAddress());
+        } finally {
+            org.springframework.web.context.request.RequestContextHolder.resetRequestAttributes();
+        }
+    }
+
+    @Test
     void expiredTemporaryPasswordIsRejectedAsInvalidCredentials() {
         User user = user(AccountStatus.ACTIVE, false, "DOCTOR", 0, null);
         when(user.isMustChangePassword()).thenReturn(true);
@@ -322,7 +362,8 @@ class AuthenticationServiceTest {
                 UserRepository.class,
                 PasswordEncoder.class,
                 EmailHmacService.class,
-                JwtService.class);
+                JwtService.class,
+                org.springframework.beans.factory.ObjectProvider.class);
 
         assertNotNull(productionConstructor.getAnnotation(Autowired.class));
         assertThrows(

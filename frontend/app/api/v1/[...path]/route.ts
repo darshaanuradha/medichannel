@@ -520,14 +520,28 @@ async function safeBookingFailure(
       }, 409);
     }
   }
+  const safeErrorForwardPrefixes = new Set([
+    "manager",
+    "doctor",
+    "appointments",
+    "sessions",
+    "notifications",
+  ]);
   if (
-    path[0] === "manager"
+    safeErrorForwardPrefixes.has(path[0] ?? "")
     && (backendResponse.status === 400
       || backendResponse.status === 404
       || backendResponse.status === 409)
   ) {
     const body: unknown = await backendResponse.clone().json().catch(() => null);
-    if (body && typeof body === "object" && "error" in body && typeof body.error === "string" && body.error.trim().length > 0) {
+    if (
+      body
+      && typeof body === "object"
+      && "error" in body
+      && typeof body.error === "string"
+      && body.error.trim().length > 0
+      && body.error.trim().length <= 240
+    ) {
       const sanitized: { error: string; fieldErrors?: Record<string, string> } = {
         error: body.error.trim(),
       };
@@ -539,7 +553,7 @@ async function safeBookingFailure(
       ) {
         const fieldErrors: Record<string, string> = {};
         for (const [k, v] of Object.entries(body.fieldErrors as Record<string, unknown>)) {
-          if (typeof v === "string" && v.trim().length > 0) {
+          if (typeof v === "string" && v.trim().length > 0 && v.trim().length <= 240) {
             fieldErrors[k] = v.trim();
           }
         }
@@ -549,6 +563,12 @@ async function safeBookingFailure(
       }
       return noStoreJson(sanitized, backendResponse.status);
     }
+  }
+  if (backendResponse.status >= 500 && path[0] !== "admin") {
+    return noStoreJson(
+      { error: "Service is temporarily unavailable" },
+      backendResponse.status === 503 ? 503 : 502,
+    );
   }
   return safeBackendFailure(backendResponse.status);
 }

@@ -77,7 +77,7 @@ class AdminAuditControllerSecurityTest {
         when(adminAuditQueryService.listEvents(anyInt(), anyInt(), any(), any(), any(), any(), any(), any()))
                 .thenReturn(new AdminAuditEventPageResponse(
                         List.of(new AdminAuditEventResponse(
-                                "5", OCCURRED_AT, "1", "STAFF_PASSWORD_RESET", "USER", "10")),
+                                "5", OCCURRED_AT, "1", "STAFF_PASSWORD_RESET", "USER", "10", "127.0.0.1")),
                         0, 20, 1, 1));
         when(adminAuditQueryService.overview())
                 .thenReturn(new AdminSystemOverviewResponse(OCCURRED_AT, 4, 1, 1, 2));
@@ -147,10 +147,10 @@ class AdminAuditControllerSecurityTest {
                 .andExpect(jsonPath("$.items[0].targetType").value("USER"))
                 .andExpect(jsonPath("$.items[0].targetId").value("10"))
                 .andExpect(jsonPath("$.items[0].occurredAt").exists())
-                .andExpect(jsonPath("$.items[0].ipAddress").doesNotExist())
+                .andExpect(jsonPath("$.items[0].ipAddress").value("127.0.0.1"))
                 .andExpect(jsonPath("$.items[0].email").doesNotExist())
                 .andExpect(jsonPath("$.items[0].payload").doesNotExist())
-                .andExpect(jsonPath("$.items[0].length()").value(6));
+                .andExpect(jsonPath("$.items[0].length()").value(7));
     }
 
     @Test

@@ -72,7 +72,7 @@ public class CrudTestService {
     public void delete(Long id) {
 
         if (!repository.existsById(id)) {
-            throw new RuntimeException("Record not found: " + id);
+            throw new com.medichannel.backend.exception.ResourceNotFoundException("Record not found");
         }
 
         repository.deleteById(id);

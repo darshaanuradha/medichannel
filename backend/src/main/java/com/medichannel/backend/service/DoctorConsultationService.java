@@ -201,6 +201,7 @@ public class DoctorConsultationService {
         entry.setAction("CONSULTATION_OPENED");
         entry.setEntityType("CONSULTATION");
         entry.setEntityId(consultationId);
+        entry.setIpAddress(com.medichannel.backend.security.ClientIpResolver.resolveCurrentRequestIp());
         auditLogs.save(entry);
     }
 
