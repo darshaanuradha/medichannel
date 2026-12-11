@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { apiGet, apiPost } from "@/lib/api";
-import styles from "./accounts.module.css";
 
 /*
  * AD-05 (proposed — pending TL-01 approval of the account API):
@@ -238,13 +237,13 @@ export default function AccountManager() {
     <>
       <section className="content-panel" aria-labelledby="create-account-heading">
         <h3 id="create-account-heading">Create staff account</h3>
-        <p className={styles.hint}>
+        <p className="staff-create-hint">
           Creates a DOCTOR or MANAGER login with a 24-hour temporary initial password that must
           be changed on first sign-in. Share it through a secure channel; it is never shown again.
         </p>
 
-        <form className={styles.form} onSubmit={(event) => void handleCreate(event)} noValidate>
-          <label className={styles.field}>
+        <form className="staff-create-form account-create-form" onSubmit={(event) => void handleCreate(event)} noValidate>
+          <label className="staff-create-field">
             <span>Email</span>
             <input
               type="email"
@@ -258,7 +257,7 @@ export default function AccountManager() {
             />
           </label>
 
-          <label className={styles.field}>
+          <label className="staff-create-field">
             <span>Initial password</span>
             <input
               type="password"
@@ -273,7 +272,7 @@ export default function AccountManager() {
             <small id="password-rule">At least 8 characters with a letter, a digit and a symbol.</small>
           </label>
 
-          <label className={styles.field}>
+          <label className="staff-create-field">
             <span>Role</span>
             <select
               value={newRole}
@@ -285,20 +284,20 @@ export default function AccountManager() {
             </select>
           </label>
 
-          <div className={styles.formActions}>
+          <div className="account-form-actions">
             <button type="submit" className="primary-button" disabled={creating}>
               {creating ? "Creating..." : "Create account"}
             </button>
           </div>
         </form>
 
-        {formError && <p id="create-account-error" className={styles.error} role="alert">{formError}</p>}
+        {formError && <p id="create-account-error" className="staff-create-alert staff-create-alert-error" role="alert">{formError}</p>}
       </section>
 
-      {message && <p className={styles.success} role="status">{message}</p>}
+      {message && <p className="staff-create-alert staff-create-alert-success" role="status">{message}</p>}
 
       {issuedPassword && (
-        <section className={styles.issued} aria-labelledby="issued-password-heading" role="status">
+        <section className="staff-code-panel" aria-labelledby="issued-password-heading" role="status">
           <h3 id="issued-password-heading">
             Temporary password for {issuedPassword.role} account #{issuedPassword.userId}
           </h3>
@@ -306,8 +305,8 @@ export default function AccountManager() {
             Give this to the staff member through a secure channel. It is shown only once, expires
             {" "}{formatExpiry(issuedPassword.expiresAt)}, and must be changed at first sign-in.
           </p>
-          <code className={styles.issuedValue}>{issuedPassword.temporaryPassword}</code>
-          <div className={styles.issuedActions}>
+          <code className="staff-code-value">{issuedPassword.temporaryPassword}</code>
+          <div className="staff-code-actions">
             <button
               type="button"
               className="secondary-button"
@@ -323,13 +322,13 @@ export default function AccountManager() {
       )}
 
       <section className="content-panel" aria-labelledby="accounts-heading" aria-busy={loading}>
-        <div className={styles.listHeader}>
+        <div className="staff-list-header">
           <h3 id="accounts-heading">
             Accounts{accounts ? ` (${accounts.totalElements})` : ""}
           </h3>
 
-          <form className={styles.filters} onSubmit={handleSearchSubmit}>
-            <label className={styles.field}>
+          <form className="account-filters" onSubmit={handleSearchSubmit}>
+            <label className="staff-create-field">
               <span>Search (ID, email, or role)</span>
               <input
                 type="search"
@@ -340,7 +339,7 @@ export default function AccountManager() {
               />
             </label>
 
-            <label className={styles.field}>
+            <label className="staff-create-field">
               <span>Role</span>
               <select
                 value={roleFilter}
@@ -352,7 +351,7 @@ export default function AccountManager() {
               </select>
             </label>
 
-            <label className={styles.field}>
+            <label className="staff-create-field">
               <span>Status</span>
               <select
                 value={activeFilter}
@@ -393,16 +392,16 @@ export default function AccountManager() {
           </form>
         </div>
 
-        {listError && <p className={styles.error} role="alert">{listError}</p>}
+        {listError && <p className="staff-create-alert staff-create-alert-error" role="alert">{listError}</p>}
 
         {loading ? (
-          <p className={styles.hint} role="status">Loading accounts...</p>
+          <p className="staff-list-state" role="status">Loading accounts...</p>
         ) : !accounts || accounts.items.length === 0 ? (
-          <p className={styles.hint}>{listError ? "" : "No accounts match these filters."}</p>
+          <p className="staff-list-state">{listError ? "" : "No accounts match these filters."}</p>
         ) : (
-          <div className={styles.tableWrap}>
-            <table className={styles.table}>
-              <caption className={styles.srOnly}>
+          <div className="staff-table-scroll">
+            <table className="staff-table">
+              <caption className="staff-table-caption">
                 Accounts, page {page + 1}{totalPages > 1 ? ` of ${totalPages}` : ""}
               </caption>
               <thead>
@@ -410,7 +409,7 @@ export default function AccountManager() {
                   <th scope="col">Account</th>
                   <th scope="col">Role</th>
                   <th scope="col">Status</th>
-                  <th scope="col"><span className={styles.srOnly}>Actions</span></th>
+                  <th scope="col">Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -419,14 +418,14 @@ export default function AccountManager() {
                     <td>#{account.userId}</td>
                     <td>{account.role}</td>
                     <td>
-                      <span className={account.active ? styles.active : styles.inactive}>
+                      <span className={account.active ? "account-status-active" : "account-status-inactive"}>
                         {account.active ? "Active" : "Inactive"}
                       </span>
                     </td>
-                    <td className={styles.actionCell}>
+                    <td>
                       <button
                         type="button"
-                        className={account.active ? styles.dangerButton : styles.plainButton}
+                        className={account.active ? "secondary-button account-action-danger" : "secondary-button"}
                         onClick={() => void handleStatusChange(account)}
                         disabled={busyAccountId !== null}
                         aria-label={`${account.active ? "Deactivate" : "Activate"} account #${account.userId}`}
@@ -438,7 +437,7 @@ export default function AccountManager() {
                       {RESETTABLE_ROLES.includes(account.role) && (
                         <button
                           type="button"
-                          className={styles.plainButton}
+                          className="secondary-button"
                           onClick={() => void handleResetPassword(account)}
                           disabled={busyAccountId !== null}
                           aria-label={`Reset password for account #${account.userId}`}
@@ -448,7 +447,7 @@ export default function AccountManager() {
                       )}
                       <button
                         type="button"
-                        className={styles.plainButton}
+                        className="secondary-button"
                         onClick={() => void handleUnlockAccount(account)}
                         disabled={busyAccountId !== null}
                         aria-label={`Unlock account #${account.userId}`}
@@ -464,7 +463,7 @@ export default function AccountManager() {
         )}
 
         {totalPages > 1 && (
-          <nav className={styles.pager} aria-label="Account pages">
+          <nav className="staff-pagination" aria-label="Account pages">
             <button
               type="button"
               className="secondary-button"

@@ -12,10 +12,9 @@ export default function AdminUsersTabs() {
     return (
         <>
             <div
-                className="booking-actions"
+                className="admin-users-tabs"
                 role="tablist"
                 aria-label="User management sections"
-                style={{ marginBottom: "18px" }}
             >
                 <button
                     type="button"
@@ -23,8 +22,8 @@ export default function AdminUsersTabs() {
                     aria-selected={activeTab === "accounts"}
                     className={
                         activeTab === "accounts"
-                            ? "booking-button booking-button-primary"
-                            : "booking-button"
+                            ? "admin-users-tab admin-users-tab-active"
+                            : "admin-users-tab"
                     }
                     onClick={() => setActiveTab("accounts")}
                 >
@@ -36,8 +35,8 @@ export default function AdminUsersTabs() {
                     aria-selected={activeTab === "activation-codes"}
                     className={
                         activeTab === "activation-codes"
-                            ? "booking-button booking-button-primary"
-                            : "booking-button"
+                            ? "admin-users-tab admin-users-tab-active"
+                            : "admin-users-tab"
                     }
                     onClick={() => setActiveTab("activation-codes")}
                 >

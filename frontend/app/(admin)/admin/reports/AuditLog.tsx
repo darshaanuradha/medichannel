@@ -8,7 +8,6 @@ import {
   auditActionLabel,
   type AdminAuditEventPage,
 } from "@/lib/admin-audit";
-import styles from "../users/accounts.module.css";
 
 /*
  * AD-04 (proposed — pending TL-01/TL-02 approval): read-only ADMIN audit log.
@@ -152,7 +151,7 @@ export default function AuditLog() {
 
   return (
     <section className="content-panel" aria-labelledby="audit-heading" aria-busy={loading}>
-      <div className={styles.listHeader}>
+      <div className="staff-list-header">
         <h3 id="audit-heading">
           Audit events{events ? ` (${events.totalElements})` : ""}
         </h3>
@@ -166,8 +165,8 @@ export default function AuditLog() {
         </button>
       </div>
 
-      <form className={styles.filters} onSubmit={applyFilters} aria-label="Audit filters" noValidate>
-        <label className={styles.field}>
+      <form className="account-filters" onSubmit={applyFilters} aria-label="Audit filters" noValidate>
+        <label className="staff-create-field">
           <span>Action</span>
           <select
             value={draft.action}
@@ -179,7 +178,7 @@ export default function AuditLog() {
             ))}
           </select>
         </label>
-        <label className={styles.field}>
+        <label className="staff-create-field">
           <span>By account #</span>
           <input
             inputMode="numeric"
@@ -189,7 +188,7 @@ export default function AuditLog() {
             aria-describedby={filterError ? "audit-filter-error" : undefined}
           />
         </label>
-        <label className={styles.field}>
+        <label className="staff-create-field">
           <span>Target type</span>
           <select
             value={draft.targetType ?? ""}
@@ -201,7 +200,7 @@ export default function AuditLog() {
             ))}
           </select>
         </label>
-        <label className={styles.field}>
+        <label className="staff-create-field">
           <span>Target #</span>
           <input
             inputMode="numeric"
@@ -211,7 +210,7 @@ export default function AuditLog() {
             aria-describedby={filterError ? "audit-filter-error" : undefined}
           />
         </label>
-        <label className={styles.field}>
+        <label className="staff-create-field">
           <span>From</span>
           <input
             type="date"
@@ -219,7 +218,7 @@ export default function AuditLog() {
             onChange={(event) => setDraft({ ...draft, fromDate: event.target.value })}
           />
         </label>
-        <label className={styles.field}>
+        <label className="staff-create-field">
           <span>To</span>
           <input
             type="date"
@@ -234,18 +233,18 @@ export default function AuditLog() {
       </form>
 
       {filterError && (
-        <p id="audit-filter-error" className={styles.error} role="alert">{filterError}</p>
+        <p id="audit-filter-error" className="staff-create-alert staff-create-alert-error" role="alert">{filterError}</p>
       )}
-      {error && <p className={styles.error} role="alert">{error}</p>}
+      {error && <p className="staff-create-alert staff-create-alert-error" role="alert">{error}</p>}
 
       {loading ? (
-        <p className={styles.hint} role="status">Loading audit events...</p>
+        <p className="staff-list-state" role="status">Loading audit events...</p>
       ) : !events || events.items.length === 0 ? (
-        <p className={styles.hint}>{error ? "" : "No audit events match these filters."}</p>
+        <p className="staff-list-state">{error ? "" : "No audit events match these filters."}</p>
       ) : (
-        <div className={styles.tableWrap}>
-          <table className={styles.table}>
-            <caption className={styles.srOnly}>
+        <div className="staff-table-scroll">
+          <table className="staff-table">
+            <caption className="staff-table-caption">
               Audit events, newest first, page {page + 1}{totalPages > 1 ? ` of ${totalPages}` : ""}
             </caption>
             <thead>
@@ -277,7 +276,7 @@ export default function AuditLog() {
       )}
 
       {totalPages > 1 && (
-        <nav className={styles.pager} aria-label="Audit event pages">
+        <nav className="staff-pagination" aria-label="Audit event pages">
           <button
             type="button"
             className="secondary-button"
