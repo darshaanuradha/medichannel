@@ -370,7 +370,9 @@ public class AppointmentService {
                                 appointment.getAppointmentNumber(),
                                 appointment.getAppointmentStatus(),
                                 appointment.getPaymentStatus(),
-                                appointment.getBookedAt(),
+                                appointment.getBookedAt() == null
+                                                ? null
+                                                : appointment.getBookedAt().atOffset(ZoneOffset.UTC),
                                 appointment,
                                 decryptedReason,
                                 nowServing,

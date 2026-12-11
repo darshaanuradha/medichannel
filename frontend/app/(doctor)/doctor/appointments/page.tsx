@@ -1,6 +1,6 @@
 "use client";
 
-import PageHeader from "@/components/common/PageHeader";
+import AppIcon from "@/components/common/AppIcon";
 import ConsultationPanel from "@/components/doctor/ConsultationPanel";
 import { apiGet, apiPost } from "@/lib/api";
 import {
@@ -9,7 +9,7 @@ import {
     type DoctorSession,
     type PageResponse,
 } from "@/lib/doctor-schedule";
-import { formatRoomLabel } from "@/lib/public-discovery";
+import { formatRoomLabel, formatSessionTime } from "@/lib/public-discovery";
 import { subscribeSessionQueue } from "@/lib/realtime-client";
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -20,6 +20,66 @@ const CONSULTED_STATUSES = ["IN_CONSULTATION", "COMPLETED"];
 
 function errorMessage(err: unknown, fallback: string): string {
     return err instanceof Error ? err.message : fallback;
+}
+
+function formatStatusLabel(status: string): string {
+    switch (status.toUpperCase()) {
+        case "IN_PROGRESS":
+            return "In Progress";
+        case "IN_CONSULTATION":
+            return "In Consultation";
+        case "NO_SHOW":
+            return "No-Show";
+        case "SCHEDULED":
+            return "Scheduled";
+        case "OPEN":
+            return "Open";
+        case "BOOKED":
+            return "Booked";
+        case "ARRIVED":
+            return "Arrived";
+        case "COMPLETED":
+            return "Completed";
+        case "CANCELLED":
+            return "Cancelled";
+        default:
+            return status.replace(/_/g, " ");
+    }
+}
+
+function statusBadgeTone(status: string): string {
+    switch (status.toUpperCase()) {
+        case "IN_PROGRESS":
+        case "IN_CONSULTATION":
+            return "doc-badge-live";
+        case "ARRIVED":
+        case "COMPLETED":
+        case "PAID":
+            return "doc-badge-success";
+        case "SCHEDULED":
+        case "OPEN":
+        case "BOOKED":
+            return "doc-badge-navy";
+        case "PENDING":
+            return "doc-badge-warning";
+        case "NO_SHOW":
+        case "CANCELLED":
+        case "FAILED":
+            return "doc-badge-danger";
+        default:
+            return "doc-badge-muted";
+    }
+}
+
+function formatPaymentLabel(status: string): string {
+    if (!status) return "—";
+    const normalized = status.replace(/_/g, " ").toLowerCase();
+    return normalized.charAt(0).toUpperCase() + normalized.slice(1);
+}
+
+function shortBookingRef(reference: string): string {
+    if (!reference) return "—";
+    return reference.length > 12 ? `${reference.slice(0, 8).toUpperCase()}…` : reference;
 }
 
 export default function DoctorAppointmentsPage() {
@@ -156,6 +216,16 @@ export default function DoctorAppointmentsPage() {
         return appointment.status.toUpperCase() === "BOOKED";
     }
 
+    const activeSessionsCount = sessions
+        ? sessions.content.filter((s) => s.status.toUpperCase() === "IN_PROGRESS").length
+        : 0;
+    const scheduledSessionsCount = sessions
+        ? sessions.content.filter((s) => {
+            const st = s.status.toUpperCase();
+            return st === "SCHEDULED" || st === "OPEN";
+        }).length
+        : 0;
+
     const waitingCountInSelected = selected && appointments
         ? appointments.content.filter((a) => {
             const st = a.status.toUpperCase();
@@ -163,265 +233,466 @@ export default function DoctorAppointmentsPage() {
         }).length
         : 0;
 
+    const activeConsultationInSelected = selected && appointments
+        ? appointments.content.find((a) => a.status.toUpperCase() === "IN_CONSULTATION") ?? null
+        : null;
+
     return (
-        <>
-            <PageHeader
-                title="Appointments"
-                description="Your sessions, the queue and the appointments booked into them."
-            />
+        <div className="doc-workspace">
+            {/* Clinical Header Banner */}
+            <section className="doc-hero" aria-label="Doctor appointments overview">
+                <div className="doc-hero-copy">
+                    <span className="doc-hero-kicker">Doctor Portal · Live Clinic Queue</span>
+                    <h2>Appointments &amp; Consultations</h2>
+                    <p>
+                        Manage your assigned sessions, call the next patient in queue, record
+                        encrypted consultation notes, and chat in online visits.
+                    </p>
+                </div>
 
-            <div className="content-panel">
-                <h3>My Sessions</h3>
+                <div className="doc-hero-stats">
+                    <div className="doc-hero-stat">
+                        <span className="doc-hero-stat-label">Assigned</span>
+                        <strong className="tabular-nums">
+                            {sessions ? sessions.totalElements : "—"}
+                        </strong>
+                    </div>
+                    <div className="doc-hero-stat doc-hero-stat-live">
+                        <span className="doc-hero-stat-label">In Progress</span>
+                        <strong className="tabular-nums">
+                            {sessions ? activeSessionsCount : "—"}
+                        </strong>
+                    </div>
+                    <div className="doc-hero-stat">
+                        <span className="doc-hero-stat-label">Scheduled</span>
+                        <strong className="tabular-nums">
+                            {sessions ? scheduledSessionsCount : "—"}
+                        </strong>
+                    </div>
+                </div>
+            </section>
 
-                {sessionsError && <p role="alert" style={{ color: "#b91c1c" }}>{sessionsError}</p>}
-                {!sessions && !sessionsError && <p role="status">Loading sessions...</p>}
+            {/* My Sessions Card */}
+            <section className="doc-card" aria-labelledby="doctor-sessions-heading">
+                <div className="doc-card-head">
+                    <div>
+                        <span className="doc-card-kicker">Assigned Schedule</span>
+                        <h3 id="doctor-sessions-heading">My Sessions</h3>
+                    </div>
+                    {sessions && (
+                        <span className="doc-count-pill tabular-nums">
+                            {sessions.totalElements} session{sessions.totalElements === 1 ? "" : "s"}
+                        </span>
+                    )}
+                </div>
+
+                {sessionsError && (
+                    <div className="doc-alert doc-alert-danger" role="alert">
+                        <AppIcon name="alert-triangle" size={16} />
+                        <span>{sessionsError}</span>
+                    </div>
+                )}
+
+                {!sessions && !sessionsError && (
+                    <p className="doc-status-msg" role="status">Loading sessions...</p>
+                )}
 
                 {sessions && sessions.content.length === 0 && (
-                    <p style={{ color: "#64748b" }}>No sessions are assigned to you yet.</p>
+                    <div className="doc-empty">
+                        <AppIcon name="calendar" size={20} />
+                        <p>No sessions are assigned to you yet.</p>
+                    </div>
                 )}
 
                 {sessions && sessions.content.length > 0 && (
                     <>
-                        <div className="table-scroll">
-                        <table>
-                            <caption>Sessions assigned to you</caption>
-                            <thead>
-                                <tr>
-                                    <th scope="col">Date</th>
-                                    <th scope="col">Start</th>
-                                    <th scope="col" className="optional-column">Type / Room</th>
-                                    <th scope="col" className="optional-column">Capacity</th>
-                                    <th scope="col">Status</th>
-                                    <th scope="col">Actions</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {sessions.content.map((session) => (
-                                    <tr key={session.id}>
-                                        <td>{session.sessionDate}</td>
-                                        <td>
-                                            {session.startTime}
-                                            {session.delayMinutes && session.delayMinutes > 0
-                                                ? ` (+${session.delayMinutes}m)`
-                                                : ""}
-                                        </td>
-                                        <td className="optional-column">
-                                            {session.sessionType}
-                                            {session.roomNumber ? ` · ${formatRoomLabel(session.roomNumber)}` : ""}
-                                        </td>
-                                        <td className="optional-column">{session.maxPatients}</td>
-                                        <td>{session.status}</td>
-                                        <td>
-                                            <div className="row-actions">
-                                            <button
-                                                type="button"
-                                                aria-pressed={selectedId === session.id}
-                                                onClick={() => selectSession(session)}
-                                            >
-                                                View appointments
-                                            </button>
-                                            {(session.status.toUpperCase() === "SCHEDULED" || session.status.toUpperCase() === "OPEN") && (
-                                                <button
-                                                    type="button"
-                                                    disabled={busy}
-                                                    onClick={() => runQueueAction(session.id, "/start")}
-                                                >
-                                                    Start session
-                                                </button>
-                                            )}
-                                            {session.status.toUpperCase() === "IN_PROGRESS" && (
-                                                confirmEndSessionId === session.id ? (
-                                                    <>
-                                                        <button
-                                                            type="button"
-                                                            disabled={busy}
-                                                            onClick={() => {
-                                                                setConfirmEndSessionId(null);
-                                                                void runQueueAction(session.id, "/end");
-                                                            }}
-                                                        >
-                                                            Confirm end
-                                                        </button>
-                                                        <button
-                                                            type="button"
-                                                            disabled={busy}
-                                                            onClick={() => setConfirmEndSessionId(null)}
-                                                        >
-                                                            Cancel
-                                                        </button>
-                                                    </>
-                                                ) : (
-                                                    <button
-                                                        type="button"
-                                                        disabled={busy}
-                                                        onClick={() => setConfirmEndSessionId(session.id)}
-                                                    >
-                                                        End session
-                                                    </button>
-                                                )
-                                            )}
-                                            </div>
-                                        </td>
+                        <div className="doc-table-wrap">
+                            <table className="doc-table">
+                                <caption className="sr-only">Sessions assigned to you</caption>
+                                <thead>
+                                    <tr>
+                                        <th scope="col">Date</th>
+                                        <th scope="col">Start Time</th>
+                                        <th scope="col" className="optional-column">Mode &amp; Room</th>
+                                        <th scope="col" className="optional-column">Capacity</th>
+                                        <th scope="col">Status</th>
+                                        <th scope="col">Actions</th>
                                     </tr>
-                                ))}
-                            </tbody>
-                        </table>
+                                </thead>
+                                <tbody>
+                                    {sessions.content.map((session) => {
+                                        const isSelected = selectedId === session.id;
+                                        const isOnlineSession = session.sessionType.toUpperCase() === "ONLINE";
+                                        const sessionStatus = session.status.toUpperCase();
+                                        return (
+                                            <tr
+                                                key={session.id}
+                                                className={isSelected ? "doc-row-selected" : undefined}
+                                            >
+                                                <td className="doc-cell-date tabular-nums">
+                                                    {session.sessionDate}
+                                                </td>
+                                                <td className="tabular-nums">
+                                                    <div className="doc-time-cell">
+                                                        <strong>{formatSessionTime(session.startTime)}</strong>
+                                                        {session.delayMinutes && session.delayMinutes > 0 ? (
+                                                            <span className="doc-delay-pill">
+                                                                +{session.delayMinutes}m delay
+                                                            </span>
+                                                        ) : null}
+                                                    </div>
+                                                </td>
+                                                <td className="optional-column">
+                                                    <span className={`doc-mode-pill ${isOnlineSession ? "doc-mode-online" : "doc-mode-physical"}`}>
+                                                        <AppIcon name={isOnlineSession ? "video" : "building"} size={13} />
+                                                        <span>
+                                                            {isOnlineSession ? "Online" : "In-Clinic"}
+                                                            {!isOnlineSession && session.roomNumber
+                                                                ? ` · ${formatRoomLabel(session.roomNumber)}`
+                                                                : ""}
+                                                        </span>
+                                                    </span>
+                                                </td>
+                                                <td className="optional-column tabular-nums">
+                                                    <span className="doc-capacity-pill">
+                                                        {session.maxPatients} slots
+                                                    </span>
+                                                </td>
+                                                <td>
+                                                    <span className={`doc-badge ${statusBadgeTone(session.status)}`}>
+                                                        {sessionStatus === "IN_PROGRESS" && (
+                                                            <span className="doc-live-dot" aria-hidden="true" />
+                                                        )}
+                                                        <span>{formatStatusLabel(session.status)}</span>
+                                                    </span>
+                                                </td>
+                                                <td>
+                                                    <div className="doc-btn-group">
+                                                        <button
+                                                            type="button"
+                                                            className={isSelected ? "doc-btn doc-btn-primary" : "doc-btn doc-btn-outline"}
+                                                            aria-pressed={isSelected}
+                                                            onClick={() => selectSession(session)}
+                                                        >
+                                                            <AppIcon name="appointments" size={14} />
+                                                            <span>{isSelected ? "Viewing" : "View appointments"}</span>
+                                                        </button>
+
+                                                        {(sessionStatus === "SCHEDULED" || sessionStatus === "OPEN") && (
+                                                            <button
+                                                                type="button"
+                                                                className="doc-btn doc-btn-teal"
+                                                                disabled={busy}
+                                                                onClick={() => runQueueAction(session.id, "/start")}
+                                                            >
+                                                                <AppIcon name="play" size={13} />
+                                                                <span>Start session</span>
+                                                            </button>
+                                                        )}
+
+                                                        {sessionStatus === "IN_PROGRESS" && (
+                                                            confirmEndSessionId === session.id ? (
+                                                                <>
+                                                                    <button
+                                                                        type="button"
+                                                                        className="doc-btn doc-btn-danger"
+                                                                        disabled={busy}
+                                                                        onClick={() => {
+                                                                            setConfirmEndSessionId(null);
+                                                                            void runQueueAction(session.id, "/end");
+                                                                        }}
+                                                                    >
+                                                                        Confirm end
+                                                                    </button>
+                                                                    <button
+                                                                        type="button"
+                                                                        className="doc-btn doc-btn-ghost"
+                                                                        disabled={busy}
+                                                                        onClick={() => setConfirmEndSessionId(null)}
+                                                                    >
+                                                                        Cancel
+                                                                    </button>
+                                                                </>
+                                                            ) : (
+                                                                <button
+                                                                    type="button"
+                                                                    className="doc-btn doc-btn-danger-outline"
+                                                                    disabled={busy}
+                                                                    onClick={() => setConfirmEndSessionId(session.id)}
+                                                                >
+                                                                    <AppIcon name="square" size={12} />
+                                                                    <span>End session</span>
+                                                                </button>
+                                                            )
+                                                        )}
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        );
+                                    })}
+                                </tbody>
+                            </table>
                         </div>
+
                         {confirmEndSessionId !== null && (
-                            <p role="status" style={{ color: "#92400e", fontSize: "14px", marginTop: "8px" }}>
-                                Ending a session marks any remaining waiting patients
-                                {selectedId === confirmEndSessionId && waitingCountInSelected > 0
-                                    ? ` (${waitingCountInSelected} still waiting)`
-                                    : ""}
-                                {" "}as NO_SHOW and closes the clinic session. Click &ldquo;Confirm end&rdquo; to proceed.
-                            </p>
+                            <div className="doc-alert doc-alert-warning" role="status">
+                                <AppIcon name="alert-triangle" size={16} />
+                                <span>
+                                    Ending a session marks any remaining waiting patients
+                                    {selectedId === confirmEndSessionId && waitingCountInSelected > 0
+                                        ? ` (${waitingCountInSelected} still waiting)`
+                                        : ""}
+                                    {" "}as No-Show and closes the clinic session. Click{" "}
+                                    <strong>Confirm end</strong> to proceed.
+                                </span>
+                            </div>
                         )}
+
                         {sessions.totalPages > 1 && (
-                            <div className="row-actions" style={{ marginTop: "12px", alignItems: "center" }}>
+                            <div className="doc-pagination">
                                 <button
                                     type="button"
+                                    className="doc-btn doc-btn-outline"
                                     disabled={sessionPage === 0}
                                     onClick={() => setSessionPage((prev) => Math.max(0, prev - 1))}
                                 >
-                                    Previous
+                                    <AppIcon name="arrow-left" size={14} />
+                                    <span>Previous</span>
                                 </button>
-                                <span style={{ color: "#64748b", fontSize: "14px" }}>
-                                    Page {sessionPage + 1} of {sessions.totalPages} ({sessions.totalElements} sessions)
+                                <span className="doc-pagination-info tabular-nums">
+                                    Page <strong>{sessionPage + 1}</strong> of {sessions.totalPages} ({sessions.totalElements} sessions)
                                 </span>
                                 <button
                                     type="button"
+                                    className="doc-btn doc-btn-outline"
                                     disabled={sessionPage + 1 >= sessions.totalPages}
                                     onClick={() => setSessionPage((prev) => prev + 1)}
                                 >
-                                    Next
+                                    <span>Next</span>
+                                    <AppIcon name="arrow-right" size={14} />
                                 </button>
                             </div>
                         )}
                     </>
                 )}
-            </div>
+            </section>
 
+            {/* Selected Session Queue & Appointments */}
             {selected && (
-                <div className="content-panel">
-                    <h3>
-                        Appointments on {selected.sessionDate} at {selected.startTime} ·{" "}
-                        {selected.sessionType.toUpperCase() === "ONLINE" ? "Online" : "In-Clinic"}
-                    </h3>
-                    <p style={{ color: "#64748b" }}>
-                        Session status: {selected.status}
-                        {selected.status.toUpperCase() !== "SCHEDULED" && selected.status.toUpperCase() !== "OPEN" && (
-                            <> · Current number: {selected.currentAppointmentNumber || "none yet"}</>
-                        )}
-                    </p>
+                <section className="doc-card" aria-labelledby="selected-session-heading">
+                    <div className="doc-queue-bar">
+                        <div className="doc-queue-info">
+                            <span className="doc-card-kicker">Selected Session Queue</span>
+                            <h3 id="selected-session-heading">
+                                {selected.sessionDate} · {formatSessionTime(selected.startTime)} ·{" "}
+                                {selected.sessionType.toUpperCase() === "ONLINE"
+                                    ? "Online Video"
+                                    : selected.roomNumber
+                                        ? `In-Clinic (${formatRoomLabel(selected.roomNumber)})`
+                                        : "In-Clinic"}
+                            </h3>
+                            <div className="doc-queue-chips">
+                                <span className={`doc-badge ${statusBadgeTone(selected.status)}`}>
+                                    {selected.status.toUpperCase() === "IN_PROGRESS" && (
+                                        <span className="doc-live-dot" aria-hidden="true" />
+                                    )}
+                                    <span>{formatStatusLabel(selected.status)}</span>
+                                </span>
+                                {selected.status.toUpperCase() !== "SCHEDULED"
+                                    && selected.status.toUpperCase() !== "OPEN" && (
+                                    <span className="doc-meta-pill tabular-nums">
+                                        Now serving:{" "}
+                                        <strong>
+                                            {selected.currentAppointmentNumber
+                                                ? `#${selected.currentAppointmentNumber}`
+                                                : "None yet"}
+                                        </strong>
+                                    </span>
+                                )}
+                                {appointments && (
+                                    <span className="doc-meta-pill tabular-nums">
+                                        Waiting: <strong>{waitingCountInSelected}</strong>
+                                    </span>
+                                )}
+                            </div>
+                        </div>
 
-                    {selected.status.toUpperCase() === "IN_PROGRESS" && (
-                        <button
-                            type="button"
-                            disabled={busy}
-                            onClick={() => runQueueAction(selected.id, "/call-next")}
-                        >
-                            Call next patient
-                        </button>
+                        {selected.status.toUpperCase() === "IN_PROGRESS" && (
+                            <div className="doc-queue-cta">
+                                <button
+                                    type="button"
+                                    className="doc-btn doc-btn-primary doc-btn-lg"
+                                    disabled={busy}
+                                    onClick={() => runQueueAction(selected.id, "/call-next")}
+                                >
+                                    <AppIcon name="users" size={16} />
+                                    <span>Call next patient</span>
+                                </button>
+                                {activeConsultationInSelected && (
+                                    <span className="doc-queue-hint">
+                                        Finish #{activeConsultationInSelected.appointmentNumber} ({activeConsultationInSelected.patientName ?? "current patient"}) before calling next
+                                    </span>
+                                )}
+                            </div>
+                        )}
+                    </div>
+
+                    {actionError && (
+                        <div className="doc-alert doc-alert-warning" role="alert">
+                            <AppIcon name="alert-triangle" size={16} />
+                            <span>{actionError}</span>
+                        </div>
                     )}
 
-                    {actionError && <p role="alert" style={{ color: "#b91c1c" }}>{actionError}</p>}
-                    {loadingAppointments && <p role="status">Loading appointments...</p>}
+                    {loadingAppointments && (
+                        <p className="doc-status-msg" role="status">Loading appointments...</p>
+                    )}
+
                     {appointmentsError && (
-                        <p role="alert" style={{ color: "#b91c1c" }}>{appointmentsError}</p>
+                        <div className="doc-alert doc-alert-danger" role="alert">
+                            <AppIcon name="alert-triangle" size={16} />
+                            <span>{appointmentsError}</span>
+                        </div>
                     )}
 
                     {appointments && appointments.content.length === 0 && (
-                        <p style={{ color: "#64748b" }}>No appointments are booked in this session.</p>
+                        <div className="doc-empty">
+                            <AppIcon name="appointments" size={20} />
+                            <p>No appointments are booked in this session yet.</p>
+                        </div>
                     )}
 
                     {appointments && appointments.content.length > 0 && (
                         <>
-                            <div className="table-scroll">
-                            <table>
-                                <caption>Appointments in the selected session</caption>
-                                <thead>
-                                    <tr>
-                                        <th scope="col">Number</th>
-                                        <th scope="col">Patient</th>
-                                        <th scope="col" className="optional-column">Reason for visit</th>
-                                        <th scope="col" className="optional-column">Booking reference</th>
-                                        <th scope="col">Status</th>
-                                        <th scope="col" className="optional-column">Payment</th>
-                                        <th scope="col">Actions</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {appointments.content.map((appointment) => (
-                                        <tr key={appointment.id}>
-                                            <td>{appointment.appointmentNumber}</td>
-                                            <td>{appointment.patientName ?? "Patient"}</td>
-                                            <td className="optional-column">{appointment.reason || "—"}</td>
-                                            <td className="optional-column">{appointment.bookingReference}</td>
-                                            <td>{appointment.status}</td>
-                                            <td className="optional-column">{appointment.paymentStatus}</td>
-                                            <td>
-                                                <div className="row-actions">
-                                                {selected.sessionType.toUpperCase() === "PHYSICAL"
-                                                    && appointment.status.toUpperCase() === "BOOKED"
-                                                    && selected.status.toUpperCase() !== "COMPLETED"
-                                                    && selected.status.toUpperCase() !== "CANCELLED" && (
-                                                    <button
-                                                        type="button"
-                                                        disabled={busy}
-                                                        onClick={() => runQueueAction(
-                                                            selected.id,
-                                                            `/appointments/${appointment.id}/arrive`,
-                                                        )}
-                                                    >
-                                                        Mark arrived
-                                                    </button>
-                                                )}
-                                                {CONSULTED_STATUSES.includes(appointment.status.toUpperCase()) && (
-                                                    <button
-                                                        type="button"
-                                                        aria-pressed={openConsultationId === appointment.id}
-                                                        onClick={() => setOpenConsultationId(
-                                                            openConsultationId === appointment.id
-                                                                ? null
-                                                                : appointment.id,
-                                                        )}
-                                                    >
-                                                        Consultation
-                                                    </button>
-                                                )}
-                                                {isCurrentPatient(appointment, selected) && (
-                                                    <button
-                                                        type="button"
-                                                        disabled={busy}
-                                                        onClick={() => runQueueAction(
-                                                            selected.id,
-                                                            `/appointments/${appointment.id}/complete`,
-                                                        )}
-                                                    >
-                                                        Complete
-                                                    </button>
-                                                )}
-                                                {canMarkNoShow(appointment, selected) && (
-                                                    <button
-                                                        type="button"
-                                                        disabled={busy}
-                                                        onClick={() => runQueueAction(
-                                                            selected.id,
-                                                            `/appointments/${appointment.id}/no-show`,
-                                                        )}
-                                                    >
-                                                        No-show
-                                                    </button>
-                                                )}
-                                                </div>
-                                            </td>
+                            <div className="doc-table-wrap">
+                                <table className="doc-table">
+                                    <caption className="sr-only">Appointments in the selected session</caption>
+                                    <thead>
+                                        <tr>
+                                            <th scope="col">Token</th>
+                                            <th scope="col">Patient &amp; Reason</th>
+                                            <th scope="col" className="optional-column">Reference</th>
+                                            <th scope="col">Status</th>
+                                            <th scope="col" className="optional-column">Payment</th>
+                                            <th scope="col">Actions</th>
                                         </tr>
-                                    ))}
-                                </tbody>
-                            </table>
+                                    </thead>
+                                    <tbody>
+                                        {appointments.content.map((appointment) => {
+                                            const isInConsult = appointment.status.toUpperCase() === "IN_CONSULTATION";
+                                            const isConsultOpen = openConsultationId === appointment.id;
+                                            return (
+                                                <tr
+                                                    key={appointment.id}
+                                                    className={isConsultOpen ? "doc-row-selected" : undefined}
+                                                >
+                                                    <td>
+                                                        <span className={`doc-token-pill tabular-nums ${isInConsult ? "doc-token-live" : ""}`}>
+                                                            #{appointment.appointmentNumber}
+                                                        </span>
+                                                    </td>
+                                                    <td>
+                                                        <div className="doc-patient-cell">
+                                                            <strong>{appointment.patientName ?? "Patient"}</strong>
+                                                            <p className="doc-reason-text">
+                                                                {appointment.reason || "No visit reason provided"}
+                                                            </p>
+                                                        </div>
+                                                    </td>
+                                                    <td className="optional-column">
+                                                        <span
+                                                            className="doc-ref-code"
+                                                            title={appointment.bookingReference}
+                                                        >
+                                                            {shortBookingRef(appointment.bookingReference)}
+                                                        </span>
+                                                    </td>
+                                                    <td>
+                                                        <span className={`doc-badge ${statusBadgeTone(appointment.status)}`}>
+                                                            {isInConsult && (
+                                                                <span className="doc-live-dot" aria-hidden="true" />
+                                                            )}
+                                                            <span>{formatStatusLabel(appointment.status)}</span>
+                                                        </span>
+                                                    </td>
+                                                    <td className="optional-column">
+                                                        <span className={`doc-badge ${statusBadgeTone(appointment.paymentStatus)}`}>
+                                                            {formatPaymentLabel(appointment.paymentStatus)}
+                                                        </span>
+                                                    </td>
+                                                    <td>
+                                                        <div className="doc-btn-group">
+                                                            {selected.sessionType.toUpperCase() === "PHYSICAL"
+                                                                && appointment.status.toUpperCase() === "BOOKED"
+                                                                && selected.status.toUpperCase() !== "COMPLETED"
+                                                                && selected.status.toUpperCase() !== "CANCELLED" && (
+                                                                <button
+                                                                    type="button"
+                                                                    className="doc-btn doc-btn-outline"
+                                                                    disabled={busy}
+                                                                    onClick={() => runQueueAction(
+                                                                        selected.id,
+                                                                        `/appointments/${appointment.id}/arrive`,
+                                                                    )}
+                                                                >
+                                                                    <AppIcon name="badge-check" size={14} />
+                                                                    <span>Mark arrived</span>
+                                                                </button>
+                                                            )}
+
+                                                            {CONSULTED_STATUSES.includes(appointment.status.toUpperCase()) && (
+                                                                <button
+                                                                    type="button"
+                                                                    className={isConsultOpen ? "doc-btn doc-btn-primary" : "doc-btn doc-btn-outline"}
+                                                                    aria-pressed={isConsultOpen}
+                                                                    onClick={() => setOpenConsultationId(
+                                                                        isConsultOpen ? null : appointment.id,
+                                                                    )}
+                                                                >
+                                                                    <AppIcon name="file-text" size={14} />
+                                                                    <span>{isConsultOpen ? "Hide notes" : "Consultation"}</span>
+                                                                </button>
+                                                            )}
+
+                                                            {isCurrentPatient(appointment, selected) && (
+                                                                <button
+                                                                    type="button"
+                                                                    className="doc-btn doc-btn-teal"
+                                                                    disabled={busy}
+                                                                    onClick={() => runQueueAction(
+                                                                        selected.id,
+                                                                        `/appointments/${appointment.id}/complete`,
+                                                                    )}
+                                                                >
+                                                                    <AppIcon name="check-circle" size={14} />
+                                                                    <span>Complete</span>
+                                                                </button>
+                                                            )}
+
+                                                            {canMarkNoShow(appointment, selected) && (
+                                                                <button
+                                                                    type="button"
+                                                                    className="doc-btn doc-btn-danger-outline"
+                                                                    disabled={busy}
+                                                                    onClick={() => runQueueAction(
+                                                                        selected.id,
+                                                                        `/appointments/${appointment.id}/no-show`,
+                                                                    )}
+                                                                >
+                                                                    <span>No-show</span>
+                                                                </button>
+                                                            )}
+                                                        </div>
+                                                    </td>
+                                                </tr>
+                                            );
+                                        })}
+                                    </tbody>
+                                </table>
                             </div>
+
                             {appointments.totalElements > appointments.content.length && (
-                                <p style={{ color: "#64748b", fontSize: "14px" }}>
+                                <p className="doc-table-foot tabular-nums">
                                     Showing {appointments.content.length} of {appointments.totalElements} appointments.
                                 </p>
                             )}
@@ -440,11 +711,12 @@ export default function DoctorAppointmentsPage() {
                                 canSendMessages={appointment.status.toUpperCase() === "IN_CONSULTATION"}
                                 patientName={appointment.patientName}
                                 patientReason={appointment.reason}
+                                onClose={() => setOpenConsultationId(null)}
                             />
                         );
                     })()}
-                </div>
+                </section>
             )}
-        </>
+        </div>
     );
 }

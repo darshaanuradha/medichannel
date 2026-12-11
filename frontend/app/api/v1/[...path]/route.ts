@@ -163,7 +163,7 @@ async function forward(
         backendResponse,
         path,
       );
-      if (backendResponse.status === 401) {
+      if (backendResponse.status === 401 && !isManagerRoute) {
         clearSessionCookie(response);
       }
       return response;

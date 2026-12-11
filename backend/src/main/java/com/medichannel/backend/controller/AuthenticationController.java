@@ -7,6 +7,7 @@ import com.medichannel.backend.dto.RegistrationRequest;
 import com.medichannel.backend.exception.PasswordComplexityException;
 import com.medichannel.backend.security.JwtAuthenticationDetails;
 import com.medichannel.backend.service.AuthenticationService;
+import com.medichannel.backend.service.CurrentUserDisplayNameService;
 import com.medichannel.backend.service.CustomerRegistrationService;
 import com.medichannel.backend.service.JwtService;
 import com.medichannel.backend.service.RevokedTokenService;
@@ -43,12 +44,13 @@ public class AuthenticationController {
     private final RevokedTokenService revokedTokenService;
     private final CustomerRegistrationService customerRegistrationService;
     private final JwtService jwtService;
+    private final CurrentUserDisplayNameService displayNameService;
 
     public AuthenticationController(
             AuthenticationService authenticationService,
             RevokedTokenService revokedTokenService,
             CustomerRegistrationService customerRegistrationService) {
-        this(authenticationService, revokedTokenService, customerRegistrationService, null);
+        this(authenticationService, revokedTokenService, customerRegistrationService, null, null);
     }
 
     @Autowired
@@ -56,11 +58,15 @@ public class AuthenticationController {
             AuthenticationService authenticationService,
             RevokedTokenService revokedTokenService,
             CustomerRegistrationService customerRegistrationService,
-            ObjectProvider<JwtService> jwtServiceProvider) {
+            ObjectProvider<JwtService> jwtServiceProvider,
+            ObjectProvider<CurrentUserDisplayNameService> displayNameServiceProvider) {
         this.authenticationService = authenticationService;
         this.revokedTokenService = revokedTokenService;
         this.customerRegistrationService = customerRegistrationService;
         this.jwtService = jwtServiceProvider != null ? jwtServiceProvider.getIfAvailable() : null;
+        this.displayNameService = displayNameServiceProvider != null
+                ? displayNameServiceProvider.getIfAvailable()
+                : null;
     }
 
     @PostMapping("/login")
@@ -96,7 +102,10 @@ public class AuthenticationController {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
         }
 
-        return ResponseEntity.ok(new CurrentUserResponse(userId.toString(), role));
+        String displayName = displayNameService != null
+                ? displayNameService.resolveDisplayName(userId, role)
+                : null;
+        return ResponseEntity.ok(new CurrentUserResponse(userId.toString(), role, displayName));
     }
 
     @PostMapping("/logout")

@@ -14,6 +14,7 @@ import com.medichannel.backend.repository.PatientRepository;
 import com.medichannel.backend.repository.UserRepository;
 import java.time.Clock;
 import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 import java.util.Comparator;
 import java.util.List;
@@ -210,7 +211,7 @@ public class CustomerDashboardService {
                 delayMinutes,
                 nowServingNumber,
                 patientsAhead,
-                item.getBookedAt(),
+                item.getBookedAt() == null ? null : item.getBookedAt().atOffset(ZoneOffset.UTC),
                 null);
     }
 

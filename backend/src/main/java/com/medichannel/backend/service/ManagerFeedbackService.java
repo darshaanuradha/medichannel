@@ -16,6 +16,7 @@ import com.medichannel.backend.repository.DoctorRepository;
 import com.medichannel.backend.repository.FeedbackRepository;
 import com.medichannel.backend.repository.PatientRepository;
 import com.medichannel.backend.repository.SpecialisationRepository;
+import com.medichannel.backend.security.ClientIpResolver;
 import java.net.InetAddress;
 import java.util.List;
 import java.util.Locale;
@@ -250,14 +251,7 @@ public class ManagerFeedbackService {
     }
 
     private static InetAddress parseIpLiteral(String ipAddress) {
-        if (ipAddress == null || ipAddress.isBlank()) {
-            return null;
-        }
-        try {
-            return InetAddress.ofLiteral(ipAddress.trim());
-        } catch (IllegalArgumentException exception) {
-            return null;
-        }
+        return ClientIpResolver.parseLiteralIp(ipAddress);
     }
 
     private static String normalizeStatusFilter(String status) {

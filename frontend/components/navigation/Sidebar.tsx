@@ -6,7 +6,12 @@ import { usePathname } from "next/navigation";
 import AppIcon, { BrandMark } from "@/components/common/AppIcon";
 import { navigationConfig } from "@/constants/navigation";
 import type { UserRole } from "@/constants/navigation";
-import type { CurrentUser } from "@/lib/auth-contract";
+import {
+    getUserDisplayName,
+    getUserInitials,
+    roleProfile,
+    type CurrentUser,
+} from "@/lib/auth-contract";
 
 interface SidebarProps {
     role: UserRole;
@@ -29,6 +34,8 @@ export default function Sidebar({
     onClose,
 }: SidebarProps) {
     const pathname = usePathname();
+    const displayName = getUserDisplayName(user);
+    const profileHref = roleProfile[user.role];
 
     return (
         <aside className={`sidebar ${mobileOpen ? "sidebar-open" : ""}`}>
@@ -66,16 +73,31 @@ export default function Sidebar({
             </nav>
 
             <div className="sidebar-bottom">
-                <div className="sidebar-user">
+                <Link
+                    href={profileHref}
+                    onClick={onClose}
+                    className="sidebar-user sidebar-user-link"
+                    aria-label={displayName ? `${displayName} profile` : `${user.role} profile`}
+                >
                     <div className="user-avatar" aria-hidden="true">
-                        {user.role.slice(0, 2)}
+                        {displayName ? (
+                            getUserInitials(displayName)
+                        ) : (
+                            <AppIcon name="profile" size={17} />
+                        )}
                     </div>
 
-                    <div>
-                        <strong>Account #{user.userId}</strong>
-                        <span>{user.role}</span>
+                    <div className="sidebar-user-meta">
+                        {displayName ? (
+                            <>
+                                <strong>{displayName}</strong>
+                                <span>{user.role}</span>
+                            </>
+                        ) : (
+                            <strong>{user.role}</strong>
+                        )}
                     </div>
-                </div>
+                </Link>
             </div>
         </aside>
     );

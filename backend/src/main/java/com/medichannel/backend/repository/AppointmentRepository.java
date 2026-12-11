@@ -3,8 +3,8 @@ package com.medichannel.backend.repository;
 import com.medichannel.backend.entity.Appointment;
 import jakarta.persistence.LockModeType;
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDate;
-import java.time.OffsetDateTime;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -269,7 +269,7 @@ public interface AppointmentRepository extends JpaRepository<Appointment, Long> 
 
         String getPaymentStatus();
 
-        OffsetDateTime getBookedAt();
+        Instant getBookedAt();
 
         Integer getCurrentAppointmentNumber();
 

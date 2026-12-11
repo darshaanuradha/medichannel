@@ -52,14 +52,13 @@ export async function GET(request: NextRequest) {
       method: "POST",
       headers: { Authorization: `Bearer ${token}` },
     });
-    if (wsTokenResponse.status === 401) {
-      const response = noStoreJson({ error: "Authentication required" }, 401);
-      clearSessionCookie(response);
-      return response;
+    if (!wsTokenResponse.ok) {
+      return noStoreJson(
+        { error: "Unable to establish realtime session" },
+        502,
+      );
     }
-    const wsTokenBody: unknown = wsTokenResponse.ok
-      ? await wsTokenResponse.json().catch(() => null)
-      : null;
+    const wsTokenBody: unknown = await wsTokenResponse.json().catch(() => null);
     const wsToken =
       wsTokenBody
       && typeof wsTokenBody === "object"

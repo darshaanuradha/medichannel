@@ -641,7 +641,11 @@ async function requireRoleSession(
   }
 }
 
-export function safeBackendFailure(status: number, retryAfter: string | null = null): NextResponse {
+export function safeBackendFailure(
+  status: number,
+  retryAfter: string | null = null,
+  serviceLabel = "Staff account operation",
+): NextResponse {
   if (status === 400) {
     return noStoreJson({ error: "Invalid request" }, 400);
   }
@@ -662,10 +666,10 @@ export function safeBackendFailure(status: number, retryAfter: string | null = n
     return noStoreJson({ error: "Too many requests" }, 429, headers);
   }
   if (status === 503) {
-    return noStoreJson({ error: "Staff account operation is temporarily unavailable" }, 503);
+    return noStoreJson({ error: `${serviceLabel} is temporarily unavailable` }, 503);
   }
 
-  return noStoreJson({ error: "Staff account operation is unavailable" }, 502);
+  return noStoreJson({ error: `${serviceLabel} is unavailable` }, 502);
 }
 
 function tokensMatch(left: string, right: string): boolean {

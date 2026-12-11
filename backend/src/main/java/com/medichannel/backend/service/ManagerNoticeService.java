@@ -9,6 +9,7 @@ import com.medichannel.backend.exception.InvalidRequestException;
 import com.medichannel.backend.exception.ResourceNotFoundException;
 import com.medichannel.backend.repository.AuditLogRepository;
 import com.medichannel.backend.repository.NoticeRepository;
+import com.medichannel.backend.security.ClientIpResolver;
 import java.net.InetAddress;
 import java.time.Clock;
 import java.time.OffsetDateTime;
@@ -175,14 +176,7 @@ public class ManagerNoticeService {
     }
 
     private static InetAddress parseIpLiteral(String ipAddress) {
-        if (ipAddress == null || ipAddress.isBlank()) {
-            return null;
-        }
-        try {
-            return InetAddress.ofLiteral(ipAddress.trim());
-        } catch (IllegalArgumentException exception) {
-            return null;
-        }
+        return ClientIpResolver.parseLiteralIp(ipAddress);
     }
 
     private static ManagerNoticeResponse toResponse(Notice notice) {

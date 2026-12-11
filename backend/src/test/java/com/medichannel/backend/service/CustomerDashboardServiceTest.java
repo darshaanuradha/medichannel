@@ -175,7 +175,7 @@ class CustomerDashboardServiceTest {
         when(p.getDelayMinutes()).thenReturn(0);
         when(p.getFee()).thenReturn(BigDecimal.valueOf(2500));
         when(p.getPatientsAhead()).thenReturn(ahead);
-        when(p.getBookedAt()).thenReturn(OffsetDateTime.of(2026, 12, 1, 9, 0, 0, 0, ZoneOffset.UTC));
+        when(p.getBookedAt()).thenReturn(Instant.parse("2026-12-01T09:00:00Z"));
         return p;
     }
 }

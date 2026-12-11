@@ -90,6 +90,7 @@ describe("CT-10 customer dashboard BFF route", () => {
       .mockResolvedValueOnce(responseWithJson(populatedDashboard, 200))
       .mockResolvedValueOnce(new Response(null, { status: 403 }))
       .mockResolvedValueOnce(new Response(null, { status: 401 }))
+      .mockResolvedValueOnce(responseWithJson({ error: "Unable to load customer dashboard" }, 500))
       .mockRejectedValueOnce(new Error("connection refused"));
     vi.stubGlobal("fetch", fetchMock);
 
@@ -115,6 +116,10 @@ describe("CT-10 customer dashboard BFF route", () => {
     expect(expired.status).toBe(401);
     expect(responseCookies(expired)[0]).toContain("medichannel_session=");
     expect(responseCookies(expired)[0]).toMatch(/;\s*Max-Age=0/i);
+
+    const upstreamError = await dashboardRoute.GET(makeGet(SESSION_TOKEN));
+    expect(upstreamError.status).toBe(502);
+    expect(await upstreamError.json()).toEqual({ error: "Dashboard service is unavailable" });
 
     const unavailable = await dashboardRoute.GET(makeGet(SESSION_TOKEN));
     expect(unavailable.status).toBe(502);

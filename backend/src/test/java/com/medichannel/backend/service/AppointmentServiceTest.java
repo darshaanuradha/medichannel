@@ -312,7 +312,7 @@ class AppointmentServiceTest {
         when(row.getAppointmentNumber()).thenReturn(6);
         when(row.getAppointmentStatus()).thenReturn("ARRIVED");
         when(row.getPaymentStatus()).thenReturn("paid");
-        when(row.getBookedAt()).thenReturn(OffsetDateTime.parse("2026-12-04T04:00:00Z"));
+        when(row.getBookedAt()).thenReturn(Instant.parse("2026-12-04T04:00:00Z"));
         when(row.getSessionDate()).thenReturn(LocalDate.of(2026, 12, 4));
         when(row.getStartTime()).thenReturn(LocalTime.of(12, 0));
         when(row.getEndTime()).thenReturn(LocalTime.of(14, 0));

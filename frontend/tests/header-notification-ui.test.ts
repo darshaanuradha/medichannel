@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("next/navigation", () => ({
+    usePathname: () => "/patient/dashboard",
     useRouter: () => ({
         replace: vi.fn(),
         refresh: vi.fn(),
@@ -10,6 +11,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 import Header from "@/components/navigation/Header";
+import Sidebar from "@/components/navigation/Sidebar";
 
 describe("top bar notification icon", () => {
     it("renders the interactive NotificationBell with userId while preserving the notification label and dot", () => {
@@ -29,5 +31,55 @@ describe("top bar notification icon", () => {
         expect(notificationButton).toContain('<svg aria-hidden="true"');
         expect(notificationButton).toContain("notification-dot");
         expect(notificationButton).not.toContain("♧");
+    });
+
+    it("shows account name and role with a profile link in top bar and sidebar when displayName is present", () => {
+        const user = { userId: "5", role: "CUSTOMER" as const, displayName: "Anuradha Perera" };
+
+        const headerMarkup = renderToStaticMarkup(createElement(Header, {
+            title: "Patient Portal",
+            onMenuClick: () => undefined,
+            user,
+        }));
+        expect(headerMarkup).toContain('href="/patient/profile"');
+        expect(headerMarkup).toContain("<strong>Anuradha Perera</strong>");
+        expect(headerMarkup).toContain("<span>CUSTOMER</span>");
+        expect(headerMarkup).toContain(">AP<");
+        expect(headerMarkup).not.toContain("Account 5");
+
+        const sidebarMarkup = renderToStaticMarkup(createElement(Sidebar, {
+            role: "patient",
+            user,
+            mobileOpen: false,
+            onClose: () => undefined,
+        }));
+        expect(sidebarMarkup).toContain('href="/patient/profile"');
+        expect(sidebarMarkup).toContain("<strong>Anuradha Perera</strong>");
+        expect(sidebarMarkup).toContain("<span>CUSTOMER</span>");
+        expect(sidebarMarkup).not.toContain("Account #5");
+    });
+
+    it("shows role only with a profile link when displayName is missing", () => {
+        const user = { userId: "5", role: "ADMIN" as const };
+
+        const headerMarkup = renderToStaticMarkup(createElement(Header, {
+            title: "Administration",
+            onMenuClick: () => undefined,
+            user,
+        }));
+        expect(headerMarkup).toContain('href="/admin/profile"');
+        expect(headerMarkup).toContain("<strong>ADMIN</strong>");
+        expect(headerMarkup).not.toContain("Account 5");
+        expect(headerMarkup).not.toContain("<span>ADMIN</span>");
+
+        const sidebarMarkup = renderToStaticMarkup(createElement(Sidebar, {
+            role: "admin",
+            user,
+            mobileOpen: false,
+            onClose: () => undefined,
+        }));
+        expect(sidebarMarkup).toContain('href="/admin/profile"');
+        expect(sidebarMarkup).toContain("<strong>ADMIN</strong>");
+        expect(sidebarMarkup).not.toContain("Account #5");
     });
 });

@@ -1,5 +1,6 @@
 "use client";
 
+import AppIcon from "@/components/common/AppIcon";
 import { apiGet, apiPost, apiPut } from "@/lib/api";
 import type { ChatMessage, ConsultationNoteRevision, ConsultationNotes } from "@/lib/doctor-schedule";
 import {
@@ -22,6 +23,7 @@ interface ConsultationPanelProps {
     canSendMessages: boolean;
     patientName?: string | null;
     patientReason?: string | null;
+    onClose?: () => void;
 }
 
 function errorText(err: unknown, fallback: string): string {
@@ -35,6 +37,7 @@ export default function ConsultationPanel({
     canSendMessages,
     patientName,
     patientReason,
+    onClose,
 }: ConsultationPanelProps) {
     const base = `/doctor/sessions/${sessionId}/appointments/${appointmentId}`;
 
@@ -201,148 +204,288 @@ export default function ConsultationPanel({
     }
 
     return (
-        <section aria-label="Consultation" style={{ marginTop: "16px" }}>
-            <h4>Consultation notes{patientName ? ` — ${patientName}` : ""}</h4>
-            {patientReason && (
-                <div
-                    style={{
-                        marginBottom: "12px",
-                        padding: "10px 12px",
-                        borderRadius: "8px",
-                        background: "#f8fafc",
-                        border: "1px solid #e2e8f0",
-                    }}
-                >
-                    <strong style={{ fontSize: "13px", color: "#334155" }}>Reason for visit:</strong>
-                    <p style={{ margin: "4px 0 0", color: "#0f172a" }}>{patientReason}</p>
+        <section className="doc-consult-panel" aria-label="Consultation">
+            <div className="doc-consult-head">
+                <div className="doc-consult-title-row">
+                    <span className="doc-consult-icon" aria-hidden="true">
+                        <AppIcon name="stethoscope" size={18} />
+                    </span>
+                    <div>
+                        <span className="doc-card-kicker">
+                            Encrypted Clinical Record · {isOnline ? "Online Visit" : "In-Clinic Visit"}
+                        </span>
+                        <h4>Consultation notes{patientName ? ` — ${patientName}` : ""}</h4>
+                    </div>
                 </div>
-            )}
-            {notesError && <p role="alert" style={{ color: "#b91c1c" }}>{notesError}</p>}
-            {!notes && !notesError && <p role="status">Loading notes...</p>}
-            {notes && !canEditNotes && (
-                <p role="status" style={{ color: "#475569", fontSize: "14px", marginBottom: "10px" }}>
-                    This consultation has ended. Consultation notes and chat are now read-only.
-                </p>
-            )}
-            {notes && (
-                <form onSubmit={saveNotes}>
-                    <label>
-                        Diagnosis
-                        <textarea
-                            value={diagnosis}
-                            maxLength={NOTE_MAX}
-                            readOnly={!canEditNotes}
-                            disabled={!canEditNotes || savingNotes}
-                            onChange={(e) => setDiagnosis(e.target.value)}
-                            rows={3}
-                            style={{ display: "block", width: "100%" }}
-                        />
-                    </label>
-                    <label>
-                        Advice
-                        <textarea
-                            value={advice}
-                            maxLength={NOTE_MAX}
-                            readOnly={!canEditNotes}
-                            disabled={!canEditNotes || savingNotes}
-                            onChange={(e) => setAdvice(e.target.value)}
-                            rows={3}
-                            style={{ display: "block", width: "100%" }}
-                        />
-                    </label>
-                    <label>
-                        Prescription
-                        <textarea
-                            value={prescription}
-                            maxLength={NOTE_MAX}
-                            readOnly={!canEditNotes}
-                            disabled={!canEditNotes || savingNotes}
-                            onChange={(e) => setPrescription(e.target.value)}
-                            rows={3}
-                            style={{ display: "block", width: "100%" }}
-                        />
-                    </label>
-                    {canEditNotes && (
-                        <button type="submit" disabled={savingNotes}>Save notes</button>
+
+                <div className="doc-consult-head-right">
+                    <span className={`doc-badge ${canEditNotes ? "doc-badge-live" : "doc-badge-muted"}`}>
+                        {canEditNotes && <span className="doc-live-dot" aria-hidden="true" />}
+                        <span>{canEditNotes ? "Active Consultation" : "Read-only"}</span>
+                    </span>
+                    {onClose && (
+                        <button
+                            type="button"
+                            className="modal-close"
+                            onClick={onClose}
+                            aria-label="Close consultation panel"
+                        >
+                            <AppIcon name="close" size={16} />
+                        </button>
                     )}
-                    {notesStatus && <span role="status" style={{ marginLeft: "8px" }}>{notesStatus}</span>}
-                </form>
-            )}
-            {notes && (
-                <div style={{ marginTop: "12px" }}>
-                    <button type="button" aria-expanded={historyOpen} onClick={toggleHistory}>
-                        {historyOpen ? "Hide earlier versions" : "Show earlier versions"}
-                    </button>
-                    {historyOpen && historyError && (
-                        <p role="alert" style={{ color: "#b91c1c" }}>{historyError}</p>
-                    )}
-                    {historyOpen && history && history.length === 0 && (
-                        <p style={{ color: "#64748b" }}>No saved versions yet.</p>
-                    )}
-                    {historyOpen && history && history.length > 0 && (
-                        <ol aria-label="Earlier versions of the notes" style={{ paddingLeft: "18px" }}>
-                            {history.map((rev) => (
-                                <li key={rev.id} style={{ marginBottom: "10px" }}>
-                                    <small style={{ color: "#64748b" }}>
-                                        {new Date(rev.editedAt).toLocaleString()} · {rev.editedByMe ? "You" : "Another doctor"}
-                                    </small>
-                                    <div>Diagnosis: {rev.diagnosis ?? "—"}</div>
-                                    <div>Advice: {rev.advice ?? "—"}</div>
-                                    <div>Prescription: {rev.prescription ?? "—"}</div>
-                                </li>
-                            ))}
-                        </ol>
-                    )}
+                </div>
+            </div>
+
+            {patientReason && (
+                <div className="doc-reason-banner">
+                    <span className="doc-reason-label">Patient&apos;s Reason for Visit</span>
+                    <p>{patientReason}</p>
                 </div>
             )}
 
-            {isOnline && (
-                <>
-                    <h4>Private chat</h4>
-                    <p style={{ color: "#64748b", fontSize: "14px" }}>
-                        Connection: <strong>{connectionState === "connected" ? "Live" : connectionState}</strong> · Messages are encrypted and visible only to you and this patient.
-                    </p>
-                    {patientTyping && (
-                        <p role="status" style={{ color: "var(--primary)", fontSize: "13px" }}>
-                            Patient is typing...
-                        </p>
+            <div className={isOnline ? "doc-consult-grid doc-consult-grid-split" : "doc-consult-grid"}>
+                {/* Clinical Notes Column */}
+                <div className="doc-notes-col">
+                    {notesError && (
+                        <div className="doc-alert doc-alert-danger" role="alert">
+                            <AppIcon name="alert-triangle" size={16} />
+                            <span>{notesError}</span>
+                        </div>
                     )}
-                    {chatError && <p role="alert" style={{ color: "#b91c1c" }}>{chatError}</p>}
-                    <ul aria-label="Chat messages" style={{ listStyle: "none", padding: 0 }}>
-                        {messages.length === 0 && <li style={{ color: "#64748b" }}>No messages yet.</li>}
-                        {messages.map((m) => (
-                            <li key={m.id} style={{ marginBottom: "6px" }}>
-                                <strong>{m.mine ? "You" : "Patient"}:</strong>{" "}
-                                <span>{m.message}</span>{" "}
-                                <small style={{ color: "#64748b" }}>{new Date(m.sentAt).toLocaleTimeString()}</small>
-                            </li>
-                        ))}
-                    </ul>
-                    <form onSubmit={sendMessage}>
-                        <input
-                            aria-label="Message to patient"
-                            value={draft}
-                            maxLength={MESSAGE_MAX}
-                            disabled={!canSendMessages || sending}
-                            onChange={(e) => {
-                                setDraft(e.target.value);
-                                if (canSendMessages) {
-                                    sendConsultationTyping(appointmentId, e.target.value.trim().length > 0);
-                                    if (localTypingRef.current) clearTimeout(localTypingRef.current);
-                                    localTypingRef.current = setTimeout(() => {
-                                        sendConsultationTyping(appointmentId, false);
-                                    }, 3000);
-                                }
-                            }}
-                            placeholder={canSendMessages ? "Type a message" : "Consultation ended — chat is read-only"}
-                            style={{ width: "70%" }}
-                        />
-                        <button type="submit" disabled={!canSendMessages || sending || !draft.trim()}>
-                            Send
-                        </button>
-                    </form>
-                </>
-            )}
+
+                    {!notes && !notesError && (
+                        <p className="doc-status-msg" role="status">Loading notes...</p>
+                    )}
+
+                    {notes && !canEditNotes && (
+                        <div className="doc-alert doc-alert-info" role="status">
+                            <AppIcon name="shield-check" size={16} />
+                            <span>
+                                This consultation has ended. Consultation notes and chat are now read-only.
+                            </span>
+                        </div>
+                    )}
+
+                    {notes && (
+                        <form className="doc-notes-form" onSubmit={saveNotes}>
+                            <div className="doc-notes-fields">
+                                <label className="doc-field">
+                                    <span className="doc-field-head">
+                                        <span>Diagnosis</span>
+                                        <small className="tabular-nums">{diagnosis.length} / {NOTE_MAX}</small>
+                                    </span>
+                                    <textarea
+                                        value={diagnosis}
+                                        maxLength={NOTE_MAX}
+                                        readOnly={!canEditNotes}
+                                        disabled={!canEditNotes || savingNotes}
+                                        onChange={(e) => setDiagnosis(e.target.value)}
+                                        placeholder="Enter clinical findings and primary diagnosis..."
+                                        rows={3}
+                                    />
+                                </label>
+
+                                <label className="doc-field">
+                                    <span className="doc-field-head">
+                                        <span>Advice</span>
+                                        <small className="tabular-nums">{advice.length} / {NOTE_MAX}</small>
+                                    </span>
+                                    <textarea
+                                        value={advice}
+                                        maxLength={NOTE_MAX}
+                                        readOnly={!canEditNotes}
+                                        disabled={!canEditNotes || savingNotes}
+                                        onChange={(e) => setAdvice(e.target.value)}
+                                        placeholder="Enter follow-up care, lifestyle guidance, or lab tests..."
+                                        rows={3}
+                                    />
+                                </label>
+
+                                <label className="doc-field">
+                                    <span className="doc-field-head">
+                                        <span>Prescription</span>
+                                        <small className="tabular-nums">{prescription.length} / {NOTE_MAX}</small>
+                                    </span>
+                                    <textarea
+                                        value={prescription}
+                                        maxLength={NOTE_MAX}
+                                        readOnly={!canEditNotes}
+                                        disabled={!canEditNotes || savingNotes}
+                                        onChange={(e) => setPrescription(e.target.value)}
+                                        placeholder="Enter medications, dosage, frequency, and duration..."
+                                        rows={3}
+                                    />
+                                </label>
+                            </div>
+
+                            <div className="doc-notes-actions">
+                                <div className="doc-btn-group">
+                                    {canEditNotes && (
+                                        <button
+                                            type="submit"
+                                            className="doc-btn doc-btn-primary"
+                                            disabled={savingNotes}
+                                        >
+                                            <AppIcon name="check-circle" size={15} />
+                                            <span>{savingNotes ? "Saving..." : "Save notes"}</span>
+                                        </button>
+                                    )}
+                                    <button
+                                        type="button"
+                                        className="doc-btn doc-btn-outline"
+                                        aria-expanded={historyOpen}
+                                        onClick={toggleHistory}
+                                    >
+                                        <AppIcon name="history" size={15} />
+                                        <span>{historyOpen ? "Hide earlier versions" : "Show earlier versions"}</span>
+                                    </button>
+                                </div>
+
+                                {notesStatus && (
+                                    <span className="doc-save-status" role="status">
+                                        <AppIcon name="check-circle" size={14} />
+                                        <span>{notesStatus}</span>
+                                    </span>
+                                )}
+                            </div>
+                        </form>
+                    )}
+
+                    {notes && historyOpen && (
+                        <div className="doc-history-box">
+                            <div className="doc-history-head">
+                                <AppIcon name="history" size={15} />
+                                <h5>Revision History</h5>
+                            </div>
+                            {historyError && (
+                                <div className="doc-alert doc-alert-danger" role="alert">
+                                    <AppIcon name="alert-triangle" size={15} />
+                                    <span>{historyError}</span>
+                                </div>
+                            )}
+                            {history && history.length === 0 && (
+                                <p className="doc-history-empty">No earlier saved versions yet.</p>
+                            )}
+                            {history && history.length > 0 && (
+                                <ol className="doc-history-list" aria-label="Earlier versions of the notes">
+                                    {history.map((rev) => (
+                                        <li key={rev.id} className="doc-history-item">
+                                            <div className="doc-history-meta">
+                                                <span className="doc-history-author">
+                                                    {rev.editedByMe ? "Edited by you" : "Edited by another doctor"}
+                                                </span>
+                                                <time className="tabular-nums">
+                                                    {new Date(rev.editedAt).toLocaleString()}
+                                                </time>
+                                            </div>
+                                            <dl className="doc-history-fields">
+                                                <div>
+                                                    <dt>Diagnosis</dt>
+                                                    <dd>{rev.diagnosis ?? "—"}</dd>
+                                                </div>
+                                                <div>
+                                                    <dt>Advice</dt>
+                                                    <dd>{rev.advice ?? "—"}</dd>
+                                                </div>
+                                                <div>
+                                                    <dt>Prescription</dt>
+                                                    <dd>{rev.prescription ?? "—"}</dd>
+                                                </div>
+                                            </dl>
+                                        </li>
+                                    ))}
+                                </ol>
+                            )}
+                        </div>
+                    )}
+                </div>
+
+                {/* Private Online Chat Column */}
+                {isOnline && (
+                    <div className="doc-chat-col">
+                        <div className="doc-chat-head">
+                            <div>
+                                <h5>Private Consultation Chat</h5>
+                                <p>Encrypted and visible only to you and this patient.</p>
+                            </div>
+                            <span
+                                className={`doc-badge ${connectionState === "connected" ? "doc-badge-live" : "doc-badge-warning"}`}
+                            >
+                                {connectionState === "connected" && (
+                                    <span className="doc-live-dot" aria-hidden="true" />
+                                )}
+                                <span>{connectionState === "connected" ? "Live" : connectionState}</span>
+                            </span>
+                        </div>
+
+                        {chatError && (
+                            <div className="doc-alert doc-alert-danger" role="alert">
+                                <AppIcon name="alert-triangle" size={15} />
+                                <span>{chatError}</span>
+                            </div>
+                        )}
+
+                        <ul className="doc-chat-feed" aria-label="Chat messages">
+                            {messages.length === 0 && (
+                                <li className="doc-chat-empty">
+                                    No messages yet. Start the conversation below.
+                                </li>
+                            )}
+                            {messages.map((m) => (
+                                <li
+                                    key={m.id}
+                                    className={m.mine ? "doc-chat-msg doc-chat-msg-mine" : "doc-chat-msg doc-chat-msg-theirs"}
+                                >
+                                    <div className="doc-chat-bubble">
+                                        <span className="doc-chat-sender">{m.mine ? "You" : (patientName ?? "Patient")}</span>
+                                        <p>{m.message}</p>
+                                        <time className="tabular-nums">
+                                            {new Date(m.sentAt).toLocaleTimeString([], {
+                                                hour: "2-digit",
+                                                minute: "2-digit",
+                                            })}
+                                        </time>
+                                    </div>
+                                </li>
+                            ))}
+                        </ul>
+
+                        {patientTyping && (
+                            <p className="doc-typing-pill" role="status">
+                                Patient is typing...
+                            </p>
+                        )}
+
+                        <form className="doc-chat-composer" onSubmit={sendMessage}>
+                            <input
+                                aria-label="Message to patient"
+                                value={draft}
+                                maxLength={MESSAGE_MAX}
+                                disabled={!canSendMessages || sending}
+                                onChange={(e) => {
+                                    setDraft(e.target.value);
+                                    if (canSendMessages) {
+                                        sendConsultationTyping(appointmentId, e.target.value.trim().length > 0);
+                                        if (localTypingRef.current) clearTimeout(localTypingRef.current);
+                                        localTypingRef.current = setTimeout(() => {
+                                            sendConsultationTyping(appointmentId, false);
+                                        }, 3000);
+                                    }
+                                }}
+                                placeholder={canSendMessages ? "Type a private message to the patient..." : "Consultation ended — chat is read-only"}
+                            />
+                            <button
+                                type="submit"
+                                className="doc-btn doc-btn-primary"
+                                disabled={!canSendMessages || sending || !draft.trim()}
+                            >
+                                <AppIcon name="send" size={14} />
+                                <span>{sending ? "Sending" : "Send"}</span>
+                            </button>
+                        </form>
+                    </div>
+                )}
+            </div>
         </section>
     );
 }

@@ -33,6 +33,7 @@ import com.medichannel.backend.repository.PaymentRepository;
 import com.medichannel.backend.repository.RoomRepository;
 import com.medichannel.backend.repository.SessionRepository;
 import com.medichannel.backend.repository.SpecialisationRepository;
+import com.medichannel.backend.security.ClientIpResolver;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.net.InetAddress;
@@ -749,14 +750,7 @@ public class ManagerSessionService {
     }
 
     private static InetAddress parseIpLiteral(String ipAddress) {
-        if (ipAddress == null || ipAddress.isBlank()) {
-            return null;
-        }
-        try {
-            return InetAddress.ofLiteral(ipAddress.trim());
-        } catch (IllegalArgumentException exception) {
-            return null;
-        }
+        return ClientIpResolver.parseLiteralIp(ipAddress);
     }
 
     private static BigDecimal normalizeFee(BigDecimal fee) {

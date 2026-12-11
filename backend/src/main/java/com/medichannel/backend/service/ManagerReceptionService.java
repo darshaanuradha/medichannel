@@ -29,6 +29,7 @@ import com.medichannel.backend.repository.RoomRepository;
 import com.medichannel.backend.repository.SessionRepository;
 import com.medichannel.backend.repository.SpecialisationRepository;
 import com.medichannel.backend.repository.UserRepository;
+import com.medichannel.backend.security.ClientIpResolver;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.net.InetAddress;
@@ -374,7 +375,7 @@ public class ManagerReceptionService {
 
         BigDecimal normalizedAmount = normalizeAmount(request.amount());
         if (session.getFee() != null) {
-            BigDecimal expectedFee = session.getFee().setScale(2, RoundingMode.UNNECESSARY);
+            BigDecimal expectedFee = session.getFee().setScale(2, RoundingMode.HALF_UP);
             if (normalizedAmount.compareTo(expectedFee) != 0) {
                 throw new InvalidRequestException(
                         "Payment amount must match the session fee",
@@ -635,14 +636,7 @@ public class ManagerReceptionService {
     }
 
     private static InetAddress parseIpLiteral(String ipAddress) {
-        if (ipAddress == null || ipAddress.isBlank()) {
-            return null;
-        }
-        try {
-            return InetAddress.ofLiteral(ipAddress.trim());
-        } catch (IllegalArgumentException exception) {
-            return null;
-        }
+        return ClientIpResolver.parseLiteralIp(ipAddress);
     }
 
     private String decryptOptional(String ciphertext) {

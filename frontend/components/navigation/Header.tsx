@@ -1,10 +1,16 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import AppIcon from "@/components/common/AppIcon";
 import NotificationBell from "@/components/NotificationBell";
-import type { CurrentUser } from "@/lib/auth-contract";
+import {
+    getUserDisplayName,
+    getUserInitials,
+    roleProfile,
+    type CurrentUser,
+} from "@/lib/auth-contract";
 import { submitAuthRequest } from "@/lib/auth-client";
 
 interface HeaderProps {
@@ -21,6 +27,8 @@ export default function Header({
     const router = useRouter();
     const [signingOut, setSigningOut] = useState(false);
     const [error, setError] = useState("");
+    const displayName = getUserDisplayName(user);
+    const profileHref = roleProfile[user.role];
 
     async function handleLogout() {
         setError("");
@@ -62,16 +70,32 @@ export default function Header({
 
                 <NotificationBell userId={user.userId} />
 
-                <div className="topbar-profile">
+                <Link
+                    href={profileHref}
+                    className="topbar-profile topbar-profile-link"
+                    aria-label={displayName ? `${displayName} profile` : `${user.role} profile`}
+                >
 
-                    <div className="user-avatar" aria-hidden="true">MC</div>
-
-                    <div>
-                        <strong>Account {user.userId}</strong>
-                        <span>{user.role}</span>
+                    <div className="user-avatar" aria-hidden="true">
+                        {displayName ? (
+                            getUserInitials(displayName)
+                        ) : (
+                            <AppIcon name="profile" size={17} />
+                        )}
                     </div>
 
-                </div>
+                    <div className="topbar-profile-meta">
+                        {displayName ? (
+                            <>
+                                <strong>{displayName}</strong>
+                                <span>{user.role}</span>
+                            </>
+                        ) : (
+                            <strong>{user.role}</strong>
+                        )}
+                    </div>
+
+                </Link>
 
                 <button
                     type="button"

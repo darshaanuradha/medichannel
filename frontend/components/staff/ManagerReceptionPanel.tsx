@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import PageHeader from "@/components/common/PageHeader";
@@ -113,6 +114,7 @@ export default function ManagerReceptionPanel() {
     const [paymentStatusChoice, setPaymentStatusChoice] = useState<"PAID" | "PENDING">("PAID");
     const [paymentFieldErrors, setPaymentFieldErrors] = useState<Record<string, string>>({});
     const [paymentError, setPaymentError] = useState("");
+    const [paymentSessionExpired, setPaymentSessionExpired] = useState(false);
     const [paymentSubmitting, setPaymentSubmitting] = useState(false);
 
     const [walkInOpen, setWalkInOpen] = useState(false);
@@ -346,13 +348,15 @@ export default function ManagerReceptionPanel() {
     }
 
     function openPaymentModal(appointment: ManagerReceptionAppointment) {
-        const sessionFee = sessionsById.get(appointment.sessionId)?.fee;
+        const rawFee = sessionsById.get(appointment.sessionId)?.fee;
+        const numericFee = rawFee !== undefined && rawFee !== null ? Number(rawFee) : NaN;
         setPaymentTarget(appointment);
-        setPaymentAmount(sessionFee !== undefined ? sessionFee.toFixed(2) : "");
+        setPaymentAmount(Number.isFinite(numericFee) ? numericFee.toFixed(2) : "");
         setPaymentMethod("CASH");
         setPaymentStatusChoice("PAID");
         setPaymentFieldErrors({});
         setPaymentError("");
+        setPaymentSessionExpired(false);
     }
 
     async function handlePaymentSubmit(event: FormEvent<HTMLFormElement>) {
@@ -369,6 +373,7 @@ export default function ManagerReceptionPanel() {
 
         setPaymentSubmitting(true);
         setPaymentError("");
+        setPaymentSessionExpired(false);
         setPaymentFieldErrors({});
         try {
             const updated = await recordAppointmentPayment(paymentTarget.appointmentId, {
@@ -396,8 +401,8 @@ export default function ManagerReceptionPanel() {
                 "Unable to record payment for this appointment.",
             );
             if (info.unauthorized) {
-                router.replace("/login");
-                router.refresh();
+                setPaymentSessionExpired(true);
+                setPaymentError("Your manager session has expired. Please sign in again to record this payment.");
                 return;
             }
             setPaymentError(info.message);
@@ -895,9 +900,19 @@ export default function ManagerReceptionPanel() {
                         </p>
 
                         {paymentError && (
-                            <p className="staff-create-alert staff-create-alert-error mt-4" role="alert">
-                                {paymentError}
-                            </p>
+                            <div className="staff-create-alert staff-create-alert-error mt-4" role="alert">
+                                <p style={{ margin: 0 }}>{paymentError}</p>
+                                {paymentSessionExpired && (
+                                    <div style={{ marginTop: "8px" }}>
+                                        <Link
+                                            href="/login?next=%2Fstaff%2Fappointments"
+                                            className="primary-button"
+                                        >
+                                            Sign in again
+                                        </Link>
+                                    </div>
+                                )}
+                            </div>
                         )}
 
                         <form className="mt-4 grid gap-4" onSubmit={handlePaymentSubmit} noValidate>

@@ -48,7 +48,7 @@ export async function GET(request: NextRequest) {
   }
 
   if (!upstream.ok) {
-    const failure = safeBackendFailure(upstream.status);
+    const failure = safeBackendFailure(upstream.status, null, "Dashboard service");
     failure.headers.set("Cache-Control", "no-store");
     return failure;
   }

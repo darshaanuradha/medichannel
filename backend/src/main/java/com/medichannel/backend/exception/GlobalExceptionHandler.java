@@ -18,6 +18,7 @@ import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -98,6 +99,7 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler({
         ConstraintViolationException.class,
+        HandlerMethodValidationException.class,
         MethodArgumentTypeMismatchException.class
     })
     public ResponseEntity<Map<String, String>> handleInvalidParameter(Exception exception) {
@@ -130,6 +132,14 @@ public class GlobalExceptionHandler {
     public ResponseEntity<Map<String, String>> handleRuntimeException(
             RuntimeException exception) {
         log.error("Unhandled runtime exception: {}", exception.getClass().getSimpleName());
+        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                .cacheControl(CacheControl.noStore())
+                .body(Map.of("error", "An unexpected error occurred"));
+    }
+
+    @ExceptionHandler(Exception.class)
+    public ResponseEntity<Map<String, String>> handleCheckedException(Exception exception) {
+        log.error("Unhandled exception: {}", exception.getClass().getSimpleName());
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                 .cacheControl(CacheControl.noStore())
                 .body(Map.of("error", "An unexpected error occurred"));
