@@ -15,11 +15,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.medichannel.backend.controller.AppointmentController;
 import com.medichannel.backend.controller.CustomerConsultationController;
 import com.medichannel.backend.controller.DoctorAppointmentController;
+import com.medichannel.backend.controller.DoctorScheduleController;
 import com.medichannel.backend.controller.SessionController;
 import com.medichannel.backend.dto.AppointmentResponse;
 import com.medichannel.backend.dto.BookAppointmentRequest;
 import com.medichannel.backend.dto.CustomerConsultationSummaryResponse;
-import com.medichannel.backend.dto.DoctorAppointmentQueueItem;
+import com.medichannel.backend.dto.DoctorAppointmentResponse;
 import com.medichannel.backend.dto.PageResponse;
 import com.medichannel.backend.dto.SessionDiscoveryResponse;
 import com.medichannel.backend.dto.UpdateAppointmentStatusRequest;
@@ -29,6 +30,7 @@ import com.medichannel.backend.repository.UserRepository;
 import com.medichannel.backend.service.AppointmentService;
 import com.medichannel.backend.service.CustomerConsultationService;
 import com.medichannel.backend.service.DoctorAppointmentService;
+import com.medichannel.backend.service.DoctorScheduleService;
 import com.medichannel.backend.service.JwtService;
 import com.medichannel.backend.service.RevokedTokenService;
 import com.medichannel.backend.service.SessionDiscoveryService;
@@ -49,7 +51,8 @@ import org.springframework.test.web.servlet.MockMvc;
     SessionController.class,
     AppointmentController.class,
     CustomerConsultationController.class,
-    DoctorAppointmentController.class
+    DoctorAppointmentController.class,
+    DoctorScheduleController.class
 })
 @Import(SecurityConfig.class)
 class BookingApiSecurityTest {
@@ -74,6 +77,9 @@ class BookingApiSecurityTest {
 
     @MockitoBean
     private DoctorAppointmentService doctorAppointmentService;
+
+    @MockitoBean
+    private DoctorScheduleService doctorScheduleService;
 
     @MockitoBean
     private SessionDiscoveryService sessionDiscoveryService;
@@ -205,15 +211,15 @@ class BookingApiSecurityTest {
     @Test
     void onlyDoctorCanReadOwnAppointmentQueue() throws Exception {
         String doctorToken = authenticateAs("DOCTOR");
-        when(doctorAppointmentService.findSessionQueue(42L, 73L, 0, 20))
+        when(doctorScheduleService.listAppointments(42L, 73L, 0, 50))
                 .thenReturn(new PageResponse<>(
-                        List.<DoctorAppointmentQueueItem>of(), 0, 20, 0, 0));
+                        List.<DoctorAppointmentResponse>of(), 0, 50, 0, 0));
 
         mockMvc.perform(get("/api/v1/doctor/sessions/73/appointments")
                         .header("Authorization", "Bearer " + doctorToken))
                 .andExpect(status().isOk());
 
-        verify(doctorAppointmentService).findSessionQueue(42L, 73L, 0, 20);
+        verify(doctorScheduleService).listAppointments(42L, 73L, 0, 50);
 
         String customerToken = authenticateAs("CUSTOMER");
         mockMvc.perform(get("/api/v1/doctor/sessions/73/appointments")

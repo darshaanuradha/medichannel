@@ -1,8 +1,11 @@
+import type { ReactNode } from "react";
+import AppIcon, { isIconName, type IconName } from "@/components/common/AppIcon";
+
 interface StatCardProps {
     title: string;
     value: string | number;
     description: string;
-    icon: string;
+    icon: IconName | ReactNode;
 }
 
 export default function StatCard({
@@ -16,7 +19,9 @@ export default function StatCard({
 
             <div className="stat-card-top">
                 <span>{title}</span>
-                <div className="stat-icon">{icon}</div>
+                <div className="stat-icon" aria-hidden="true">
+                    {isIconName(icon) ? <AppIcon name={icon} size={18} /> : icon}
+                </div>
             </div>
 
             <h3>{value}</h3>

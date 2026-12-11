@@ -1,9 +1,11 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest } from "next/server";
 import {
   BackendConfigurationError,
   BackendUnavailableError,
   clearCsrfCookie,
   clearSessionCookie,
+  noStoreEmpty,
+  noStoreJson,
   readSessionToken,
   requestBackend,
   stateChangingRequestError,
@@ -17,7 +19,7 @@ export async function POST(request: NextRequest) {
 
   const token = readSessionToken(request);
   if (!token) {
-    const response = new NextResponse(null, { status: 204 });
+    const response = noStoreEmpty(204);
     clearSessionCookie(response);
     clearCsrfCookie(response);
     return response;
@@ -29,28 +31,27 @@ export async function POST(request: NextRequest) {
       headers: { Authorization: `Bearer ${token}` },
     });
     if (backendResponse.status === 204 || backendResponse.status === 401) {
-      const response = new NextResponse(null, { status: 204 });
+      const response = noStoreEmpty(204);
       clearSessionCookie(response);
       clearCsrfCookie(response);
       return response;
     }
 
-    const response = NextResponse.json(
+    return noStoreJson(
       { error: "Unable to revoke the current session" },
-      { status: 502 },
+      502,
     );
-    return response;
   } catch (error) {
     if (!(error instanceof BackendConfigurationError)
       && !(error instanceof BackendUnavailableError)) {
       throw error;
     }
 
-    return NextResponse.json(
+    return noStoreJson(
       { error: error instanceof BackendConfigurationError
         ? "Server-side backend forwarding is not configured"
         : "Authentication service is unavailable" },
-      { status: 503 },
+      503,
     );
   }
 }

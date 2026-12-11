@@ -3,19 +3,27 @@ package com.medichannel.backend.service;
 import com.medichannel.backend.dto.AppointmentResponse;
 import com.medichannel.backend.dto.BookAppointmentRequest;
 import com.medichannel.backend.dto.PageResponse;
+import com.medichannel.backend.dto.SessionAvailabilityUpdatePayload;
 import com.medichannel.backend.entity.Appointment;
+import com.medichannel.backend.entity.Doctor;
 import com.medichannel.backend.entity.Patient;
 import com.medichannel.backend.entity.Payment;
+import com.medichannel.backend.entity.Room;
 import com.medichannel.backend.entity.Session;
+import com.medichannel.backend.entity.Specialisation;
 import com.medichannel.backend.exception.AppointmentNotFoundException;
 import com.medichannel.backend.exception.BookingConflictException;
 import com.medichannel.backend.exception.PatientProfileMissingException;
 import com.medichannel.backend.exception.SessionNotFoundException;
+import com.medichannel.backend.realtime.SessionAvailabilityUpdateEvent;
 import com.medichannel.backend.repository.AppointmentRepository;
+import com.medichannel.backend.repository.DoctorRepository;
 import com.medichannel.backend.repository.PaymentRepository;
 import com.medichannel.backend.repository.PatientRepository;
+import com.medichannel.backend.repository.RoomRepository;
 import com.medichannel.backend.repository.SessionRepository;
 import com.medichannel.backend.repository.SessionRepository.SessionDetailsProjection;
+import com.medichannel.backend.repository.SpecialisationRepository;
 import java.sql.SQLException;
 import java.time.Clock;
 import java.time.LocalDateTime;
@@ -27,9 +35,12 @@ import java.util.Objects;
 import java.util.UUID;
 import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import com.medichannel.backend.config.CacheConfig;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -45,6 +56,16 @@ public class AppointmentService {
         private final PaymentRepository paymentRepository;
         private final PersonalDataEncryptionService personalDataEncryptionService;
         private final Clock clock;
+        private final ApplicationEventPublisher eventPublisher;
+
+        @Autowired(required = false)
+        private DoctorRepository doctorRepository;
+
+        @Autowired(required = false)
+        private SpecialisationRepository specialisationRepository;
+
+        @Autowired(required = false)
+        private RoomRepository roomRepository;
 
         @Autowired
         public AppointmentService(
@@ -52,14 +73,16 @@ public class AppointmentService {
                         SessionRepository sessionRepository,
                         AppointmentRepository appointmentRepository,
                         PaymentRepository paymentRepository,
-                        PersonalDataEncryptionService personalDataEncryptionService) {
+                        PersonalDataEncryptionService personalDataEncryptionService,
+                        ApplicationEventPublisher eventPublisher) {
                 this(
                                 patientRepository,
                                 sessionRepository,
                                 appointmentRepository,
                                 paymentRepository,
                                 personalDataEncryptionService,
-                                Clock.systemUTC());
+                                Clock.systemUTC(),
+                                eventPublisher);
         }
 
         AppointmentService(
@@ -69,28 +92,70 @@ public class AppointmentService {
                         PaymentRepository paymentRepository,
                         PersonalDataEncryptionService personalDataEncryptionService,
                         Clock clock) {
+                this(
+                                patientRepository,
+                                sessionRepository,
+                                appointmentRepository,
+                                paymentRepository,
+                                personalDataEncryptionService,
+                                clock,
+                                null);
+        }
+
+        AppointmentService(
+                        PatientRepository patientRepository,
+                        SessionRepository sessionRepository,
+                        AppointmentRepository appointmentRepository,
+                        PaymentRepository paymentRepository,
+                        PersonalDataEncryptionService personalDataEncryptionService,
+                        Clock clock,
+                        ApplicationEventPublisher eventPublisher) {
                 this.patientRepository = Objects.requireNonNull(patientRepository);
                 this.sessionRepository = Objects.requireNonNull(sessionRepository);
                 this.appointmentRepository = Objects.requireNonNull(appointmentRepository);
                 this.paymentRepository = Objects.requireNonNull(paymentRepository);
                 this.personalDataEncryptionService = Objects.requireNonNull(personalDataEncryptionService);
                 this.clock = Objects.requireNonNull(clock);
+                this.eventPublisher = eventPublisher;
         }
 
+        @CacheEvict(cacheNames = CacheConfig.CACHE_PUBLIC_DOCTORS, allEntries = true)
         @Transactional
         public AppointmentResponse book(Long authenticatedUserId, BookAppointmentRequest request) {
+                return bookInternal(authenticatedUserId, request, false);
+        }
+
+        @CacheEvict(cacheNames = CacheConfig.CACHE_PUBLIC_DOCTORS, allEntries = true)
+        @Transactional
+        public AppointmentResponse bookWalkIn(Long patientUserId, BookAppointmentRequest request) {
+                return bookInternal(patientUserId, request, true);
+        }
+
+        private AppointmentResponse bookInternal(
+                        Long authenticatedUserId,
+                        BookAppointmentRequest request,
+                        boolean walkIn) {
                 Patient patient = patientRepository.findByUserId(authenticatedUserId)
                                 .orElseThrow(PatientProfileMissingException::new);
                 Session session = sessionRepository.findByIdForUpdate(request.sessionId())
                                 .orElseThrow(SessionNotFoundException::new);
 
-                validateBookableSession(session);
+                validateBookableSession(session, walkIn);
+                validateActiveSessionEntities(session);
                 LocalDateTime nowInColombo = LocalDateTime.ofInstant(clock.instant(), COLOMBO);
-                LocalDateTime sessionStart = LocalDateTime.of(
-                                session.getSessionDate(), session.getStartTime());
-                long cutoffMinutes = "PHYSICAL".equals(session.getSessionType()) ? 60 : 30;
-                if (!sessionStart.isAfter(nowInColombo.plusMinutes(cutoffMinutes))) {
-                        throw new BookingConflictException("The booking cutoff has passed");
+                if (walkIn) {
+                        LocalDateTime sessionEnd = LocalDateTime.of(
+                                        session.getSessionDate(), session.getEndTime());
+                        if (!sessionEnd.isAfter(nowInColombo)) {
+                                throw new BookingConflictException("Session has already ended");
+                        }
+                } else {
+                        LocalDateTime sessionStart = LocalDateTime.of(
+                                        session.getSessionDate(), session.getStartTime());
+                        long cutoffMinutes = "PHYSICAL".equals(session.getSessionType()) ? 60 : 30;
+                        if (!sessionStart.isAfter(nowInColombo.plusMinutes(cutoffMinutes))) {
+                                throw new BookingConflictException("The booking cutoff has passed");
+                        }
                 }
 
                 if (appointmentRepository.existsByPatientIdAndSessionIdAndStatusIn(
@@ -122,6 +187,8 @@ public class AppointmentService {
 
                 try {
                         appointmentRepository.saveAndFlush(appointment);
+                        session.setNextAppointmentNumber(Math.addExact(nextNumber, 1));
+                        sessionRepository.saveAndFlush(session);
                 } catch (DataIntegrityViolationException exception) {
                         if (isUniqueViolation(exception)) {
                                 throw new BookingConflictException(
@@ -129,6 +196,8 @@ public class AppointmentService {
                         }
                         throw exception;
                 }
+
+                publishSessionAvailabilityUpdate(session, nextNumber, bookedAt);
 
                 Integer nowServing = resolveNowServing(
                                 details.getSessionStatus(),
@@ -152,6 +221,7 @@ public class AppointmentService {
                                 patientsAhead);
         }
 
+        @CacheEvict(cacheNames = CacheConfig.CACHE_PUBLIC_DOCTORS, allEntries = true)
         @Transactional
         public void cancel(Long authenticatedUserId, Long appointmentId) {
                 Patient patient = patientRepository.findByUserId(authenticatedUserId)
@@ -170,7 +240,8 @@ public class AppointmentService {
                                         "Appointment is not in a cancellable state");
                 }
 
-                Session session = sessionRepository.findById(appointment.getSessionId())
+                Session session = sessionRepository.findByIdForUpdate(appointment.getSessionId())
+                                .or(() -> sessionRepository.findById(appointment.getSessionId()))
                                 .orElseThrow(SessionNotFoundException::new);
                 LocalDateTime nowInColombo = LocalDateTime.ofInstant(clock.instant(), COLOMBO);
                 LocalDateTime sessionStart = LocalDateTime.of(
@@ -195,6 +266,61 @@ public class AppointmentService {
                 appointment.setStatus("CANCELLED");
                 appointment.setCancelledAt(cancelledAt);
                 appointmentRepository.saveAndFlush(appointment);
+
+                Integer highestObj = appointmentRepository.findHighestAppointmentNumberForSession(session.getId());
+                int highestNumber = highestObj != null ? highestObj : 0;
+                publishSessionAvailabilityUpdate(session, highestNumber, cancelledAt);
+        }
+
+        private void validateActiveSessionEntities(Session session) {
+                if (doctorRepository != null && session.getDoctorId() != null) {
+                        Doctor doctor = doctorRepository.findById(session.getDoctorId())
+                                        .orElseThrow(SessionNotFoundException::new);
+                        if (!doctor.isActive()) {
+                                throw new BookingConflictException("This doctor is currently inactive");
+                        }
+                        if (specialisationRepository != null && doctor.getSpecialisationId() != null) {
+                                Specialisation spec = specialisationRepository.findById(doctor.getSpecialisationId())
+                                                .orElseThrow(SessionNotFoundException::new);
+                                if (!spec.isActive()) {
+                                        throw new BookingConflictException("This specialisation is currently inactive");
+                                }
+                        }
+                }
+                if (roomRepository != null
+                                && "PHYSICAL".equalsIgnoreCase(session.getSessionType())
+                                && session.getRoomId() != null) {
+                        Room room = roomRepository.findById(session.getRoomId())
+                                        .orElseThrow(SessionNotFoundException::new);
+                        if (!room.isActive()) {
+                                throw new BookingConflictException("This consultation room is currently inactive");
+                        }
+                }
+        }
+
+        private void publishSessionAvailabilityUpdate(
+                        Session session,
+                        int highestNumber,
+                        OffsetDateTime updatedAt) {
+                if (eventPublisher == null || session.getId() == null) {
+                        return;
+                }
+                long bookedCount = appointmentRepository.countActiveBySessionIds(List.of(session.getId())).stream()
+                                .mapToLong(row -> row.getBookedCount() != null ? row.getBookedCount() : 0L)
+                                .sum();
+                int maxPatients = session.getMaxPatients() != null ? session.getMaxPatients() : 0;
+                int remainingSlots = "CANCELLED".equals(session.getStatus())
+                                ? 0
+                                : Math.max(maxPatients - highestNumber, 0);
+                eventPublisher.publishEvent(new SessionAvailabilityUpdateEvent(
+                                new SessionAvailabilityUpdatePayload(
+                                                session.getId(),
+                                                session.getStatus(),
+                                                maxPatients,
+                                                highestNumber,
+                                                bookedCount,
+                                                remainingSlots,
+                                                updatedAt)));
         }
 
         @Transactional(readOnly = true)
@@ -208,8 +334,14 @@ public class AppointmentService {
                 return PageResponse.from(appointments.map(this::toResponse));
         }
 
-        private static void validateBookableSession(Session session) {
-                if (!"OPEN".equals(session.getStatus()) && !"SCHEDULED".equals(session.getStatus())) {
+        private static void validateBookableSession(Session session, boolean walkIn) {
+                boolean validStatus = walkIn
+                                ? ("OPEN".equals(session.getStatus())
+                                                || "SCHEDULED".equals(session.getStatus())
+                                                || "IN_PROGRESS".equals(session.getStatus()))
+                                : ("OPEN".equals(session.getStatus())
+                                                || "SCHEDULED".equals(session.getStatus()));
+                if (!validStatus) {
                         throw new BookingConflictException("Session is not open for booking");
                 }
                 if (!"PHYSICAL".equals(session.getSessionType())
@@ -238,7 +370,9 @@ public class AppointmentService {
                                 appointment.getAppointmentNumber(),
                                 appointment.getAppointmentStatus(),
                                 appointment.getPaymentStatus(),
-                                appointment.getBookedAt(),
+                                appointment.getBookedAt() == null
+                                                ? null
+                                                : appointment.getBookedAt().atOffset(ZoneOffset.UTC),
                                 appointment,
                                 decryptedReason,
                                 nowServing,

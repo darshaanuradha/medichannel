@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import PageHeader from "@/components/common/PageHeader";
 import ProfileForm from "@/components/patient/ProfileForm";
@@ -8,6 +9,7 @@ import { ApiRequestError, apiGet } from "@/lib/api";
 import type { CustomerProfile } from "@/lib/profile-validation";
 
 export default function PatientProfilePage() {
+  const router = useRouter();
   const [profile, setProfile] = useState<CustomerProfile | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
@@ -93,7 +95,10 @@ export default function PatientProfilePage() {
         ) : profile ? (
           <ProfileForm
             initialProfile={profile}
-            onSaved={(updatedProfile) => setProfile(updatedProfile)}
+            onSaved={(updatedProfile) => {
+              setProfile(updatedProfile);
+              router.refresh();
+            }}
           />
         ) : (
           <p className="profile-status" role="status">

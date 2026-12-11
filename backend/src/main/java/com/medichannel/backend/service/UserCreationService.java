@@ -75,6 +75,7 @@ public class UserCreationService {
         return normalizedEmail;
     }
 
+    // AD-03 reuses this shared policy for first-login password changes (visibility widened only).
     public static void validatePasswordComplexity(String password) {
         if (password == null) {
             throw new PasswordComplexityException();

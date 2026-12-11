@@ -15,7 +15,9 @@ export async function GET() {
       if (!Array.isArray(body)) {
         return noStoreJson({ error: "Discovery service returned an invalid response" }, 502);
       }
-      return noStoreJson(body, 200);
+      const response = NextResponse.json(body, { status: 200 });
+      response.headers.set("Cache-Control", "public, max-age=60");
+      return response;
     }
     return noStoreJson({ error: "Unable to load specialisations" }, 502);
   } catch (error) {

@@ -1,9 +1,10 @@
-import { NextRequest, NextResponse } from "next/server";
-import { isCurrentUser } from "@/lib/auth-contract";
+import { NextRequest } from "next/server";
+import { PASSWORD_CHANGE_REQUIRED, isCurrentUser } from "@/lib/auth-contract";
 import {
   BackendConfigurationError,
   BackendUnavailableError,
   SESSION_COOKIE,
+  noStoreJson,
   requestBackend,
   sessionCookieOptions,
   stateChangingRequestError,
@@ -19,7 +20,7 @@ export async function POST(request: NextRequest) {
 
   const input: unknown = await request.json().catch(() => null);
   if (!isCredentials(input)) {
-    return NextResponse.json({ error: "Invalid login request" }, { status: 400 });
+    return noStoreJson({ error: "Invalid login request" }, 400);
   }
 
   try {
@@ -30,29 +31,25 @@ export async function POST(request: NextRequest) {
     });
     if (!loginResponse.ok) {
       if (loginResponse.status === 401) {
-        return NextResponse.json(
-          { error: "Invalid email or password" },
-          { status: 401 },
+        return noStoreJson({ error: "Invalid email or password" }, 401);
+      }
+      // AD-03 (proposed — pending TL-04 review): correct ADMIN-issued temporary password.
+      // No session is created; the user must replace it via the first-login password change.
+      if (loginResponse.status === 403 && (await isPasswordChangeRequired(loginResponse))) {
+        return noStoreJson(
+          { error: "You must set a new password before signing in", code: PASSWORD_CHANGE_REQUIRED },
+          403,
         );
       }
       if (loginResponse.status === 400) {
-        return NextResponse.json(
-          { error: "Invalid login request" },
-          { status: 400 },
-        );
+        return noStoreJson({ error: "Invalid login request" }, 400);
       }
-      return NextResponse.json(
-        { error: "Authentication service is unavailable" },
-        { status: 502 },
-      );
+      return noStoreJson({ error: "Authentication service is unavailable" }, 502);
     }
 
     const authResult: unknown = await loginResponse.json().catch(() => null);
     if (!isTokenResponse(authResult)) {
-      return NextResponse.json(
-        { error: "Authentication service returned an invalid response" },
-        { status: 502 },
-      );
+      return noStoreJson({ error: "Authentication service returned an invalid response" }, 502);
     }
 
     const currentUserResponse = await requestBackend("auth/me", {
@@ -63,31 +60,29 @@ export async function POST(request: NextRequest) {
       : null;
     const maxAge = tokenMaxAge(authResult.token);
     if (!isCurrentUser(currentUser) || maxAge < 1) {
-      return NextResponse.json(
-        { error: "Authentication service returned an invalid response" },
-        { status: 502 },
-      );
+      return noStoreJson({ error: "Authentication service returned an invalid response" }, 502);
     }
 
-    const response = NextResponse.json(currentUser);
+    const response = noStoreJson(currentUser, 200);
     response.cookies.set(SESSION_COOKIE, authResult.token, sessionCookieOptions(maxAge));
-    response.headers.set("Cache-Control", "no-store");
     return response;
   } catch (error) {
     if (error instanceof BackendConfigurationError) {
-      return NextResponse.json(
-        { error: "Server-side backend forwarding is not configured" },
-        { status: 503 },
-      );
+      return noStoreJson({ error: "Server-side backend forwarding is not configured" }, 503);
     }
     if (error instanceof BackendUnavailableError) {
-      return NextResponse.json(
-        { error: "Authentication service is unavailable" },
-        { status: 503 },
-      );
+      return noStoreJson({ error: "Authentication service is unavailable" }, 503);
     }
     throw error;
   }
+}
+
+async function isPasswordChangeRequired(response: Response): Promise<boolean> {
+  const body: unknown = await response.json().catch(() => null);
+  return !!body
+    && typeof body === "object"
+    && "code" in body
+    && body.code === PASSWORD_CHANGE_REQUIRED;
 }
 
 function isCredentials(value: unknown): value is { email: string; password: string } {

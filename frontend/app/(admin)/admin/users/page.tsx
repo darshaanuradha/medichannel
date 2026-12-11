@@ -1,14 +1,14 @@
 import PageHeader from "@/components/common/PageHeader";
-import AdminStaffManagement from "@/components/admin/AdminStaffManagement";
+import AdminUsersTabs from "./AdminUsersTabs";
 
 export default function AdminUsersPage() {
     return (
         <>
             <PageHeader
                 title="User Management"
-                description="Create and manage MediChannel staff accounts."
+                description="Search and manage accounts, reset or unlock access, and issue staff activation codes."
             />
-            <AdminStaffManagement />
+            <AdminUsersTabs />
         </>
     );
 }

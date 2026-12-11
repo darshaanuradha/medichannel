@@ -1,9 +1,10 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest } from "next/server";
 import { isCurrentUser } from "@/lib/auth-contract";
 import {
   BackendConfigurationError,
   BackendUnavailableError,
   clearSessionCookie,
+  noStoreJson,
   readSessionToken,
   requestBackend,
 } from "@/lib/server-bff";
@@ -11,7 +12,7 @@ import {
 export async function GET(request: NextRequest) {
   const token = readSessionToken(request);
   if (!token) {
-    return NextResponse.json({ error: "Authentication required" }, { status: 401 });
+    return noStoreJson({ error: "Authentication required" }, 401);
   }
 
   try {
@@ -19,43 +20,26 @@ export async function GET(request: NextRequest) {
       headers: { Authorization: `Bearer ${token}` },
     });
     if (backendResponse.status === 401) {
-      const response = NextResponse.json(
-        { error: "Authentication required" },
-        { status: 401 },
-      );
+      const response = noStoreJson({ error: "Authentication required" }, 401);
       clearSessionCookie(response);
       return response;
     }
     if (!backendResponse.ok) {
-      return NextResponse.json(
-        { error: "Unable to verify the current session" },
-        { status: 502 },
-      );
+      return noStoreJson({ error: "Unable to verify the current session" }, 502);
     }
 
     const currentUser: unknown = await backendResponse.json().catch(() => null);
     if (!isCurrentUser(currentUser)) {
-      return NextResponse.json(
-        { error: "Authentication service returned an invalid response" },
-        { status: 502 },
-      );
+      return noStoreJson({ error: "Authentication service returned an invalid response" }, 502);
     }
 
-    const response = NextResponse.json(currentUser);
-    response.headers.set("Cache-Control", "no-store");
-    return response;
+    return noStoreJson(currentUser, 200);
   } catch (error) {
     if (error instanceof BackendConfigurationError) {
-      return NextResponse.json(
-        { error: "Server-side backend forwarding is not configured" },
-        { status: 503 },
-      );
+      return noStoreJson({ error: "Server-side backend forwarding is not configured" }, 503);
     }
     if (error instanceof BackendUnavailableError) {
-      return NextResponse.json(
-        { error: "Authentication service is unavailable" },
-        { status: 503 },
-      );
+      return noStoreJson({ error: "Authentication service is unavailable" }, 503);
     }
     throw error;
   }

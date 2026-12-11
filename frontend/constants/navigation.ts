@@ -1,3 +1,4 @@
+import type { IconName } from "@/components/common/AppIcon";
 import type { FrontendRole } from "@/lib/auth-contract";
 
 export type UserRole = FrontendRole;
@@ -5,7 +6,7 @@ export type UserRole = FrontendRole;
 export interface NavigationItem {
     label: string;
     href: string;
-    icon: string;
+    icon: IconName;
 }
 
 export const navigationConfig: Record<UserRole, NavigationItem[]> = {
@@ -13,17 +14,22 @@ export const navigationConfig: Record<UserRole, NavigationItem[]> = {
         {
             label: "Dashboard",
             href: "/patient/dashboard",
-            icon: "⌂",
+            icon: "dashboard",
         },
         {
             label: "My Appointments",
             href: "/patient/appointments",
-            icon: "▣",
+            icon: "appointments",
+        },
+        {
+            label: "Notifications",
+            href: "/patient/notifications",
+            icon: "bell",
         },
         {
             label: "My Profile",
             href: "/patient/profile",
-            icon: "◉",
+            icon: "profile",
         },
     ],
 
@@ -31,17 +37,12 @@ export const navigationConfig: Record<UserRole, NavigationItem[]> = {
         {
             label: "Dashboard",
             href: "/doctor/dashboard",
-            icon: "⌂",
+            icon: "dashboard",
         },
         {
             label: "Appointments",
             href: "/doctor/appointments",
-            icon: "▣",
-        },
-        {
-            label: "My Patients",
-            href: "/doctor/patients",
-            icon: "♙",
+            icon: "stethoscope",
         },
     ],
 
@@ -49,17 +50,47 @@ export const navigationConfig: Record<UserRole, NavigationItem[]> = {
         {
             label: "Dashboard",
             href: "/staff/dashboard",
-            icon: "⌂",
+            icon: "dashboard",
         },
         {
-            label: "Appointments",
+            label: "Specialisations",
+            href: "/staff/specialisations",
+            icon: "stethoscope",
+        },
+        {
+            label: "Rooms",
+            href: "/staff/rooms",
+            icon: "rooms",
+        },
+        {
+            label: "Doctors",
+            href: "/staff/doctors",
+            icon: "doctors",
+        },
+        {
+            label: "Sessions",
+            href: "/staff/sessions",
+            icon: "calendar-clock",
+        },
+        {
+            label: "Reception",
             href: "/staff/appointments",
-            icon: "▣",
+            icon: "reception",
         },
         {
-            label: "Patients",
-            href: "/staff/patients",
-            icon: "♙",
+            label: "Reports",
+            href: "/staff/reports",
+            icon: "reports",
+        },
+        {
+            label: "Notices",
+            href: "/staff/notices",
+            icon: "notices",
+        },
+        {
+            label: "Feedback",
+            href: "/staff/feedback",
+            icon: "feedback",
         },
     ],
 
@@ -67,22 +98,17 @@ export const navigationConfig: Record<UserRole, NavigationItem[]> = {
         {
             label: "Dashboard",
             href: "/admin/dashboard",
-            icon: "⌂",
+            icon: "dashboard",
         },
         {
             label: "Users",
             href: "/admin/users",
-            icon: "♙",
+            icon: "users",
         },
         {
-            label: "Doctors",
-            href: "/admin/doctors",
-            icon: "⚕",
-        },
-        {
-            label: "Reports",
+            label: "Audit Log",
             href: "/admin/reports",
-            icon: "▤",
+            icon: "shield-check",
         },
     ],
 };

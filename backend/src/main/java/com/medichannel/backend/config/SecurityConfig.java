@@ -35,7 +35,12 @@ public class SecurityConfig {
                                 "/api/v1/auth/register",
                                 "/api/v1/auth/activate-staff")
                         .permitAll()
+                        // AD-03 (proposed — pending TL-02 review): replace a temporary password.
+                        .requestMatchers(HttpMethod.POST, "/api/v1/auth/first-login-password")
+                        .permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/auth/me")
+                        .hasAnyRole("ADMIN", "CUSTOMER", "DOCTOR", "MANAGER")
+                        .requestMatchers(HttpMethod.POST, "/api/v1/auth/ws-token")
                         .hasAnyRole("ADMIN", "CUSTOMER", "DOCTOR", "MANAGER")
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/logout")
                         .authenticated()
@@ -46,7 +51,9 @@ public class SecurityConfig {
                                 "/api/v1/public/specialisations",
                                 "/api/v1/public/doctors",
                                 "/api/v1/public/sessions/*",
-                                "/api/v1/public/notices")
+                                "/api/v1/public/availability/stream",
+                                "/api/v1/public/notices",
+                                "/api/v1/public/feedback")
                         .permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/appointments")
                         .hasRole("CUSTOMER")
@@ -65,11 +72,12 @@ public class SecurityConfig {
                                 "/api/v1/appointments/*/messages",
                                 "/api/v1/appointments/*/feedback")
                         .hasRole("CUSTOMER")
-                        .requestMatchers("/ws", "/ws/**")
+                        .requestMatchers("/ws", "/ws/**", "/ws-sockjs", "/ws-sockjs/**")
                         .permitAll()
                         .requestMatchers(
                                 HttpMethod.GET,
-                                "/api/v1/customers/me/profile")
+                                "/api/v1/customers/me/profile",
+                                "/api/v1/customers/me/dashboard")
                         .hasRole("CUSTOMER")
                         .requestMatchers(
                                 HttpMethod.PUT,
@@ -83,6 +91,10 @@ public class SecurityConfig {
                                 HttpMethod.PATCH,
                                 "/api/v1/doctor/appointments/*/status")
                         .hasRole("DOCTOR")
+                        .requestMatchers("/api/v1/manager/**")
+                        .hasRole("MANAGER")
+                        .requestMatchers("/api/v1/notifications", "/api/v1/notifications/**")
+                        .hasAnyRole("ADMIN", "CUSTOMER", "DOCTOR", "MANAGER")
                         .requestMatchers(HttpMethod.POST, "/api/v1/admin/staff-accounts")
                         .hasRole("ADMIN")
                         .requestMatchers(
@@ -93,8 +105,27 @@ public class SecurityConfig {
                         .hasRole("ADMIN")
                         .requestMatchers(HttpMethod.GET, "/api/v1/health", "/api/v1/db-health")
                         .permitAll()
+                        .requestMatchers("/api/v1/doctor/**")
+                        .hasRole("DOCTOR")
                         .requestMatchers("/api/v1/crud-tests", "/api/v1/crud-tests/**")
                         .hasAnyRole("ADMIN", "CUSTOMER", "DOCTOR", "MANAGER")
+                        // AD-01/AD-02 (proposed — pending TL-01/TL-02 review): ADMIN-only account administration.
+                        .requestMatchers(HttpMethod.GET, "/api/v1/admin/accounts")
+                        .hasRole("ADMIN")
+                        .requestMatchers(
+                                HttpMethod.POST,
+                                "/api/v1/admin/accounts",
+                                "/api/v1/admin/accounts/*/activate",
+                                "/api/v1/admin/accounts/*/deactivate",
+                                "/api/v1/admin/accounts/*/unlock",
+                                "/api/v1/admin/accounts/*/reset-password")
+                        .hasRole("ADMIN")
+                        // AD-04 (proposed — pending TL-01/TL-02 review): read-only ADMIN audit and overview.
+                        .requestMatchers(
+                                HttpMethod.GET,
+                                "/api/v1/admin/audit-events",
+                                "/api/v1/admin/system-overview")
+                        .hasRole("ADMIN")
                         .anyRequest().denyAll())
                 .formLogin(form -> form.disable())
                 .httpBasic(basic -> basic.disable())
@@ -103,13 +134,13 @@ public class SecurityConfig {
                         .sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .exceptionHandling(exceptions -> exceptions
                         .authenticationEntryPoint((request, response, exception) -> {
-                            if (isStaffAccountRequest(request)) {
+                            if (requiresNoStoreError(request)) {
                                 response.setHeader("Cache-Control", "no-store");
                             }
                             response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
                         })
                         .accessDeniedHandler((request, response, exception) -> {
-                            if (isStaffAccountRequest(request)) {
+                            if (requiresNoStoreError(request)) {
                                 response.setHeader("Cache-Control", "no-store");
                             }
                             response.setStatus(HttpServletResponse.SC_FORBIDDEN);
@@ -122,9 +153,11 @@ public class SecurityConfig {
         return http.build();
     }
 
-    private static boolean isStaffAccountRequest(HttpServletRequest request) {
+    private static boolean requiresNoStoreError(HttpServletRequest request) {
         String path = request.getRequestURI();
         return path != null
-                && path.startsWith("/api/v1/admin/staff-accounts");
+                && (path.startsWith("/api/v1/admin/staff-accounts")
+                        || path.startsWith("/api/v1/manager")
+                        || path.startsWith("/api/v1/notifications"));
     }
 }

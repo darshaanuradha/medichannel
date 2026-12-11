@@ -3,6 +3,7 @@ package com.medichannel.backend.service;
 import com.medichannel.backend.dto.CrudTestRequest;
 import com.medichannel.backend.dto.CrudTestResponse;
 import com.medichannel.backend.entity.CrudTestRecord;
+import com.medichannel.backend.exception.ResourceNotFoundException;
 import com.medichannel.backend.repository.CrudTestRepository;
 
 import org.springframework.stereotype.Service;
@@ -47,7 +48,7 @@ public class CrudTestService {
     public CrudTestResponse findById(Long id) {
 
         CrudTestRecord record = repository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Record not found: " + id));
+                .orElseThrow(() -> new ResourceNotFoundException("Record not found"));
 
         return toResponse(record);
     }
@@ -57,7 +58,7 @@ public class CrudTestService {
     public CrudTestResponse update(Long id, CrudTestRequest request) {
 
         CrudTestRecord record = repository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Record not found: " + id));
+                .orElseThrow(() -> new ResourceNotFoundException("Record not found"));
 
         record.setName(request.name().trim());
         record.setDescription(request.description());
@@ -72,7 +73,7 @@ public class CrudTestService {
     public void delete(Long id) {
 
         if (!repository.existsById(id)) {
-            throw new RuntimeException("Record not found: " + id);
+            throw new com.medichannel.backend.exception.ResourceNotFoundException("Record not found");
         }
 
         repository.deleteById(id);

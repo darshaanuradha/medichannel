@@ -8,6 +8,10 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.OffsetDateTime;
 
+/**
+ * Maps the {@code consultations} table. Clinical text is stored only as
+ * ciphertext produced by ClinicalEncryptionService.
+ */
 @Entity
 @Table(name = "consultations", schema = "public")
 public class Consultation {
@@ -35,6 +39,11 @@ public class Consultation {
     private OffsetDateTime endedAt;
 
     public Consultation() {
+    }
+
+    public Consultation(Long appointmentId, OffsetDateTime startedAt) {
+        this.appointmentId = appointmentId;
+        this.startedAt = startedAt;
     }
 
     public Long getId() {
@@ -83,6 +92,16 @@ public class Consultation {
 
     public OffsetDateTime getEndedAt() {
         return endedAt;
+    }
+
+    public void replaceNotes(String diagnosis, String advice, String prescription) {
+        this.diagnosisCiphertext = diagnosis;
+        this.adviceCiphertext = advice;
+        this.prescriptionCiphertext = prescription;
+    }
+
+    public void end(OffsetDateTime endedAt) {
+        this.endedAt = endedAt;
     }
 
     public void setEndedAt(OffsetDateTime endedAt) {

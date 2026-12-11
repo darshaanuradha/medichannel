@@ -1,8 +1,18 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import Link from "next/link";
+import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
+import AppIcon, { StarRating } from "@/components/common/AppIcon";
 import { ApiError } from "@/lib/api";
+import {
+    sendConsultationTyping,
+    sharedRealtimeClient,
+    subscribeConsultationMessages,
+    subscribeConsultationTyping,
+    subscribeSessionQueue,
+    type RealtimeConnectionState,
+} from "@/lib/realtime-client";
 import {
     fetchAppointmentFeedback,
     fetchChatMessages,
@@ -14,6 +24,7 @@ import {
     type CustomerConsultationSummary,
     type CustomerFeedback,
 } from "@/lib/booking-contract";
+import { formatDoctorDisplayName } from "@/lib/public-discovery";
 
 export type AppointmentModalPanel =
     | { kind: "chat"; appointment: CustomerAppointment }
@@ -96,6 +107,12 @@ function ChatPanel({
     const [error, setError] = useState("");
     const [draft, setDraft] = useState("");
     const [sending, setSending] = useState(false);
+    const [connectionState, setConnectionState] = useState<RealtimeConnectionState>(
+        sharedRealtimeClient.getConnectionState(),
+    );
+    const [doctorTyping, setDoctorTyping] = useState(false);
+    const typingResetRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const localTypingRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
     useEffect(() => {
         let active = true;
@@ -123,16 +140,80 @@ function ChatPanel({
         }
 
         void refreshMessages();
+
+        const unsubState = sharedRealtimeClient.onConnectionStateChange(setConnectionState);
+        const unsubMessages = subscribeConsultationMessages(appointment.appointmentId, (incoming) => {
+            if (!active) return;
+            setChat((current) => {
+                if (!current) return current;
+                if (current.messages.some((m) => m.id === incoming.id)) return current;
+                return {
+                    ...current,
+                    messages: [
+                        ...current.messages,
+                        {
+                            id: incoming.id,
+                            senderRole: incoming.senderRole,
+                            ownMessage: incoming.senderRole === "CUSTOMER",
+                            message: incoming.message,
+                            sentAt: incoming.sentAt,
+                        },
+                    ],
+                };
+            });
+            if (incoming.senderRole === "DOCTOR") {
+                setDoctorTyping(false);
+            }
+        });
+        const unsubTyping = subscribeConsultationTyping(appointment.appointmentId, (event) => {
+            if (!active || event.senderRole === "CUSTOMER") return;
+            setDoctorTyping(event.typing);
+            if (typingResetRef.current) clearTimeout(typingResetRef.current);
+            if (event.typing) {
+                typingResetRef.current = setTimeout(() => setDoctorTyping(false), 4000);
+            }
+        });
+        const unsubQueue = subscribeSessionQueue(appointment.sessionId, (event) => {
+            if (!active) return;
+            if (event.updatedAppointmentId === appointment.appointmentId && event.updatedAppointmentStatus) {
+                const nextStatus = event.updatedAppointmentStatus;
+                setChat((current) =>
+                    current
+                        ? {
+                              ...current,
+                              appointmentStatus: nextStatus as CustomerChatHistory["appointmentStatus"],
+                              canSendMessages: nextStatus === "IN_CONSULTATION",
+                          }
+                        : current,
+                );
+            } else if (event.sessionStatus === "COMPLETED" || event.sessionStatus === "CANCELLED") {
+                setChat((current) =>
+                    current
+                        ? {
+                              ...current,
+                              canSendMessages: false,
+                          }
+                        : current,
+                );
+            }
+        });
+
         const intervalId = window.setInterval(() => {
             if (typeof document === "undefined" || document.visibilityState === "visible") {
                 void refreshMessages();
             }
-        }, 4000);
+        }, 15000);
         return () => {
             active = false;
+            unsubState();
+            unsubMessages();
+            unsubTyping();
+            unsubQueue();
             window.clearInterval(intervalId);
+            if (typingResetRef.current) clearTimeout(typingResetRef.current);
+            if (localTypingRef.current) clearTimeout(localTypingRef.current);
         };
-    }, [appointment.appointmentId]);
+    }, [appointment.appointmentId, appointment.sessionId]);
 
     async function handleSend(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
@@ -145,12 +226,13 @@ function ChatPanel({
         setError("");
         try {
             const sent = await sendChatMessage(appointment.appointmentId, trimmed);
+            sendConsultationTyping(appointment.appointmentId, false);
             setDraft("");
-            setChat((current) =>
-                current
-                    ? { ...current, messages: [...current.messages, sent] }
-                    : current,
-            );
+            setChat((current) => {
+                if (!current) return current;
+                if (current.messages.some((m) => m.id === sent.id)) return current;
+                return { ...current, messages: [...current.messages, sent] };
+            });
         } catch (err) {
             setError(
                 err instanceof ApiError
@@ -168,17 +250,26 @@ function ChatPanel({
                 <div>
                     <h3>Consultation Chat · #{appointment.appointmentNumber}</h3>
                     <p className="doctor-meta">
-                        Dr. {appointment.doctorName} · {appointment.specialisationName}
+                        {appointment.doctorName} · {appointment.specialisationName} ·{" "}
+                        <strong>{connectionState === "connected" ? "Live" : connectionState}</strong>
                     </p>
                 </div>
-                <button
-                    type="button"
-                    className="modal-close"
-                    onClick={onClose}
-                    aria-label="Close consultation chat"
-                >
-                    ✕
-                </button>
+                <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                    <Link
+                        href={`/patient/appointments/${appointment.appointmentId}/consultation`}
+                        className="link-button"
+                    >
+                        Full room
+                    </Link>
+                    <button
+                        type="button"
+                        className="modal-close"
+                        onClick={onClose}
+                        aria-label="Close consultation chat"
+                    >
+                        <AppIcon name="close" size={16} />
+                    </button>
+                </div>
             </div>
 
             {loading ? (
@@ -188,6 +279,11 @@ function ChatPanel({
                     {chat && !chat.canSendMessages && (
                         <p className="booking-status-note" role="status">
                             This consultation chat is read-only ({chat.appointmentStatus.replace(/_/g, " ")}).
+                        </p>
+                    )}
+                    {doctorTyping && (
+                        <p role="status" style={{ color: "var(--primary)", fontSize: "13px", margin: "0 0 8px" }}>
+                            Doctor is typing...
                         </p>
                     )}
                     <div className="chat-thread" aria-live="polite">
@@ -209,7 +305,7 @@ function ChatPanel({
                                     }
                                 >
                                     <div className="chat-meta">
-                                        <strong>{msg.ownMessage ? "You" : `Dr. ${appointment.doctorName}`}</strong>
+                                        <strong>{msg.ownMessage ? "You" : appointment.doctorName}</strong>
                                         <span>{msg.sentAt.replace("T", " ").slice(0, 19)}</span>
                                     </div>
                                     <p>{msg.message}</p>
@@ -231,7 +327,15 @@ function ChatPanel({
                                 maxLength={1000}
                                 placeholder="Type your message to the doctor (max 1000 characters)..."
                                 value={draft}
-                                onChange={(event) => setDraft(event.target.value)}
+                                onChange={(event) => {
+                                    const next = event.target.value;
+                                    setDraft(next);
+                                    sendConsultationTyping(appointment.appointmentId, next.trim().length > 0);
+                                    if (localTypingRef.current) clearTimeout(localTypingRef.current);
+                                    localTypingRef.current = setTimeout(() => {
+                                        sendConsultationTyping(appointment.appointmentId, false);
+                                    }, 3000);
+                                }}
                                 disabled={sending}
                             />
                             <div className="modal-actions">
@@ -303,7 +407,7 @@ function SummaryPanel({
                     onClick={onClose}
                     aria-label="Close consultation summary"
                 >
-                    ✕
+                    <AppIcon name="close" size={16} />
                 </button>
             </div>
 
@@ -314,7 +418,7 @@ function SummaryPanel({
             ) : summary ? (
                 <div className="session-detail-body">
                     <dl className="detail-grid">
-                        <div><dt>Doctor</dt><dd>Dr. {summary.doctorName}</dd></div>
+                        <div><dt>Doctor</dt><dd>{formatDoctorDisplayName(summary.doctorName)}</dd></div>
                         <div><dt>Specialisation</dt><dd>{summary.specialisationName}</dd></div>
                         <div><dt>Date</dt><dd>{summary.sessionDate}</dd></div>
                         <div><dt>Appointment #</dt><dd>{summary.appointmentNumber}</dd></div>
@@ -437,7 +541,7 @@ function FeedbackPanel({
             <div className="modal-header">
                 <div>
                     <h3>Consultation Feedback · #{appointment.appointmentNumber}</h3>
-                    <p className="doctor-meta">Dr. {appointment.doctorName}</p>
+                    <p className="doctor-meta">{formatDoctorDisplayName(appointment.doctorName)}</p>
                 </div>
                 <button
                     type="button"
@@ -445,7 +549,7 @@ function FeedbackPanel({
                     onClick={onClose}
                     aria-label="Close feedback modal"
                 >
-                    ✕
+                    <AppIcon name="close" size={16} />
                 </button>
             </div>
 
@@ -457,7 +561,7 @@ function FeedbackPanel({
                         Thank you! Your feedback has been recorded.
                     </p>
                     <dl className="detail-grid">
-                        <div><dt>Rating</dt><dd>{existing.rating} / 5 ★</dd></div>
+                        <div><dt>Rating</dt><dd><StarRating rating={existing.rating} size={15} showLabel /></dd></div>
                         <div><dt>Moderation Status</dt><dd>{existing.status}</dd></div>
                     </dl>
                     {existing.comment && (
