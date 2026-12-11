@@ -1,5 +1,6 @@
 package com.medichannel.backend.service;
 
+import com.medichannel.backend.config.CacheConfig;
 import com.medichannel.backend.dto.ManagerRoomRequest;
 import com.medichannel.backend.dto.ManagerRoomResponse;
 import com.medichannel.backend.dto.PageResponse;
@@ -9,6 +10,7 @@ import com.medichannel.backend.exception.ResourceNotFoundException;
 import com.medichannel.backend.repository.RoomRepository;
 import java.util.Map;
 import java.util.Objects;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -50,6 +52,7 @@ public class ManagerRoomService {
         return PageResponse.from(results.map(ManagerRoomService::toResponse));
     }
 
+    @CacheEvict(cacheNames = CacheConfig.CACHE_PUBLIC_DOCTORS, allEntries = true)
     @Transactional
     public ManagerRoomResponse create(ManagerRoomRequest request) {
         Objects.requireNonNull(request, "Room request must not be null");
@@ -66,6 +69,7 @@ public class ManagerRoomService {
         return saveAndMap(room);
     }
 
+    @CacheEvict(cacheNames = CacheConfig.CACHE_PUBLIC_DOCTORS, allEntries = true)
     @Transactional
     public ManagerRoomResponse update(Long id, ManagerRoomRequest request) {
         Objects.requireNonNull(request, "Room request must not be null");
@@ -84,6 +88,7 @@ public class ManagerRoomService {
         return saveAndMap(room);
     }
 
+    @CacheEvict(cacheNames = CacheConfig.CACHE_PUBLIC_DOCTORS, allEntries = true)
     @Transactional
     public ManagerRoomResponse updateStatus(Long id, boolean active) {
         Room room = findByIdOrThrow(id);

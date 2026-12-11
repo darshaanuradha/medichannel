@@ -228,6 +228,13 @@ public class ManagerSessionService {
                                 AppointmentRepository.SessionBookedCountProjection::getSessionId,
                                 row -> row.getBookedCount() != null ? row.getBookedCount() : 0L));
 
+        Map<Long, Integer> highestNumberBySessionId = sessionIds.isEmpty()
+                ? Map.of()
+                : appointmentRepository.findHighestAppointmentNumbersBySessionIds(sessionIds).stream()
+                        .collect(Collectors.toMap(
+                                AppointmentRepository.SessionHighestNumberProjection::getSessionId,
+                                row -> row.getHighestAppointmentNumber() != null ? row.getHighestAppointmentNumber() : 0));
+
         return PageResponse.from(results.map(session -> {
             Doctor doctor = doctorsById.get(session.getDoctorId());
             String doctorName = doctor != null ? doctor.getDisplayName() : "";
@@ -238,8 +245,9 @@ public class ManagerSessionService {
                     ? roomNumbersById.get(session.getRoomId())
                     : null;
             long bookedCount = bookedCountsBySessionId.getOrDefault(session.getId(), 0L);
+            int highestIssued = highestNumberBySessionId.getOrDefault(session.getId(), (int) bookedCount);
 
-            return toResponse(session, doctorName, specName, roomNumber, bookedCount);
+            return toResponse(session, doctorName, specName, roomNumber, bookedCount, highestIssued);
         }));
     }
 
@@ -663,12 +671,17 @@ public class ManagerSessionService {
         String specName = specialisationRepository.findById(doctor.getSpecialisationId())
                 .map(Specialisation::getName)
                 .orElse("");
+        Integer highestObj = session.getId() != null
+                ? appointmentRepository.findHighestAppointmentNumberForSession(session.getId())
+                : null;
+        int highestIssued = highestObj != null ? highestObj : (int) bookedCount;
         return toResponse(
                 session,
                 doctor.getDisplayName(),
                 specName,
                 room != null ? room.getRoomNumber() : null,
-                bookedCount);
+                bookedCount,
+                highestIssued);
     }
 
     private static void validateTimeRange(
@@ -773,7 +786,13 @@ public class ManagerSessionService {
             String doctorName,
             String specialisationName,
             String roomNumber,
-            long bookedCount) {
+            long bookedCount,
+            int highestIssued) {
+        int remainingSlots = ("CANCELLED".equalsIgnoreCase(session.getStatus())
+                || "COMPLETED".equalsIgnoreCase(session.getStatus()))
+                ? 0
+                : Math.max(0, (session.getMaxPatients() != null ? session.getMaxPatients() : 0)
+                        - Math.max(highestIssued, (int) bookedCount));
         return new ManagerSessionResponse(
                 session.getId(),
                 session.getDoctorId(),
@@ -791,6 +810,7 @@ public class ManagerSessionService {
                 bookedCount,
                 session.getStatus(),
                 session.getDelayMinutes(),
-                session.getCurrentAppointmentNumber());
+                session.getCurrentAppointmentNumber(),
+                remainingSlots);
     }
 }

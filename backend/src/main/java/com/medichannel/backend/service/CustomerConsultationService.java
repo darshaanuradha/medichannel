@@ -197,7 +197,7 @@ public class CustomerConsultationService {
             throw new BookingConflictException("Chat is available only for online consultations");
         }
         String status = appointment.getStatus();
-        if ("BOOKED".equals(status) || "ARRIVED".equals(status) || "CANCELLED".equals(status)) {
+        if (!"IN_CONSULTATION".equals(status) && !"COMPLETED".equals(status)) {
             throw new BookingConflictException(
                     "The online consultation room opens only when the doctor starts your appointment");
         }

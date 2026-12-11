@@ -507,6 +507,7 @@ export default function ManagerSessionsPanel() {
                                 ...row,
                                 bookedCount: payload.bookedCount,
                                 maxPatients: payload.maxPatients,
+                                remainingSlots: payload.remainingSlots,
                                 status: payload.sessionStatus as ManagerSessionStatus,
                             };
                         });
@@ -697,7 +698,9 @@ export default function ManagerSessionsPanel() {
                                         const canEditOrCancel =
                                             session.status !== "CANCELLED" && session.status !== "COMPLETED";
                                         const canDelay =
-                                            session.status === "SCHEDULED" || session.status === "IN_PROGRESS";
+                                            session.status === "OPEN"
+                                            || session.status === "SCHEDULED"
+                                            || session.status === "IN_PROGRESS";
 
                                         return (
                                             <tr key={session.id}>
@@ -729,12 +732,15 @@ export default function ManagerSessionsPanel() {
                                                         {session.bookedCount} / {session.maxPatients}
                                                     </div>
                                                     <div className="text-xs text-slate-500">
-                                                        {session.status === "CANCELLED"
+                                                        {session.status === "CANCELLED" || session.status === "COMPLETED"
                                                             ? "0 slots open"
-                                                            : `${Math.max(
-                                                                  session.maxPatients - session.bookedCount,
-                                                                  0,
-                                                              )} slots remaining`}
+                                                            : `${
+                                                                  session.remainingSlots
+                                                                  ?? Math.max(
+                                                                      session.maxPatients - session.bookedCount,
+                                                                      0,
+                                                                  )
+                                                              } slots remaining`}
                                                     </div>
                                                 </td>
                                                 <td data-label="Fee">{formatFee(session.fee)}</td>

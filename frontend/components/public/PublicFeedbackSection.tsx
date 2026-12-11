@@ -2,76 +2,28 @@
 
 import { useEffect, useState } from "react";
 import { apiGet } from "@/lib/api";
-import type { PublicFeedbackItem, PublicFeedbackPage } from "@/lib/public-discovery";
+import { formatDoctorDisplayName, type PublicFeedbackItem, type PublicFeedbackPage } from "@/lib/public-discovery";
 
-const TRUST_PILLARS = [
+const PATIENT_STEPS = [
   {
-    title: "Consultant Profiles",
-    description: "Review each consultant's specialty, qualifications, SLMC registration number, and fee.",
-    icon: (
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-        <path d="m9 12 2 2 4-4" />
-      </svg>
-    ),
+    number: "01",
+    title: "Confirm live specialist availability",
+    description:
+      "Search by consultant name, SLMC registration, or clinical department and see exact remaining appointment numbers before signing in.",
   },
   {
-    title: "Real-Time Slot Availability",
-    description: "See exact remaining appointment numbers update live so you never waste time chasing full sessions.",
-    icon: (
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <circle cx="12" cy="12" r="10" />
-        <polyline points="12 6 12 12 16 14" />
-      </svg>
-    ),
+    number: "02",
+    title: "Compare in-clinic rooms and online sessions",
+    description:
+      "Review consultation fees, assigned clinic rooms, session windows, and booking cutoffs in Asia/Colombo time without hidden charges.",
   },
   {
-    title: "In-Clinic & Online Care",
-    description: "Compare physical hospital room sessions with available online consultations.",
-    icon: (
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <rect x="2" y="4" width="20" height="14" rx="2" />
-        <path d="M8 20h8" />
-        <path d="M12 18v2" />
-      </svg>
-    ),
-  },
-  {
-    title: "Queue & Visit Records",
-    description: "Follow the live queue for your appointment and return to your visit details.",
-    icon: (
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-        <polyline points="14 2 14 8 20 8" />
-        <line x1="8" y1="13" x2="16" y2="13" />
-        <line x1="8" y1="17" x2="13" y2="17" />
-      </svg>
-    ),
+    number: "03",
+    title: "Reserve your token and follow the live queue",
+    description:
+      "Receive a sequential appointment number immediately, monitor which number is currently being seen, and access your consultation summary afterward.",
   },
 ];
-
-function renderStars(rating: number) {
-  const clamped = Math.max(1, Math.min(5, Math.round(rating)));
-  return (
-    <div className="feedback-stars" aria-label={`${clamped} out of 5 stars`}>
-      {[1, 2, 3, 4, 5].map((star) => (
-        <svg
-          key={star}
-          width="15"
-          height="15"
-          viewBox="0 0 24 24"
-          fill={star <= clamped ? "currentColor" : "none"}
-          stroke="currentColor"
-          strokeWidth="2"
-          className={star <= clamped ? "star-filled" : "star-empty"}
-          aria-hidden="true"
-        >
-          <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
-        </svg>
-      ))}
-    </div>
-  );
-}
 
 export default function PublicFeedbackSection() {
   const [reviews, setReviews] = useState<PublicFeedbackItem[]>([]);
@@ -86,7 +38,7 @@ export default function PublicFeedbackSection() {
           setReviews(data.content.filter((item) => item.comment && item.comment.trim().length > 0));
         }
       } catch {
-        // Keep section calm with trust pillars if feedback endpoint is temporarily unavailable.
+        // Keep editorial journey calm if feedback endpoint is temporarily unavailable.
       } finally {
         if (!cancelled) {
           setLoaded(true);
@@ -100,51 +52,82 @@ export default function PublicFeedbackSection() {
   }, []);
 
   return (
-    <section className="landing-section trust-section" aria-labelledby="trust-heading">
-      <div className="landing-container">
-        <div className="section-heading-block">
-          <span className="section-eyebrow">BUILT FOR CALM, RELIABLE CARE</span>
-          <h2 id="trust-heading">Why Patients Choose MediChannel</h2>
-          <p>
-            Designed around patient clarity, accurate hospital schedules, and seamless clinic coordination.
+    <section
+      id="how-it-works"
+      className="mc-section mc-section-paper"
+      aria-labelledby="journey-heading"
+    >
+      <div className="mc-container mc-editorial-spread">
+        <div>
+          <p className="mc-eyebrow">
+            <span className="mc-eyebrow-rule" aria-hidden="true" />
+            How Channelling Works
           </p>
+          <h2 id="journey-heading" className="mc-section-title">
+            Clear from schedule lookup to consultation room.
+          </h2>
+          <p className="mc-section-copy">
+            Every booking connects directly to Lanka Care Hospital&apos;s live clinic queue and
+            doctor schedule — no double-booked tokens and no guesswork in the waiting area.
+          </p>
+
+          <ol className="mc-journey-list">
+            {PATIENT_STEPS.map((step) => (
+              <li key={step.number}>
+                <span className="mc-journey-num">{step.number}</span>
+                <div>
+                  <h3>{step.title}</h3>
+                  <p>{step.description}</p>
+                </div>
+              </li>
+            ))}
+          </ol>
         </div>
 
-        <div className="trust-pillars-grid">
-          {TRUST_PILLARS.map((pillar) => (
-            <article key={pillar.title} className="trust-pillar-card">
-              <div className="trust-pillar-icon" aria-hidden="true">
-                {pillar.icon}
+        <div>
+          <p className="mc-eyebrow">
+            <span className="mc-eyebrow-rule" aria-hidden="true" />
+            Patient Feedback
+          </p>
+          <h2 className="mc-section-title">Moderated Consultation Reviews</h2>
+          <p className="mc-section-copy">
+            Published exclusively from completed hospital appointments after clinical moderation.
+          </p>
+
+          {!loaded ? (
+            <div className="mc-reviews-ledger">
+              <div className="mc-review-entry">
+                <p style={{ color: "var(--muted)", margin: 0 }}>Loading verified patient feedback...</p>
               </div>
-              <h3>{pillar.title}</h3>
-              <p>{pillar.description}</p>
-            </article>
-          ))}
-        </div>
-
-        {loaded && reviews.length > 0 && (
-          <div className="verified-reviews-block">
-            <div className="reviews-subhead">
-              <h3>Moderated Patient Experiences</h3>
-              <span>Moderated reviews from completed consultations</span>
             </div>
-            <div className="reviews-grid">
+          ) : reviews.length > 0 ? (
+            <div className="mc-reviews-ledger">
               {reviews.slice(0, 3).map((review) => (
-                <article key={review.id} className="review-card">
-                  <div className="review-card-top">
-                    {renderStars(review.rating)}
-                    <span className="review-verified-pill">Moderated</span>
-                  </div>
-                  <p className="review-quote">&ldquo;{review.comment}&rdquo;</p>
-                  <div className="review-footer">
-                    <strong>{review.doctorName}</strong>
-                    <span>{review.specialisationName}</span>
+                <article key={review.id} className="mc-review-entry">
+                  <p className="mc-review-quote">&ldquo;{review.comment}&rdquo;</p>
+                  <div className="mc-review-meta">
+                    <span>
+                      <strong>{formatDoctorDisplayName(review.doctorName)}</strong> ·{" "}
+                      {review.specialisationName}
+                    </span>
+                    <span className="mc-rating-text" aria-label={`Rated ${review.rating} out of 5`}>
+                      {Math.max(1, Math.min(5, Math.round(review.rating)))} / 5
+                    </span>
                   </div>
                 </article>
               ))}
             </div>
-          </div>
-        )}
+          ) : (
+            <div className="mc-reviews-ledger">
+              <div className="mc-review-entry">
+                <p style={{ color: "var(--muted)", margin: 0 }}>
+                  Patient feedback appears here once completed consultations are reviewed and
+                  approved by the hospital team.
+                </p>
+              </div>
+            </div>
+          )}
+        </div>
       </div>
     </section>
   );

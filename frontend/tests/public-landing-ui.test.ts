@@ -5,15 +5,20 @@ import { describe, expect, it } from "vitest";
 import PublicLandingExperience from "@/components/public/PublicLandingExperience";
 
 describe("public booking landing experience", () => {
-    it("renders the primary booking journey without decorative hero artwork", () => {
+    it("renders the editorial booking journey with live roster and without decorative hero artwork", () => {
         const markup = renderToStaticMarkup(createElement(PublicLandingExperience));
 
         expect(markup).toContain("Book the Right Doctor");
         expect(markup).toContain("Without the Wait.");
-        expect(markup).toContain('aria-label="Quick doctor availability checker"');
-        expect(markup).toContain("THE BOOKING ROUTE");
-        expect(markup).toContain('class="hero-3d-figure"');
-        expect(markup).toContain('class="hero-3d-figure-cross"');
+        expect(markup).toContain(
+            "Check instantly if your preferred specialist is available, compare in-clinic and online sessions with live remaining slots, and track your queue token in real time.",
+        );
+        expect(markup).toContain('aria-label="Doctor availability search"');
+        expect(markup).toContain("Next Open Sessions");
+        expect(markup).toContain("Find Your Doctor &amp; Compare Sessions");
+        expect(markup).toContain("Hospital &amp; Clinic Notices");
+        expect(markup).not.toContain("hero-3d-figure");
+        expect(markup).not.toContain("hero-3d-scene");
         expect(markup).not.toContain("hero-ambient-bg");
         expect(markup).not.toContain("hero-showcase-stack");
     });

@@ -3,8 +3,10 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { apiGet } from "@/lib/api";
+import type { CurrentUser } from "@/lib/auth-contract";
 import { subscribePublicSessionAvailability } from "@/lib/realtime-client";
 import {
+  formatDoctorDisplayName,
   formatFeeLkr,
   formatFriendlySessionDate,
   formatRoomLabel,
@@ -39,9 +41,24 @@ export default function SessionDetailModal({
   onClose,
 }: SessionDetailModalProps) {
   const [detail, setDetail] = useState<PublicSessionDetail | null>(null);
+  const [signedInUser, setSignedInUser] = useState<CurrentUser | null>(null);
   const [todayColombo, setTodayColombo] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    apiGet<CurrentUser>("/auth/me")
+      .then((user) => {
+        if (active) setSignedInUser(user);
+      })
+      .catch(() => {
+        if (active) setSignedInUser(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -160,13 +177,13 @@ export default function SessionDetailModal({
         ) : detail ? (
           <div className="session-detail-body">
             <div className="modal-doctor-banner">
-              <div className="doctor-avatar doctor-avatar-lg" aria-hidden="true">
+              <div className="mc-monogram" aria-hidden="true">
                 {getDoctorInitials(detail.doctorName)}
               </div>
               <div className="modal-doctor-info">
                 <div className="session-detail-heading">
-                  <h4>{detail.doctorName}</h4>
-                  <span className="spec-badge">{detail.specialisationName}</span>
+                  <h4>{formatDoctorDisplayName(detail.doctorName)}</h4>
+                  <span className="mc-doctor-specialty">{detail.specialisationName}</span>
                 </div>
                 <p className="doctor-meta">
                   {detail.qualifications || "Consultant Specialist"} · SLMC {detail.slmcNumber}
@@ -193,7 +210,7 @@ export default function SessionDetailModal({
               </div>
               {cutoffLabel && (
                 <p className="modal-cutoff-hint">
-                  Online booking closes {cutoffLabel} (Colombo time)
+                  Booking closes {cutoffLabel} (Colombo time)
                 </p>
               )}
             </div>
@@ -269,14 +286,26 @@ export default function SessionDetailModal({
                 Close
               </button>
               {detail.bookingOpen && (
-                <>
-                  <Link href="/register" className="secondary-button">
-                    New Patient
+                signedInUser?.role === "CUSTOMER" ? (
+                  <Link
+                    href={`/patient/appointments?sessionId=${detail.id}`}
+                    className="primary-button"
+                  >
+                    Proceed to Booking →
                   </Link>
-                  <Link href="/login" className="primary-button">
-                    Sign In to Book
-                  </Link>
-                </>
+                ) : (
+                  <>
+                    <Link href="/register" className="secondary-button">
+                      New Patient
+                    </Link>
+                    <Link
+                      href={`/login?next=${encodeURIComponent(`/patient/appointments?sessionId=${detail.id}`)}`}
+                      className="primary-button"
+                    >
+                      Sign In to Book
+                    </Link>
+                  </>
+                )
               )}
             </div>
           </div>

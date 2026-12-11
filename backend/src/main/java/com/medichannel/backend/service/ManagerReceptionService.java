@@ -352,10 +352,21 @@ public class ManagerReceptionService {
             throw new ResourceConflictException(
                     "Cannot record payment for a cancelled or no-show appointment");
         }
-        if ("paid".equalsIgnoreCase(appointment.getPaymentStatus())
-                || paymentRepository.existsByAppointmentId(id)) {
+        String targetPaymentStatus = "PENDING".equalsIgnoreCase(request.paymentStatus())
+                ? "pending"
+                : "paid";
+        if ("paid".equalsIgnoreCase(appointment.getPaymentStatus())) {
             throw new ResourceConflictException(
                     "Payment has already been recorded for this appointment");
+        }
+        Payment existingPayment = null;
+        if (paymentRepository.existsByAppointmentId(id)) {
+            existingPayment = paymentRepository.findByAppointmentIdForUpdate(id).orElse(null);
+            if (existingPayment == null
+                    || !"pending".equalsIgnoreCase(existingPayment.getPaymentStatus())) {
+                throw new ResourceConflictException(
+                        "Payment has already been recorded for this appointment");
+            }
         }
 
         Session session = sessionRepository.findById(appointment.getSessionId())
@@ -372,13 +383,15 @@ public class ManagerReceptionService {
         }
 
         String paymentMethod = normalizePaymentMethod(request.paymentMethod());
-        OffsetDateTime paidAt = OffsetDateTime.ofInstant(clock.instant(), COLOMBO);
+        OffsetDateTime paidAt = "paid".equals(targetPaymentStatus)
+                ? OffsetDateTime.ofInstant(clock.instant(), COLOMBO)
+                : null;
 
-        Payment payment = new Payment();
+        Payment payment = existingPayment != null ? existingPayment : new Payment();
         payment.setAppointmentId(appointment.getId());
         payment.setAmount(normalizedAmount);
         payment.setPaymentMethod(paymentMethod);
-        payment.setPaymentStatus("paid");
+        payment.setPaymentStatus(targetPaymentStatus);
         payment.setPaidAt(paidAt);
         payment.setRecordedBy(actorUserId);
 
@@ -390,7 +403,7 @@ public class ManagerReceptionService {
                     "Payment has already been recorded for this appointment");
         }
 
-        appointment.setPaymentStatus("paid");
+        appointment.setPaymentStatus(targetPaymentStatus);
         Appointment savedAppointment = appointmentRepository.saveAndFlush(appointment);
 
         recordAudit(actorUserId, "PAYMENT_RECORDED", "PAYMENT", savedPayment.getId(), ipAddress);

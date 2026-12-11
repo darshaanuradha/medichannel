@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import StatCard from "@/components/common/StatCard";
 import { apiGet, ApiError } from "@/lib/api";
 import type { CustomerDashboardData } from "@/lib/customer-dashboard";
+import { formatDoctorDisplayName, formatSessionTime } from "@/lib/public-discovery";
 import {
   subscribeSessionQueue,
   subscribeUserNotifications,
@@ -85,8 +86,91 @@ export default function PatientDashboardOverview() {
     };
   }, [upcomingSessionIdsKey]);
 
+  const nextVisit = dashboard?.upcomingPreview?.[0] ?? null;
+
   return (
     <>
+      {error && (
+        <div className="content-panel" role="alert" style={{ marginBottom: "20px" }}>
+          <p className="booking-notice booking-notice-error">{error}</p>
+        </div>
+      )}
+
+      {/* CALM REAL-TIME QUEUE BOARD FOR NEXT UPCOMING VISIT */}
+      {!loading && nextVisit && (
+        <section className="mc-queue-board" aria-label="Current queue tracker">
+          <div className="mc-queue-board-head">
+            <div>
+              <span
+                style={{
+                  display: "block",
+                  fontSize: "10.5px",
+                  fontWeight: 700,
+                  letterSpacing: "0.1em",
+                  textTransform: "uppercase",
+                  color: "var(--accent)",
+                  marginBottom: "3px",
+                }}
+              >
+                Next Scheduled Appointment · Live Queue
+              </span>
+              <h3>
+                {formatDoctorDisplayName(nextVisit.doctorName)} — {nextVisit.specialisationName}
+              </h3>
+            </div>
+            <span className="booking-status">{nextVisit.status.replace(/_/g, " ")}</span>
+          </div>
+
+          <div className="mc-queue-metrics">
+            <div className="mc-queue-metric mc-queue-metric-primary">
+              <span>Your Token</span>
+              <strong>#{nextVisit.appointmentNumber}</strong>
+            </div>
+            <div className="mc-queue-metric">
+              <span>Now Serving</span>
+              <strong>
+                {nextVisit.nowServingNumber != null && nextVisit.nowServingNumber > 0
+                  ? `#${nextVisit.nowServingNumber}`
+                  : "Waiting"}
+              </strong>
+            </div>
+            <div className="mc-queue-metric">
+              <span>Patients Ahead</span>
+              <strong>{nextVisit.patientsAhead ?? "—"}</strong>
+            </div>
+            <div className="mc-queue-metric">
+              <span>Session Mode</span>
+              <strong style={{ fontSize: "22px" }}>
+                {nextVisit.sessionType === "ONLINE" ? "Online" : "In-Clinic"}
+              </strong>
+            </div>
+          </div>
+
+          <div className="mc-queue-board-foot">
+            <span className="tabular-nums">
+              {nextVisit.sessionDate} · {formatSessionTime(nextVisit.startTime)} –{" "}
+              {formatSessionTime(nextVisit.endTime)} · Ref {nextVisit.bookingReference}
+            </span>
+            <div style={{ display: "flex", gap: "10px", flexWrap: "wrap" }}>
+              {nextVisit.sessionType === "ONLINE" && nextVisit.status === "IN_CONSULTATION" && (
+                <Link
+                  href={`/patient/appointments/${nextVisit.appointmentId}/consultation`}
+                  className="booking-button booking-button-primary"
+                >
+                  Open Online Consultation
+                </Link>
+              )}
+              <Link
+                href={`/patient/appointments/${nextVisit.appointmentId}/summary`}
+                className="booking-button"
+              >
+                Visit Summary
+              </Link>
+            </div>
+          </div>
+        </section>
+      )}
+
       <div className="stats-grid">
         <StatCard
           title="Total Appointments"
@@ -114,12 +198,6 @@ export default function PatientDashboardOverview() {
         />
       </div>
 
-      {error && (
-        <div className="content-panel" role="alert">
-          <p className="booking-notice booking-notice-error">{error}</p>
-        </div>
-      )}
-
       <div className="content-panel">
         <div className="booking-card-heading">
           <div>
@@ -127,7 +205,7 @@ export default function PatientDashboardOverview() {
             <p>Live queue positions and quick access to online consultations.</p>
           </div>
           <Link href="/patient/appointments" className="booking-button booking-button-primary">
-            Manage Appointments
+            Book or Manage Appointments
           </Link>
         </div>
 
@@ -142,29 +220,30 @@ export default function PatientDashboardOverview() {
               <article key={item.appointmentId} className="booking-card">
                 <div className="booking-card-heading">
                   <div>
-                    <h4>{item.doctorName}</h4>
+                    <h4>{formatDoctorDisplayName(item.doctorName)}</h4>
                     <p>
-                      {item.specialisationName} · {item.sessionDate} ({item.startTime} - {item.endTime})
+                      {item.specialisationName} · {item.sessionDate} (
+                      {formatSessionTime(item.startTime)} – {formatSessionTime(item.endTime)})
                     </p>
                   </div>
-                  <span className="booking-status">{item.status}</span>
+                  <span className="booking-status">{item.status.replace(/_/g, " ")}</span>
                 </div>
                 <dl className="booking-details">
                   <div>
                     <dt>Queue Number</dt>
-                    <dd>#{item.appointmentNumber}</dd>
+                    <dd className="tabular-nums">#{item.appointmentNumber}</dd>
                   </div>
                   <div>
                     <dt>Reference</dt>
-                    <dd>{item.bookingReference}</dd>
+                    <dd className="tabular-nums">{item.bookingReference}</dd>
                   </div>
                   <div>
                     <dt>Session Mode</dt>
-                    <dd>{item.sessionType}</dd>
+                    <dd>{item.sessionType === "ONLINE" ? "Online" : "In-Clinic"}</dd>
                   </div>
                   <div>
                     <dt>Now Serving</dt>
-                    <dd>
+                    <dd className="tabular-nums">
                       {item.nowServingNumber != null && item.nowServingNumber > 0
                         ? `#${item.nowServingNumber}`
                         : "Not started"}
@@ -172,7 +251,7 @@ export default function PatientDashboardOverview() {
                   </div>
                   <div>
                     <dt>Patients Ahead</dt>
-                    <dd>{item.patientsAhead ?? "N/A"}</dd>
+                    <dd className="tabular-nums">{item.patientsAhead ?? "—"}</dd>
                   </div>
                 </dl>
                 <div className="booking-actions">
@@ -205,11 +284,63 @@ export default function PatientDashboardOverview() {
         )}
       </div>
 
+      {!loading && dashboard && dashboard.recentAppointments.length > 0 && (
+        <div className="content-panel">
+          <div className="booking-card-heading">
+            <div>
+              <h3>Recent Past Visits</h3>
+              <p>Completed, cancelled, and closed appointments with summaries and feedback.</p>
+            </div>
+            <Link href="/patient/appointments" className="booking-button">
+              Full History
+            </Link>
+          </div>
+          <div className="booking-list" style={{ marginTop: "14px" }}>
+            {dashboard.recentAppointments.map((item) => (
+              <article key={item.appointmentId} className="booking-card">
+                <div className="booking-card-heading">
+                  <div>
+                    <h4>{formatDoctorDisplayName(item.doctorName)}</h4>
+                    <p>
+                      {item.specialisationName} · {item.sessionDate} (
+                      {formatSessionTime(item.startTime)} – {formatSessionTime(item.endTime)})
+                    </p>
+                  </div>
+                  <span className="booking-status">{item.status.replace(/_/g, " ")}</span>
+                </div>
+                <dl className="booking-details">
+                  <div>
+                    <dt>Queue Number</dt>
+                    <dd className="tabular-nums">#{item.appointmentNumber}</dd>
+                  </div>
+                  <div>
+                    <dt>Session Mode</dt>
+                    <dd>{item.sessionType === "ONLINE" ? "Online" : "In-Clinic"}</dd>
+                  </div>
+                  <div>
+                    <dt>Reference</dt>
+                    <dd className="tabular-nums">{item.bookingReference}</dd>
+                  </div>
+                </dl>
+                <div className="booking-actions">
+                  <Link
+                    href={`/patient/appointments/${item.appointmentId}/summary`}
+                    className="booking-button"
+                  >
+                    Visit Summary &amp; Feedback
+                  </Link>
+                </div>
+              </article>
+            ))}
+          </div>
+        </div>
+      )}
+
       <div className="content-panel">
         <div className="booking-card-heading">
           <div>
             <h3>Recent Notifications</h3>
-            <p>Latest alerts sent to your account.</p>
+            <p>Latest queue alerts and session updates sent to your account.</p>
           </div>
           <Link href="/patient/notifications" className="booking-button">
             View All Notifications

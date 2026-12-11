@@ -5,6 +5,7 @@ import com.medichannel.backend.dto.ManagerPatientSearchResponse;
 import com.medichannel.backend.dto.ManagerReceptionAppointmentResponse;
 import com.medichannel.backend.dto.PageResponse;
 import com.medichannel.backend.dto.RecordManagerPaymentRequest;
+import com.medichannel.backend.security.ClientIpResolver;
 import com.medichannel.backend.service.ManagerReceptionService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
@@ -74,7 +75,8 @@ public class ManagerReceptionController {
                     .cacheControl(CacheControl.noStore())
                     .build();
         }
-        String clientIp = httpServletRequest != null ? httpServletRequest.getRemoteAddr() : null;
+        var resolvedIp = ClientIpResolver.resolve(httpServletRequest);
+        String clientIp = resolvedIp != null ? resolvedIp.getHostAddress() : null;
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())
                 .body(receptionService.markArrived(id, actorUserId, clientIp));
@@ -92,7 +94,8 @@ public class ManagerReceptionController {
                     .cacheControl(CacheControl.noStore())
                     .build();
         }
-        String clientIp = httpServletRequest != null ? httpServletRequest.getRemoteAddr() : null;
+        var resolvedIp = ClientIpResolver.resolve(httpServletRequest);
+        String clientIp = resolvedIp != null ? resolvedIp.getHostAddress() : null;
         return ResponseEntity.status(HttpStatus.CREATED)
                 .cacheControl(CacheControl.noStore())
                 .body(receptionService.recordPayment(id, request, actorUserId, clientIp));
@@ -117,7 +120,8 @@ public class ManagerReceptionController {
                     .cacheControl(CacheControl.noStore())
                     .build();
         }
-        String clientIp = httpServletRequest != null ? httpServletRequest.getRemoteAddr() : null;
+        var resolvedIp = ClientIpResolver.resolve(httpServletRequest);
+        String clientIp = resolvedIp != null ? resolvedIp.getHostAddress() : null;
         return ResponseEntity.status(HttpStatus.CREATED)
                 .cacheControl(CacheControl.noStore())
                 .body(receptionService.createWalkIn(request, actorUserId, clientIp));

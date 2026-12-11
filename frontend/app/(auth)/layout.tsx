@@ -12,32 +12,42 @@ export default function AuthLayout({
 }) {
     return (
         <div className="auth-container">
-
-            <div className="auth-brand">
-                <Link href="/">
-                    <span className="brand-icon">M</span>
-                    MediChannel
+            <aside className="auth-sidebar-panel" aria-label="MediChannel account access">
+                <Link href="/" className="auth-brand-inline">
+                    <span className="mc-brand-mark mc-brand-mark-light" aria-hidden="true">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="square">
+                            <path d="M12 4v16" />
+                            <path d="M4 12h16" />
+                        </svg>
+                    </span>
+                    <span>
+                        <strong>MediChannel</strong>
+                        <small>Lanka Care Hospital</small>
+                    </span>
                 </Link>
-            </div>
 
-            <aside className="auth-intro" aria-label="MediChannel account access">
-                <span>Patient access</span>
-                <h1>Care starts with a clear booking.</h1>
-                <p>
-                    Sign in to manage appointments, follow your queue, and keep consultation
-                    details in one secure place.
-                </p>
+                <div className="auth-intro-body">
+                    <span>Hospital Account Access</span>
+                    <h1>Care starts with a clear booking.</h1>
+                    <p>
+                        Sign in to reserve specialist appointment numbers, track your live clinic
+                        queue, join online consultations, and review visit summaries in one secure
+                        place.
+                    </p>
+                </div>
+
+                <div className="auth-sidebar-foot">
+                    © 2026 MediChannel · Lanka Care Hospital, Colombo
+                </div>
             </aside>
 
-            <div className="auth-card">
-                <Suspense fallback={<p role="status">Loading account access...</p>}>
-                    <AuthenticatedUserRedirect>{children}</AuthenticatedUserRedirect>
-                </Suspense>
-            </div>
-            <p className="auth-footer">
-                © 2026 MediChannel
-            </p>
-
+            <main className="auth-main-panel">
+                <div className="auth-card">
+                    <Suspense fallback={<p role="status">Loading account access...</p>}>
+                        <AuthenticatedUserRedirect>{children}</AuthenticatedUserRedirect>
+                    </Suspense>
+                </div>
+            </main>
         </div>
     );
 }

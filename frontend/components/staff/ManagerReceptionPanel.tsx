@@ -110,6 +110,7 @@ export default function ManagerReceptionPanel() {
     const [paymentTarget, setPaymentTarget] = useState<ManagerReceptionAppointment | null>(null);
     const [paymentAmount, setPaymentAmount] = useState("");
     const [paymentMethod, setPaymentMethod] = useState<ManagerPaymentMethod>("CASH");
+    const [paymentStatusChoice, setPaymentStatusChoice] = useState<"PAID" | "PENDING">("PAID");
     const [paymentFieldErrors, setPaymentFieldErrors] = useState<Record<string, string>>({});
     const [paymentError, setPaymentError] = useState("");
     const [paymentSubmitting, setPaymentSubmitting] = useState(false);
@@ -349,6 +350,7 @@ export default function ManagerReceptionPanel() {
         setPaymentTarget(appointment);
         setPaymentAmount(sessionFee !== undefined ? sessionFee.toFixed(2) : "");
         setPaymentMethod("CASH");
+        setPaymentStatusChoice("PAID");
         setPaymentFieldErrors({});
         setPaymentError("");
     }
@@ -372,6 +374,7 @@ export default function ManagerReceptionPanel() {
             const updated = await recordAppointmentPayment(paymentTarget.appointmentId, {
                 amount: Number(amountText),
                 paymentMethod,
+                paymentStatus: paymentStatusChoice,
             });
             setAppointmentsPage((current) =>
                 current
@@ -384,7 +387,7 @@ export default function ManagerReceptionPanel() {
                     : current,
             );
             setBannerMessage(
-                `Payment (${updated.paymentMethod} ${formatLkr(updated.amount)}) recorded for Token #${updated.appointmentNumber}.`,
+                `Payment (${updated.paymentStatus.toUpperCase()} · ${updated.paymentMethod} ${formatLkr(updated.amount)}) recorded for Token #${updated.appointmentNumber}.`,
             );
             setPaymentTarget(null);
         } catch (error: unknown) {
@@ -743,7 +746,9 @@ export default function ManagerReceptionPanel() {
                                 </thead>
                                 <tbody>
                                     {visibleAppointments.map((appointment) => {
-                                        const isPaid = appointment.paymentStatus.toLowerCase() === "paid";
+                                        const normalizedPaymentStatus = appointment.paymentStatus.toLowerCase();
+                                        const isPaid = normalizedPaymentStatus === "paid";
+                                        const isRefunded = normalizedPaymentStatus === "refunded";
                                         const sessionInfo = sessionsById.get(appointment.sessionId);
                                         const isOnlineSession = sessionInfo
                                             ? sessionInfo.sessionType === "ONLINE"
@@ -751,7 +756,10 @@ export default function ManagerReceptionPanel() {
                                         const canMarkArrived =
                                             appointment.status === "BOOKED" && !isOnlineSession;
                                         const canRecordPayment =
-                                            !isPaid && appointment.status !== "CANCELLED";
+                                            !isPaid
+                                            && !isRefunded
+                                            && appointment.status !== "CANCELLED"
+                                            && appointment.status !== "NO_SHOW";
 
                                         return (
                                             <tr key={appointment.appointmentId}>
@@ -798,12 +806,14 @@ export default function ManagerReceptionPanel() {
                                                         className={`booking-status ${
                                                             isPaid
                                                                 ? "!bg-emerald-50 !text-emerald-700"
-                                                                : "!bg-amber-50 !text-amber-700"
+                                                                : isRefunded
+                                                                    ? "!bg-slate-100 !text-slate-700"
+                                                                    : "!bg-amber-50 !text-amber-700"
                                                         }`}
                                                     >
-                                                        {isPaid ? "paid" : "unpaid"}
+                                                        {normalizedPaymentStatus || "pending"}
                                                     </span>
-                                                    {isPaid && (
+                                                    {(isPaid || isRefunded) && appointment.amount !== null && (
                                                         <div className="mt-1 text-xs text-slate-600">
                                                             {formatLkr(appointment.amount)} ({appointment.paymentMethod ?? "—"})
                                                         </div>
@@ -927,6 +937,24 @@ export default function ManagerReceptionPanel() {
                                 </select>
                                 {paymentFieldErrors.paymentMethod && (
                                     <p className="staff-create-field-error">{paymentFieldErrors.paymentMethod}</p>
+                                )}
+                            </div>
+
+                            <div className="staff-create-field">
+                                <label htmlFor="payment-status-select">Payment status</label>
+                                <select
+                                    id="payment-status-select"
+                                    value={paymentStatusChoice}
+                                    onChange={(event) =>
+                                        setPaymentStatusChoice(event.target.value as "PAID" | "PENDING")
+                                    }
+                                    disabled={paymentSubmitting}
+                                >
+                                    <option value="PAID">PAID</option>
+                                    <option value="PENDING">PENDING</option>
+                                </select>
+                                {paymentFieldErrors.paymentStatus && (
+                                    <p className="staff-create-field-error">{paymentFieldErrors.paymentStatus}</p>
                                 )}
                             </div>
 

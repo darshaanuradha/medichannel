@@ -8,6 +8,7 @@ import StatCard from "@/components/common/StatCard";
 import {
     extractManagerApiError,
     getDailyRevenueReport,
+    initialNowServingBySessionId,
     listReceptionAppointments,
     listSessions,
     type ManagerDailyRevenueReport,
@@ -68,6 +69,7 @@ export default function StaffDashboardPage() {
                 }
                 setErrorMessage("");
                 setSessions(sessionsPage.content);
+                setNowServingBySessionId(initialNowServingBySessionId(sessionsPage.content));
                 setAppointments(appointmentsPage.content);
                 setTotalAppointmentsCount(appointmentsPage.totalElements);
                 setRevenueReport(revenue);

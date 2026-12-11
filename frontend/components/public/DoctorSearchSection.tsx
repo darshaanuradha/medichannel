@@ -6,6 +6,7 @@ import SessionDetailModal from "@/components/public/SessionDetailModal";
 import { apiGet } from "@/lib/api";
 import { subscribePublicSessionAvailability } from "@/lib/realtime-client";
 import {
+  formatDoctorDisplayName,
   formatFeeLkr,
   formatFriendlySessionDate,
   formatRoomLabel,
@@ -16,7 +17,6 @@ import {
 } from "@/lib/public-discovery";
 import type {
   DoctorSearchFilters,
-  PublicDoctorDiscoveryItem,
   PublicDoctorSearchResponse,
   PublicSpecialisation,
 } from "@/lib/public-discovery";
@@ -38,47 +38,6 @@ interface DoctorSearchSectionProps {
   onResultsLoaded?: (response: PublicDoctorSearchResponse) => void;
 }
 
-function getDoctorAvailabilityBadge(
-  doctor: PublicDoctorDiscoveryItem,
-  todayColombo: string,
-  tomorrowColombo: string,
-): {
-  label: string;
-  tone: "today" | "upcoming" | "full" | "none";
-} {
-  if (doctor.sessions.length === 0) {
-    return { label: "No upcoming sessions", tone: "none" };
-  }
-  const openSessions = doctor.sessions.filter((s) => s.bookingOpen && s.numbersRemaining > 0);
-  if (openSessions.length === 0) {
-    return { label: "Sessions full / closed", tone: "full" };
-  }
-  if (todayColombo) {
-    const todaySession = openSessions.find((s) => s.sessionDate === todayColombo);
-    if (todaySession) {
-      const totalTodaySlots = openSessions
-        .filter((s) => s.sessionDate === todayColombo)
-        .reduce((sum, s) => sum + s.numbersRemaining, 0);
-      return {
-        label: `Available Today · ${totalTodaySlots} slot${totalTodaySlots === 1 ? "" : "s"}`,
-        tone: "today",
-      };
-    }
-  }
-  const nextSession = openSessions[0];
-  if (tomorrowColombo && nextSession.sessionDate === tomorrowColombo) {
-    return {
-      label: `Tomorrow · ${formatSessionTime(nextSession.startTime)}`,
-      tone: "upcoming",
-    };
-  }
-  const friendly = formatFriendlySessionDate(nextSession.sessionDate, todayColombo);
-  return {
-    label: `Next: ${friendly.label}`,
-    tone: "upcoming",
-  };
-}
-
 export default function DoctorSearchSection({
   specialisations: externalSpecialisations,
   controlledFilters,
@@ -90,7 +49,6 @@ export default function DoctorSearchSection({
   );
   const filters = controlledFilters ?? internalFilters;
 
-  // Separate immediate text input state for responsive typing + debounced search.
   const [nameInput, setNameInput] = useState(filters.name);
   const [prevSyncedName, setPrevSyncedName] = useState(filters.name);
   if (filters.name !== prevSyncedName) {
@@ -146,7 +104,7 @@ export default function DoctorSearchSection({
           setFetchedSpecialisations(data);
         }
       } catch {
-        // Keep search functional even if specialisations dropdown fails to load.
+        // Keep search functional even if specialisations fail to load.
       }
     }
 
@@ -238,15 +196,15 @@ export default function DoctorSearchSection({
               sessions: doctor.sessions.map((session) =>
                 session.id === payload.sessionId
                   ? {
-                    ...session,
-                    status: payload.sessionStatus,
-                    maxPatients: payload.maxPatients,
-                    numbersRemaining: payload.remainingSlots,
-                    bookingOpen:
-                      payload.remainingSlots > 0
-                      && (payload.sessionStatus === "OPEN" || payload.sessionStatus === "SCHEDULED")
-                      && session.bookingOpen,
-                  }
+                      ...session,
+                      status: payload.sessionStatus,
+                      maxPatients: payload.maxPatients,
+                      numbersRemaining: payload.remainingSlots,
+                      bookingOpen:
+                        payload.remainingSlots > 0
+                        && (payload.sessionStatus === "OPEN" || payload.sessionStatus === "SCHEDULED")
+                        && session.bookingOpen,
+                    }
                   : session,
               ),
             })),
@@ -266,7 +224,7 @@ export default function DoctorSearchSection({
     }
     debounceTimerRef.current = setTimeout(() => {
       applyFilters({ ...filters, name: value, page: 0 });
-    }, 300);
+    }, 280);
   }
 
   function handleSearchSubmit(event: FormEvent<HTMLFormElement>) {
@@ -321,60 +279,48 @@ export default function DoctorSearchSection({
   );
 
   return (
-    <section id="find-doctors" className="landing-section discovery-section-shell" aria-labelledby="discovery-heading">
-      <div className="landing-container">
-        <div className="section-heading-block section-heading-row">
+    <section
+      id="find-doctors"
+      className="mc-section mc-section-stone"
+      aria-labelledby="discovery-heading"
+    >
+      <div className="mc-container">
+        <div className="mc-roster-head">
           <div>
-            <span className="section-eyebrow">LIVE CONSULTANT DIRECTORY</span>
-            <h2 id="discovery-heading">Find Your Doctor &amp; Available Sessions</h2>
-            <p>
-              Search by doctor name, SLMC number, or specialty — every filter updates immediately with live remaining slots.
+            <p className="mc-eyebrow">
+              <span className="mc-eyebrow-rule" aria-hidden="true" />
+              Consultant Roster &amp; Schedule
+            </p>
+            <h2 id="discovery-heading" className="mc-section-title">
+              Find Your Doctor &amp; Compare Sessions
+            </h2>
+            <p className="mc-section-copy">
+              Compare consultant credentials, clinic rooms, online video availability, consultation
+              fees, and live remaining appointment numbers side by side.
             </p>
           </div>
-          <div className="live-indicator-pill" aria-label="Live slot updates enabled">
-            <span className="live-pulse-dot" aria-hidden="true" />
-            Live Slot Availability
-          </div>
+          <span className="mc-live-tag" aria-label="Live slot updates enabled">
+            <span className="mc-live-dot" aria-hidden="true" />
+            Live Slot Sync
+          </span>
         </div>
 
-        <form className="discovery-filter-panel" onSubmit={handleSearchSubmit}>
-          <div className="discovery-filter-row-main">
-            <div className="discovery-filter-field discovery-filter-search">
+        <form className="mc-roster-filter-bar" onSubmit={handleSearchSubmit}>
+          <div className="mc-filter-fields">
+            <div className="mc-field">
               <label htmlFor="search-doctor-name">Doctor, Specialty, or SLMC</label>
-              <div className="search-input-wrap">
-                <span className="search-input-icon" aria-hidden="true">
-                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
-                    <circle cx="11" cy="11" r="8" />
-                    <path d="m21 21-4.35-4.35" />
-                  </svg>
-                </span>
-                <input
-                  id="search-doctor-name"
-                  name="name"
-                  type="text"
-                  placeholder="Try Dr. Perera, Cardiology, or SLMC..."
-                  maxLength={100}
-                  value={nameInput}
-                  onChange={(event) => handleNameChange(event.target.value)}
-                />
-                {nameInput && (
-                  <button
-                    type="button"
-                    className="search-input-clear"
-                    aria-label="Clear doctor search"
-                    onClick={() => {
-                      if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
-                      setNameInput("");
-                      applyFilters({ ...filters, name: "", page: 0 });
-                    }}
-                  >
-                    ✕
-                  </button>
-                )}
-              </div>
+              <input
+                id="search-doctor-name"
+                name="name"
+                type="search"
+                placeholder="Dr. Perera, Cardiology, SLMC..."
+                maxLength={100}
+                value={nameInput}
+                onChange={(event) => handleNameChange(event.target.value)}
+              />
             </div>
 
-            <div className="discovery-filter-field">
+            <div className="mc-field">
               <label htmlFor="search-specialisation">Specialisation</label>
               <select
                 id="search-specialisation"
@@ -389,7 +335,7 @@ export default function DoctorSearchSection({
                   })
                 }
               >
-                <option value="">All Specialisations</option>
+                <option value="">All specialisations</option>
                 {specialisations.map((spec) => (
                   <option key={spec.id} value={String(spec.id)}>
                     {spec.name}
@@ -398,7 +344,7 @@ export default function DoctorSearchSection({
               </select>
             </div>
 
-            <div className="discovery-filter-field">
+            <div className="mc-field">
               <label htmlFor="search-date">Session Date</label>
               <input
                 id="search-date"
@@ -417,8 +363,8 @@ export default function DoctorSearchSection({
               />
             </div>
 
-            <div className="discovery-filter-field">
-              <label htmlFor="search-sort">Sort By</label>
+            <div className="mc-field">
+              <label htmlFor="search-sort">Sort Roster</label>
               <select
                 id="search-sort"
                 name="sort"
@@ -439,26 +385,23 @@ export default function DoctorSearchSection({
               </select>
             </div>
 
-            <div className="discovery-filter-submit-wrap">
-              <button type="submit" className="primary-button discovery-search-btn">
-                Search
-              </button>
-            </div>
+            <button type="submit" className="primary-button" style={{ height: "40px" }}>
+              Apply
+            </button>
           </div>
 
-          <div className="discovery-filter-row-quick">
-            <div className="quick-filter-group" role="group" aria-label="Consultation mode">
-              <span className="quick-filter-label">Mode:</span>
-              <div className="segmented-control">
+          <div className="mc-filter-toolbar">
+            <div className="mc-toolbar-group" role="group" aria-label="Consultation mode">
+              <span className="mc-toolbar-label">Mode</span>
+              <div className="mc-segment">
                 {[
-                  { value: "" as const, label: "All Modes" },
+                  { value: "" as const, label: "All" },
                   { value: "PHYSICAL" as const, label: "In-Clinic" },
-                  { value: "ONLINE" as const, label: "Online Video" },
+                  { value: "ONLINE" as const, label: "Online" },
                 ].map((option) => (
                   <button
                     key={option.label}
                     type="button"
-                    className={`segmented-btn${filters.sessionType === option.value ? " segmented-btn-active" : ""}`}
                     aria-pressed={filters.sessionType === option.value}
                     onClick={() =>
                       applyFilters({
@@ -475,19 +418,19 @@ export default function DoctorSearchSection({
               </div>
             </div>
 
-            <div className="quick-filter-group" role="group" aria-label="Quick date filter">
-              <span className="quick-filter-label">When:</span>
-              <div className="quick-date-pills">
+            <div className="mc-toolbar-group" role="group" aria-label="Quick date filter">
+              <span className="mc-toolbar-label">Date</span>
+              <div className="mc-segment">
                 <button
                   type="button"
-                  className={`quick-pill${filters.date === "" ? " quick-pill-active" : ""}`}
+                  aria-pressed={filters.date === ""}
                   onClick={() => applyFilters({ ...filters, name: nameInput, date: "", page: 0 })}
                 >
-                  Any Date
+                  Any
                 </button>
                 <button
                   type="button"
-                  className={`quick-pill${todayColombo !== "" && filters.date === todayColombo ? " quick-pill-active" : ""}`}
+                  aria-pressed={todayColombo !== "" && filters.date === todayColombo}
                   onClick={() => {
                     const targetDate = todayColombo || getColomboIsoDate(0);
                     applyFilters({ ...filters, name: nameInput, date: targetDate, page: 0 });
@@ -497,7 +440,7 @@ export default function DoctorSearchSection({
                 </button>
                 <button
                   type="button"
-                  className={`quick-pill${tomorrowColombo !== "" && filters.date === tomorrowColombo ? " quick-pill-active" : ""}`}
+                  aria-pressed={tomorrowColombo !== "" && filters.date === tomorrowColombo}
                   onClick={() => {
                     const targetDate = tomorrowColombo || getColomboIsoDate(1);
                     applyFilters({ ...filters, name: nameInput, date: targetDate, page: 0 });
@@ -508,77 +451,68 @@ export default function DoctorSearchSection({
               </div>
             </div>
 
-            <div className="quick-filter-group quick-filter-group-end">
-              <button
-                type="button"
-                className={`quick-toggle-pill${onlyOpenSlots ? " quick-toggle-pill-active" : ""}`}
-                aria-pressed={onlyOpenSlots}
-                onClick={() => setOnlyOpenSlots((current) => !current)}
-              >
-                <span className="toggle-check-dot" aria-hidden="true" />
-                Open Slots Only
-              </button>
-            </div>
+            <label className="mc-checkbox-toggle">
+              <input
+                type="checkbox"
+                checked={onlyOpenSlots}
+                onChange={(event) => setOnlyOpenSlots(event.target.checked)}
+              />
+              <span>Open slots only</span>
+            </label>
           </div>
 
           {hasActiveFilters && (
-            <div className="active-filters-bar" aria-label="Active search filters">
-              <span className="active-filters-title">Active filters:</span>
+            <div className="mc-active-filters" aria-label="Active search filters">
+              <span>Filtered by:</span>
               {filters.name.trim() && (
                 <button
                   type="button"
-                  className="active-filter-chip"
+                  className="mc-filter-tag"
                   onClick={() => {
                     setNameInput("");
                     applyFilters({ ...filters, name: "", page: 0 });
                   }}
                 >
-                  Search: &ldquo;{filters.name.trim()}&rdquo; <span aria-hidden="true">×</span>
+                  &ldquo;{filters.name.trim()}&rdquo; ×
                 </button>
               )}
               {filters.specialisation && (
                 <button
                   type="button"
-                  className="active-filter-chip"
+                  className="mc-filter-tag"
                   onClick={() => applyFilters({ ...filters, specialisation: "", page: 0 })}
                 >
-                  {activeSpecialisationName} <span aria-hidden="true">×</span>
+                  {activeSpecialisationName} ×
                 </button>
               )}
               {filters.date && (
                 <button
                   type="button"
-                  className="active-filter-chip"
+                  className="mc-filter-tag"
                   onClick={() => applyFilters({ ...filters, date: "", page: 0 })}
                 >
-                  Date: {formatFriendlySessionDate(filters.date, todayColombo).label}{" "}
-                  <span aria-hidden="true">×</span>
+                  {formatFriendlySessionDate(filters.date, todayColombo).label} ×
                 </button>
               )}
               {filters.sessionType && (
                 <button
                   type="button"
-                  className="active-filter-chip"
+                  className="mc-filter-tag"
                   onClick={() => applyFilters({ ...filters, sessionType: "", page: 0 })}
                 >
-                  {filters.sessionType === "ONLINE" ? "Online Video" : "In-Clinic"}{" "}
-                  <span aria-hidden="true">×</span>
+                  {filters.sessionType === "ONLINE" ? "Online" : "In-Clinic"} ×
                 </button>
               )}
               {onlyOpenSlots && (
                 <button
                   type="button"
-                  className="active-filter-chip"
+                  className="mc-filter-tag"
                   onClick={() => setOnlyOpenSlots(false)}
                 >
-                  Open Slots Only <span aria-hidden="true">×</span>
+                  Open slots only ×
                 </button>
               )}
-              <button
-                type="button"
-                className="active-filters-reset"
-                onClick={handleResetFilters}
-              >
+              <button type="button" className="mc-text-link" onClick={handleResetFilters}>
                 Reset all
               </button>
             </div>
@@ -586,24 +520,12 @@ export default function DoctorSearchSection({
         </form>
 
         {loading ? (
-          <div className="doctor-grid" role="status" aria-label="Searching available doctors">
-            {[1, 2, 3, 4].map((skeleton) => (
-              <div key={skeleton} className="doctor-card skeleton-card">
-                <div className="skeleton-header-row">
-                  <div className="skeleton-avatar" />
-                  <div className="skeleton-col">
-                    <div className="skeleton-line skeleton-w-60" />
-                    <div className="skeleton-line skeleton-w-40" />
-                  </div>
-                </div>
-                <div className="skeleton-line skeleton-w-100" />
-                <div className="skeleton-box" />
-              </div>
-            ))}
+          <div className="mc-state-panel" role="status" aria-label="Searching available doctors">
+            <h3>Loading consultant roster...</h3>
+            <p>Fetching live session schedules and remaining appointment numbers.</p>
           </div>
         ) : error ? (
-          <div className="discovery-state-card" role="alert">
-            <div className="empty-state-icon empty-state-icon-error" aria-hidden="true">!</div>
+          <div className="mc-state-panel" role="alert">
             <h3>Unable to load specialists right now</h3>
             <p className="auth-error">{error}</p>
             <button type="button" className="primary-button" onClick={handleRetry}>
@@ -612,83 +534,68 @@ export default function DoctorSearchSection({
           </div>
         ) : results && displayedDoctors.length > 0 ? (
           <>
-            <div className="discovery-results-bar">
-              <p className="discovery-count" role="status">
+            <div className="mc-results-meta">
+              <span role="status">
                 Showing <strong>{displayedDoctors.length}</strong> of{" "}
                 <strong>{onlyOpenSlots ? displayedDoctors.length : results.totalItems}</strong>{" "}
-                matching specialist{(onlyOpenSlots ? displayedDoctors.length : results.totalItems) === 1 ? "" : "s"}
-              </p>
-              <span className="discovery-timezone-note">All times shown in Sri Lanka Time (Asia/Colombo)</span>
+                specialist
+                {(onlyOpenSlots ? displayedDoctors.length : results.totalItems) === 1 ? "" : "s"}
+              </span>
+              <span>All session times in Asia/Colombo · Lanka Care Hospital</span>
             </div>
 
-            <div className="doctor-grid">
+            <div className="mc-doctor-roster">
               {displayedDoctors.map((doctor) => {
-                const availability = getDoctorAvailabilityBadge(
-                  doctor,
-                  todayColombo,
-                  tomorrowColombo,
-                );
                 const isExpanded = Boolean(expandedDoctorIds[doctor.id]);
                 const visibleSessions = isExpanded
                   ? doctor.sessions
-                  : doctor.sessions.slice(0, 2);
+                  : doctor.sessions.slice(0, 3);
                 const hiddenCount = Math.max(0, doctor.sessions.length - visibleSessions.length);
 
                 return (
-                  <article key={doctor.id} className="doctor-card doctor-card-modern">
-                    <div className="doctor-card-top">
-                      <div className="doctor-identity">
-                        <div className="doctor-avatar" aria-hidden="true">
+                  <article key={doctor.id} className="mc-doctor-row">
+                    <div className="mc-doctor-profile-col">
+                      <div className="mc-doctor-header">
+                        <div className="mc-monogram" aria-hidden="true">
                           {getDoctorInitials(doctor.displayName)}
                         </div>
-                        <div className="doctor-title-col">
-                          <div className="doctor-name-row">
-                            <h3>{doctor.displayName}</h3>
-                            <span className="verified-slmc-tick" title={`SLMC Registered: ${doctor.slmcNumber}`}>
-                              <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                                <path d="M9 12.75 11.25 15 15 9.75M21 12c0 1.268-.63 2.39-1.593 3.068a3.745 3.745 0 0 1-1.043 3.296 3.745 3.745 0 0 1-3.296 1.043A3.745 3.745 0 0 1 12 21c-1.268 0-2.39-.63-3.068-1.593a3.746 3.746 0 0 1-3.296-1.043 3.745 3.745 0 0 1-1.043-3.296A3.745 3.745 0 0 1 3 12c0-1.268.63-2.39 1.593-3.068a3.745 3.745 0 0 1 1.043-3.296 3.746 3.746 0 0 1 3.296-1.043A3.746 3.746 0 0 1 12 3c1.268 0 2.39.63 3.068 1.593a3.746 3.746 0 0 1 3.296 1.043 3.746 3.746 0 0 1 1.043 3.296A3.745 3.745 0 0 1 21 12Z" />
-                              </svg>
-                            </span>
-                          </div>
-                          <p className="doctor-meta">
-                            {doctor.qualifications || "Consultant"} · SLMC {doctor.slmcNumber}
-                          </p>
+                        <div>
+                          <h3 className="mc-doctor-name">
+                            {formatDoctorDisplayName(doctor.displayName)}
+                          </h3>
+                          <span className="mc-doctor-specialty">{doctor.specialisationName}</span>
                         </div>
                       </div>
-                      <span className={`doctor-avail-pill doctor-avail-${availability.tone}`}>
-                        {availability.tone === "today" && <span className="avail-dot" aria-hidden="true" />}
-                        {availability.label}
-                      </span>
+
+                      <p className="mc-doctor-creds">
+                        {doctor.qualifications || "Consultant Specialist"} · SLMC {doctor.slmcNumber}
+                      </p>
+
+                      {doctor.bio && <p className="mc-doctor-bio">{doctor.bio}</p>}
+
+                      <div className="mc-doctor-foot-meta">
+                        <span>Standard consultation fee</span>
+                        <strong>{formatFeeLkr(doctor.consultationFee)}</strong>
+                      </div>
                     </div>
 
-                    <div className="doctor-meta-strip">
-                      <span className="spec-badge">{doctor.specialisationName}</span>
-                      <span className="doctor-fee-pill">
-                        Standard Fee <strong>{formatFeeLkr(doctor.consultationFee)}</strong>
-                      </span>
-                    </div>
-
-                    {doctor.bio && <p className="doctor-bio">{doctor.bio}</p>}
-
-                    <div className="doctor-sessions">
-                      <div className="doctor-sessions-head">
-                        <h4>Upcoming Channelling Sessions</h4>
-                        {doctor.sessions.length > 0 && (
-                          <span className="session-count-tag">
-                            {doctor.sessions.length} scheduled
-                          </span>
-                        )}
+                    <div className="mc-doctor-sessions-col">
+                      <div className="mc-sessions-subhead">
+                        <span>Upcoming Sessions</span>
+                        <span className="tabular-nums">
+                          {doctor.sessions.length === 0
+                            ? "None scheduled"
+                            : `${doctor.sessions.length} session${doctor.sessions.length === 1 ? "" : "s"}`}
+                        </span>
                       </div>
 
                       {doctor.sessions.length === 0 ? (
-                        <div className="session-empty-box">
-                          <p className="discovery-status">
-                            No upcoming sessions scheduled yet for this filter.
-                          </p>
+                        <div className="mc-sessions-empty">
+                          No upcoming sessions match the selected date or consultation mode.
                         </div>
                       ) : (
                         <>
-                          <ul className="session-list">
+                          <ul className="mc-session-ledger">
                             {visibleSessions.map((session) => {
                               const dateInfo = formatFriendlySessionDate(
                                 session.sessionDate,
@@ -697,97 +604,102 @@ export default function DoctorSearchSection({
                               const remainingPct =
                                 session.maxPatients > 0
                                   ? Math.max(
-                                    0,
-                                    Math.min(
-                                      100,
-                                      Math.round((session.numbersRemaining / session.maxPatients) * 100),
-                                    ),
-                                  )
+                                      0,
+                                      Math.min(
+                                        100,
+                                        Math.round(
+                                          (session.numbersRemaining / session.maxPatients) * 100,
+                                        ),
+                                      ),
+                                    )
                                   : 0;
-                              const barTone =
+                              const tone =
                                 session.numbersRemaining === 0
                                   ? "full"
                                   : session.numbersRemaining <= 3
                                     ? "low"
                                     : "open";
+                              const availabilityLabel =
+                                session.numbersRemaining === 0
+                                  ? "Full"
+                                  : session.numbersRemaining <= 3
+                                    ? `Limited · ${session.numbersRemaining}/${session.maxPatients}`
+                                    : `${session.numbersRemaining} of ${session.maxPatients} left`;
 
                               return (
-                                <li key={session.id} className="session-item session-item-modern">
-                                  <div className="session-item-top">
-                                    <div className="session-date-group">
-                                      {dateInfo.relativeTag && (
-                                        <span className={`relative-day-tag relative-${dateInfo.relativeTag.toLowerCase()}`}>
-                                          {dateInfo.relativeTag}
-                                        </span>
-                                      )}
-                                      <span className="session-date">
-                                        {dateInfo.label} · {formatSessionTime(session.startTime)} –{" "}
+                                <li key={session.id}>
+                                  <div className="mc-session-row">
+                                    <div className="mc-session-when">
+                                      <strong>
+                                        {dateInfo.relativeTag && (
+                                          <span className="mc-relative-day">
+                                            {dateInfo.relativeTag}
+                                          </span>
+                                        )}
+                                        {dateInfo.label}
+                                      </strong>
+                                      <span>
+                                        {formatSessionTime(session.startTime)} –{" "}
                                         {formatSessionTime(session.endTime)}
                                       </span>
                                     </div>
-                                    <span
-                                      className={
-                                        session.sessionType === "ONLINE"
-                                          ? "type-badge type-online"
-                                          : "type-badge type-physical"
-                                      }
-                                    >
-                                      {session.sessionType === "ONLINE" ? "Online" : "In-Clinic"}
-                                    </span>
-                                  </div>
 
-                                  <div className="session-item-meta">
-                                    <strong>{formatFeeLkr(session.fee)}</strong>
-                                    {session.sessionType === "PHYSICAL" && session.roomNumber && (
-                                      <span>{formatRoomLabel(session.roomNumber)}</span>
-                                    )}
-                                    <span
-                                      className={
-                                        session.numbersRemaining === 0
-                                          ? "availability-badge availability-full"
-                                          : session.numbersRemaining <= 3
-                                            ? "availability-badge availability-low"
-                                            : "availability-badge availability-open"
-                                      }
-                                    >
-                                      {session.numbersRemaining} of {session.maxPatients} slot
-                                      {session.numbersRemaining === 1 ? "" : "s"} left
-                                    </span>
-                                  </div>
+                                    <div className="mc-session-place">
+                                      <span
+                                        className={`mc-mode-tag ${
+                                          session.sessionType === "ONLINE"
+                                            ? "mc-mode-online"
+                                            : "mc-mode-physical"
+                                        }`}
+                                      >
+                                        {session.sessionType === "ONLINE" ? "Online" : "In-Clinic"}
+                                      </span>
+                                      {session.sessionType === "PHYSICAL" && session.roomNumber && (
+                                        <span className="mc-session-room">
+                                          {formatRoomLabel(session.roomNumber)}
+                                        </span>
+                                      )}
+                                    </div>
 
-                                  <div className="slot-bar-track slot-bar-track-sm" aria-hidden="true">
-                                    <div
-                                      className={`slot-bar-fill slot-bar-${barTone}`}
-                                      style={{ width: `${remainingPct}%` }}
-                                    />
-                                  </div>
+                                    <div className={`mc-slot-status mc-slot-${tone}`}>
+                                      <span className="mc-slot-label">
+                                        <span>{availabilityLabel}</span>
+                                      </span>
+                                      <div className="mc-slot-meter" aria-hidden="true">
+                                        <div
+                                          className="mc-slot-meter-fill"
+                                          style={{ width: `${remainingPct}%` }}
+                                        />
+                                      </div>
+                                    </div>
 
-                                  <div className="session-item-footer">
-                                    <span className="session-status-text">
-                                      {session.bookingOpen
-                                        ? "Booking open"
-                                        : session.numbersRemaining === 0
-                                          ? "Session full"
-                                          : `${session.status} · Booking closed`}
-                                    </span>
-                                    <button
-                                      type="button"
-                                      className={`session-action-btn${session.bookingOpen ? " session-action-btn-open" : ""}`}
-                                      onClick={() => setSelectedSessionId(session.id)}
-                                    >
-                                      {session.bookingOpen ? "Book / Details" : "View Details"}
-                                      <span aria-hidden="true">→</span>
-                                    </button>
+                                    <div className="mc-session-fee">
+                                      {formatFeeLkr(session.fee)}
+                                    </div>
+
+                                    <div>
+                                      <button
+                                        type="button"
+                                        className={
+                                          session.bookingOpen
+                                            ? "mc-session-cta"
+                                            : "mc-session-cta mc-session-cta-muted"
+                                        }
+                                        onClick={() => setSelectedSessionId(session.id)}
+                                      >
+                                        {session.bookingOpen ? "Book / Details →" : "View Details"}
+                                      </button>
+                                    </div>
                                   </div>
                                 </li>
                               );
                             })}
                           </ul>
 
-                          {doctor.sessions.length > 2 && (
+                          {doctor.sessions.length > 3 && (
                             <button
                               type="button"
-                              className="expand-sessions-btn"
+                              className="mc-sessions-more"
                               onClick={() =>
                                 setExpandedDoctorIds((prev) => ({
                                   ...prev,
@@ -809,7 +721,7 @@ export default function DoctorSearchSection({
             </div>
 
             {results.totalPages > 1 && (
-              <nav className="discovery-pagination" aria-label="Doctor search pages">
+              <nav className="mc-pagination" aria-label="Doctor search pages">
                 <button
                   type="button"
                   className="secondary-button"
@@ -818,7 +730,7 @@ export default function DoctorSearchSection({
                 >
                   ← Previous
                 </button>
-                <span className="pagination-label">
+                <span className="tabular-nums">
                   Page <strong>{results.page + 1}</strong> of {results.totalPages}
                 </span>
                 <button
@@ -833,23 +745,16 @@ export default function DoctorSearchSection({
             )}
           </>
         ) : (
-          <div className="discovery-state-card empty-doctors-card" role="status">
-            <div className="empty-state-icon" aria-hidden="true">
-              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
-                <circle cx="11" cy="11" r="8" />
-                <path d="m21 21-4.35-4.35" />
-                <path d="M8 11h6" />
-              </svg>
-            </div>
+          <div className="mc-state-panel" role="status">
             <h3>No matching doctors or sessions found</h3>
-            <p className="discovery-status">
+            <p>
               {filters.name.trim()
-                ? `We couldn't find an active specialist matching "${filters.name.trim()}" with the current filters.`
+                ? `No active specialist matched "${filters.name.trim()}" under the current filters.`
                 : "No scheduled sessions match your selected date, department, or consultation mode."}
             </p>
-            <div className="empty-state-actions">
+            <div style={{ display: "flex", gap: "10px", flexWrap: "wrap" }}>
               <button type="button" className="primary-button" onClick={handleResetFilters}>
-                Show All Doctors
+                Show All Specialists
               </button>
               {filters.date && (
                 <button

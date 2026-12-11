@@ -9,6 +9,7 @@ import {
     sharedRealtimeClient,
     subscribeConsultationMessages,
     subscribeConsultationTyping,
+    subscribeSessionQueue,
     type RealtimeConnectionState,
 } from "@/lib/realtime-client";
 import {
@@ -171,6 +172,30 @@ function ChatPanel({
                 typingResetRef.current = setTimeout(() => setDoctorTyping(false), 4000);
             }
         });
+        const unsubQueue = subscribeSessionQueue(appointment.sessionId, (event) => {
+            if (!active) return;
+            if (event.updatedAppointmentId === appointment.appointmentId && event.updatedAppointmentStatus) {
+                const nextStatus = event.updatedAppointmentStatus;
+                setChat((current) =>
+                    current
+                        ? {
+                              ...current,
+                              appointmentStatus: nextStatus as CustomerChatHistory["appointmentStatus"],
+                              canSendMessages: nextStatus === "IN_CONSULTATION",
+                          }
+                        : current,
+                );
+            } else if (event.sessionStatus === "COMPLETED" || event.sessionStatus === "CANCELLED") {
+                setChat((current) =>
+                    current
+                        ? {
+                              ...current,
+                              canSendMessages: false,
+                          }
+                        : current,
+                );
+            }
+        });
 
         const intervalId = window.setInterval(() => {
             if (typeof document === "undefined" || document.visibilityState === "visible") {
@@ -182,11 +207,12 @@ function ChatPanel({
             unsubState();
             unsubMessages();
             unsubTyping();
+            unsubQueue();
             window.clearInterval(intervalId);
             if (typingResetRef.current) clearTimeout(typingResetRef.current);
             if (localTypingRef.current) clearTimeout(localTypingRef.current);
         };
-    }, [appointment.appointmentId]);
+    }, [appointment.appointmentId, appointment.sessionId]);
 
     async function handleSend(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();

@@ -10,6 +10,7 @@ import {
   type CustomerConsultationSummary,
   type CustomerFeedback,
 } from "@/lib/booking-contract";
+import { formatDoctorDisplayName, formatSessionTime } from "@/lib/public-discovery";
 
 interface ConsultationSummaryViewProps {
   appointmentId: number;
@@ -82,20 +83,30 @@ export default function ConsultationSummaryView({ appointmentId }: ConsultationS
 
   return (
     <>
-      <section className="content-panel">
+      <section className="content-panel mc-print-summary">
+        <div style={{ marginBottom: "14px", paddingBottom: "12px", borderBottom: "1px solid var(--border)" }}>
+          <span style={{ fontSize: "11px", fontWeight: 700, letterSpacing: "0.1em", textTransform: "uppercase", color: "var(--accent)" }}>
+            Lanka Care Hospital · MediChannel Consultation Summary
+          </span>
+        </div>
         <div className="booking-card-heading">
           <div>
-            <h3>{summary ? `${summary.doctorName} · ${summary.specialisationName}` : `Appointment #${appointmentId}`}</h3>
+            <h3>
+              {summary
+                ? `${formatDoctorDisplayName(summary.doctorName)} · ${summary.specialisationName}`
+                : `Appointment #${appointmentId}`}
+            </h3>
             {summary && (
               <p>
-                Ref {summary.bookingReference} · {summary.sessionDate} ({summary.startTime} - {summary.endTime})
+                Ref {summary.bookingReference} · {summary.sessionDate} (
+                {formatSessionTime(summary.startTime)} – {formatSessionTime(summary.endTime)})
               </p>
             )}
           </div>
-          <div className="booking-actions">
+          <div className="booking-actions no-print">
             <button
               type="button"
-              className="booking-button"
+              className="booking-button booking-button-primary"
               onClick={() => window.print()}
             >
               Print Summary
@@ -107,11 +118,11 @@ export default function ConsultationSummaryView({ appointmentId }: ConsultationS
         </div>
 
         {error && (
-          <p className="booking-notice booking-notice-error" role="alert" style={{ marginTop: "12px" }}>
+          <p className="booking-notice booking-notice-error no-print" role="alert" style={{ marginTop: "12px" }}>
             {error}
           </p>
         )}
-        {loading && <p className="booking-empty" style={{ marginTop: "12px" }}>Loading visit summary...</p>}
+        {loading && <p className="booking-empty no-print" style={{ marginTop: "12px" }}>Loading visit summary...</p>}
 
         {!loading && summary && (
           <dl className="booking-details" style={{ marginTop: "16px" }}>
@@ -127,6 +138,12 @@ export default function ConsultationSummaryView({ appointmentId }: ConsultationS
               <dt>Session Mode</dt>
               <dd>{summary.sessionType}</dd>
             </div>
+            {summary.reason && (
+              <div>
+                <dt>Reason for Visit</dt>
+                <dd>{summary.reason}</dd>
+              </div>
+            )}
             <div>
               <dt>Diagnosis</dt>
               <dd>{summary.diagnosis || "Not recorded yet"}</dd>
@@ -137,14 +154,14 @@ export default function ConsultationSummaryView({ appointmentId }: ConsultationS
             </div>
             <div>
               <dt>Prescription</dt>
-              <dd>{summary.prescription || "Not recorded yet"}</dd>
+              <dd>{summary.prescription || "No prescription issued"}</dd>
             </div>
           </dl>
         )}
       </section>
 
       {!loading && summary && summary.appointmentStatus === "COMPLETED" && (
-        <section className="content-panel">
+        <section className="content-panel no-print">
           <h3>Doctor Feedback</h3>
           {feedbackNotice && (
             <p className="booking-notice booking-notice-success" style={{ marginBottom: "12px" }}>

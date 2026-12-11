@@ -311,7 +311,7 @@ export function isPageResponse<T>(
 
 export function bookableSessionsEndpoint(
     page: number,
-    filters: { date?: string; type?: SessionType },
+    filters: { date?: string; type?: SessionType; doctorId?: number; specialisationId?: number },
 ): string {
     const query = new URLSearchParams({
         page: String(normalizePage(page)),
@@ -322,6 +322,12 @@ export function bookableSessionsEndpoint(
     }
     if (filters.type) {
         query.set("type", filters.type);
+    }
+    if (filters.doctorId && isPositiveSafeInteger(filters.doctorId)) {
+        query.set("doctorId", String(filters.doctorId));
+    }
+    if (filters.specialisationId && isPositiveSafeInteger(filters.specialisationId)) {
+        query.set("specialisationId", String(filters.specialisationId));
     }
     return `/sessions?${query.toString()}`;
 }
@@ -339,7 +345,7 @@ export function doctorQueueEndpoint(sessionId: number, page: number): string {
 
 export async function fetchBookableSessions(
     page: number,
-    filters: { date?: string; type?: SessionType },
+    filters: { date?: string; type?: SessionType; doctorId?: number; specialisationId?: number },
 ): Promise<PageResponse<BookableSession>> {
     const requestedPage = normalizePage(page);
     const result = await apiGet<unknown>(bookableSessionsEndpoint(requestedPage, filters));

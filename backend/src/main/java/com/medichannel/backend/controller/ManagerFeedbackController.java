@@ -2,6 +2,7 @@ package com.medichannel.backend.controller;
 
 import com.medichannel.backend.dto.ManagerFeedbackResponse;
 import com.medichannel.backend.dto.PageResponse;
+import com.medichannel.backend.security.ClientIpResolver;
 import com.medichannel.backend.service.ManagerFeedbackService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.constraints.Max;
@@ -62,7 +63,8 @@ public class ManagerFeedbackController {
                     .cacheControl(CacheControl.noStore())
                     .build();
         }
-        String clientIp = httpServletRequest != null ? httpServletRequest.getRemoteAddr() : null;
+        var resolvedIp = ClientIpResolver.resolve(httpServletRequest);
+        String clientIp = resolvedIp != null ? resolvedIp.getHostAddress() : null;
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())
                 .body(feedbackService.approve(id, actorUserId, clientIp));
@@ -79,7 +81,8 @@ public class ManagerFeedbackController {
                     .cacheControl(CacheControl.noStore())
                     .build();
         }
-        String clientIp = httpServletRequest != null ? httpServletRequest.getRemoteAddr() : null;
+        var resolvedIp = ClientIpResolver.resolve(httpServletRequest);
+        String clientIp = resolvedIp != null ? resolvedIp.getHostAddress() : null;
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())
                 .body(feedbackService.hide(id, actorUserId, clientIp));
@@ -96,7 +99,8 @@ public class ManagerFeedbackController {
                     .cacheControl(CacheControl.noStore())
                     .build();
         }
-        String clientIp = httpServletRequest != null ? httpServletRequest.getRemoteAddr() : null;
+        var resolvedIp = ClientIpResolver.resolve(httpServletRequest);
+        String clientIp = resolvedIp != null ? resolvedIp.getHostAddress() : null;
         feedbackService.delete(id, actorUserId, clientIp);
         return ResponseEntity.noContent()
                 .cacheControl(CacheControl.noStore())

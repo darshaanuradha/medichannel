@@ -72,7 +72,18 @@ function startOfLocalDay(value: string, addDays: number): Date | null {
 
 function formatTime(value: string): string {
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? "—" : date.toLocaleString();
+  return Number.isNaN(date.getTime())
+    ? "—"
+    : date.toLocaleString("en-GB", {
+        timeZone: "Asia/Colombo",
+        year: "numeric",
+        month: "short",
+        day: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+        hour12: false,
+      });
 }
 
 export default function AuditLog() {

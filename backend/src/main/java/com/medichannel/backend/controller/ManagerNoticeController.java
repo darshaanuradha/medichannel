@@ -4,6 +4,7 @@ import com.medichannel.backend.dto.ManagerNoticePublishRequest;
 import com.medichannel.backend.dto.ManagerNoticeRequest;
 import com.medichannel.backend.dto.ManagerNoticeResponse;
 import com.medichannel.backend.dto.PageResponse;
+import com.medichannel.backend.security.ClientIpResolver;
 import com.medichannel.backend.service.ManagerNoticeService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
@@ -64,7 +65,8 @@ public class ManagerNoticeController {
                     .cacheControl(CacheControl.noStore())
                     .build();
         }
-        String clientIp = httpServletRequest != null ? httpServletRequest.getRemoteAddr() : null;
+        var resolvedIp = ClientIpResolver.resolve(httpServletRequest);
+        String clientIp = resolvedIp != null ? resolvedIp.getHostAddress() : null;
         return ResponseEntity.status(HttpStatus.CREATED)
                 .cacheControl(CacheControl.noStore())
                 .body(noticeService.create(request, actorUserId, clientIp));
@@ -82,7 +84,8 @@ public class ManagerNoticeController {
                     .cacheControl(CacheControl.noStore())
                     .build();
         }
-        String clientIp = httpServletRequest != null ? httpServletRequest.getRemoteAddr() : null;
+        var resolvedIp = ClientIpResolver.resolve(httpServletRequest);
+        String clientIp = resolvedIp != null ? resolvedIp.getHostAddress() : null;
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())
                 .body(noticeService.update(id, request, actorUserId, clientIp));
@@ -100,7 +103,8 @@ public class ManagerNoticeController {
                     .cacheControl(CacheControl.noStore())
                     .build();
         }
-        String clientIp = httpServletRequest != null ? httpServletRequest.getRemoteAddr() : null;
+        var resolvedIp = ClientIpResolver.resolve(httpServletRequest);
+        String clientIp = resolvedIp != null ? resolvedIp.getHostAddress() : null;
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())
                 .body(noticeService.updatePublishStatus(id, request.published(), actorUserId, clientIp));
@@ -117,7 +121,8 @@ public class ManagerNoticeController {
                     .cacheControl(CacheControl.noStore())
                     .build();
         }
-        String clientIp = httpServletRequest != null ? httpServletRequest.getRemoteAddr() : null;
+        var resolvedIp = ClientIpResolver.resolve(httpServletRequest);
+        String clientIp = resolvedIp != null ? resolvedIp.getHostAddress() : null;
         noticeService.delete(id, actorUserId, clientIp);
         return ResponseEntity.noContent()
                 .cacheControl(CacheControl.noStore())

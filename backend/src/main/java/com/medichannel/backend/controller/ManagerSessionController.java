@@ -6,6 +6,7 @@ import com.medichannel.backend.dto.DelayManagerSessionRequest;
 import com.medichannel.backend.dto.ManagerSessionResponse;
 import com.medichannel.backend.dto.PageResponse;
 import com.medichannel.backend.dto.UpdateManagerSessionRequest;
+import com.medichannel.backend.security.ClientIpResolver;
 import com.medichannel.backend.service.ManagerSessionService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
@@ -75,7 +76,8 @@ public class ManagerSessionController {
                     .cacheControl(CacheControl.noStore())
                     .build();
         }
-        String clientIp = httpServletRequest != null ? httpServletRequest.getRemoteAddr() : null;
+        var resolvedIp = ClientIpResolver.resolve(httpServletRequest);
+        String clientIp = resolvedIp != null ? resolvedIp.getHostAddress() : null;
         return ResponseEntity.status(HttpStatus.CREATED)
                 .cacheControl(CacheControl.noStore())
                 .body(sessionService.create(request, actorUserId, clientIp));
@@ -93,7 +95,8 @@ public class ManagerSessionController {
                     .cacheControl(CacheControl.noStore())
                     .build();
         }
-        String clientIp = httpServletRequest != null ? httpServletRequest.getRemoteAddr() : null;
+        var resolvedIp = ClientIpResolver.resolve(httpServletRequest);
+        String clientIp = resolvedIp != null ? resolvedIp.getHostAddress() : null;
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())
                 .body(sessionService.update(id, request, actorUserId, clientIp));
@@ -111,7 +114,8 @@ public class ManagerSessionController {
                     .cacheControl(CacheControl.noStore())
                     .build();
         }
-        String clientIp = httpServletRequest != null ? httpServletRequest.getRemoteAddr() : null;
+        var resolvedIp = ClientIpResolver.resolve(httpServletRequest);
+        String clientIp = resolvedIp != null ? resolvedIp.getHostAddress() : null;
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())
                 .body(sessionService.delaySession(id, request, actorUserId, clientIp));
@@ -129,7 +133,8 @@ public class ManagerSessionController {
                     .cacheControl(CacheControl.noStore())
                     .build();
         }
-        String clientIp = httpServletRequest != null ? httpServletRequest.getRemoteAddr() : null;
+        var resolvedIp = ClientIpResolver.resolve(httpServletRequest);
+        String clientIp = resolvedIp != null ? resolvedIp.getHostAddress() : null;
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())
                 .body(sessionService.cancelSession(id, request, actorUserId, clientIp));

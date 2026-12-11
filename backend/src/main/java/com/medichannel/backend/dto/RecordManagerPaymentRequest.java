@@ -16,11 +16,22 @@ public record RecordManagerPaymentRequest(
         BigDecimal amount,
         @NotBlank(message = "Payment method is required")
         @Pattern(regexp = "CASH|CARD", message = "Payment method must be CASH or CARD")
-        String paymentMethod) {
+        String paymentMethod,
+        @Pattern(regexp = "PAID|PENDING", message = "Payment status must be PAID or PENDING")
+        String paymentStatus) {
+
+    public RecordManagerPaymentRequest(BigDecimal amount, String paymentMethod) {
+        this(amount, paymentMethod, "PAID");
+    }
 
     public RecordManagerPaymentRequest {
         if (paymentMethod != null) {
             paymentMethod = paymentMethod.trim().toUpperCase(Locale.ROOT);
+        }
+        if (paymentStatus == null || paymentStatus.isBlank()) {
+            paymentStatus = "PAID";
+        } else {
+            paymentStatus = paymentStatus.trim().toUpperCase(Locale.ROOT);
         }
     }
 }

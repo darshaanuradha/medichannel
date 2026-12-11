@@ -1,12 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import PageHeader from "@/components/common/PageHeader";
 import AppointmentConsultationPanels, {
     type AppointmentModalPanel,
 } from "@/components/appointments/AppointmentConsultationPanels";
-import { ApiError } from "@/lib/api";
+import { ApiError, apiGet } from "@/lib/api";
 import {
     subscribeSessionAvailability,
     subscribeSessionQueue,
@@ -28,6 +28,12 @@ interface CustomerAppointmentsViewProps {
     type: SessionType | "";
     onDateChange: (value: string) => void;
     onTypeChange: (value: SessionType | "") => void;
+    specialisationId?: string;
+    onSpecialisationChange?: (value: string) => void;
+    specialisations?: { id: number; name: string }[];
+    doctorId?: string;
+    onDoctorChange?: (value: string) => void;
+    doctors?: { id: number; displayName: string }[];
     sessions: PageResponse<BookableSession> | null;
     sessionsLoading: boolean;
     sessionsError: string;
@@ -67,6 +73,26 @@ function formatTime(value: string): string {
 
 function formatFee(value: number): string {
     return `LKR ${value.toFixed(2)}`;
+}
+
+function formatColomboTimestamp(value: string): string {
+    const parsed = new Date(value);
+    if (Number.isNaN(parsed.getTime())) {
+        return value.replace("T", " ");
+    }
+    return new Intl.DateTimeFormat("en-GB", {
+        timeZone: "Asia/Colombo",
+        year: "numeric",
+        month: "short",
+        day: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: true,
+    }).format(parsed);
+}
+
+function isUpcomingStatus(status: CustomerAppointment["status"]): boolean {
+    return status === "BOOKED" || status === "ARRIVED" || status === "IN_CONSULTATION";
 }
 
 function availabilityLabel(remaining: number): {
@@ -126,6 +152,12 @@ export function CustomerAppointmentsView({
     type,
     onDateChange,
     onTypeChange,
+    specialisationId = "",
+    onSpecialisationChange,
+    specialisations = [],
+    doctorId = "",
+    onDoctorChange,
+    doctors = [],
     sessions,
     sessionsLoading,
     sessionsError,
@@ -194,6 +226,38 @@ export function CustomerAppointmentsView({
                             <option value="ONLINE">Online</option>
                         </select>
                     </label>
+                    {onSpecialisationChange && (
+                        <label className="booking-field">
+                            <span>Specialisation</span>
+                            <select
+                                value={specialisationId}
+                                onChange={(event) => onSpecialisationChange(event.target.value)}
+                            >
+                                <option value="">All specialisations</option>
+                                {specialisations.map((spec) => (
+                                    <option key={spec.id} value={String(spec.id)}>
+                                        {spec.name}
+                                    </option>
+                                ))}
+                            </select>
+                        </label>
+                    )}
+                    {onDoctorChange && (
+                        <label className="booking-field">
+                            <span>Doctor</span>
+                            <select
+                                value={doctorId}
+                                onChange={(event) => onDoctorChange(event.target.value)}
+                            >
+                                <option value="">All doctors</option>
+                                {doctors.map((doc) => (
+                                    <option key={doc.id} value={String(doc.id)}>
+                                        {formatDoctorDisplayName(doc.displayName)}
+                                    </option>
+                                ))}
+                            </select>
+                        </label>
+                    )}
                 </div>
 
                 {bookingSuccess && (
@@ -201,7 +265,7 @@ export function CustomerAppointmentsView({
                         <strong>Appointment booked.</strong>
                         <span>Reference: {bookingSuccess.bookingReference}</span>
                         <span>Appointment number: {bookingSuccess.appointmentNumber}</span>
-                        <span>Estimated time: {bookingSuccess.estimatedTime}</span>
+                        <span>Estimated time: {formatColomboTimestamp(bookingSuccess.estimatedTime)} (Asia/Colombo)</span>
                         {bookingSuccess.roomNumber && (
                             <span>
                                 Room: {formatRoomLabel(bookingSuccess.roomNumber)}
@@ -256,7 +320,42 @@ export function CustomerAppointmentsView({
                                     <div><dt>Fee</dt><dd>{formatFee(session.fee)}</dd></div>
                                     <div>
                                         <dt>Availability</dt>
-                                        <dd>{session.availableAppointments} appointments available</dd>
+                                        <dd>
+                                            <span>{session.availableAppointments} appointments available</span>
+                                            <div
+                                                className={`mc-slot-status mc-slot-${
+                                                    session.availableAppointments === 0
+                                                        ? "full"
+                                                        : session.availableAppointments <= 3
+                                                            ? "low"
+                                                            : "open"
+                                                }`}
+                                                style={{ marginTop: "6px", width: "100%" }}
+                                            >
+                                                <div className="mc-slot-meter" aria-hidden="true">
+                                                    <div
+                                                        className="mc-slot-meter-fill"
+                                                        style={{
+                                                            width: `${
+                                                                session.maxPatients > 0
+                                                                    ? Math.max(
+                                                                          0,
+                                                                          Math.min(
+                                                                              100,
+                                                                              Math.round(
+                                                                                  (session.availableAppointments
+                                                                                      / session.maxPatients)
+                                                                                      * 100,
+                                                                              ),
+                                                                          ),
+                                                                      )
+                                                                    : 0
+                                                            }%`,
+                                                        }}
+                                                    />
+                                                </div>
+                                            </div>
+                                        </dd>
                                     </div>
                                     {session.sessionType === "PHYSICAL" && session.roomNumber && (
                                         <div>
@@ -351,9 +450,25 @@ export function CustomerAppointmentsView({
                 {!historyLoading && !historyError && history?.content.length === 0 && (
                     <p className="booking-empty">You do not have any appointments yet.</p>
                 )}
-                {history && history.content.length > 0 && (
-                    <div className="booking-list">
-                        {history.content.map((appointment) => (
+                {history && history.content.length > 0 && (() => {
+                    const upcomingItems = history.content.filter((item) => isUpcomingStatus(item.status));
+                    const pastItems = history.content.filter((item) => !isUpcomingStatus(item.status));
+                    const groups = [
+                        ...(upcomingItems.length > 0 ? [{ label: "Upcoming & active", items: upcomingItems }] : []),
+                        ...(pastItems.length > 0 ? [{ label: "Past & closed", items: pastItems }] : []),
+                    ];
+                    const showGroupHeadings = upcomingItems.length > 0 && pastItems.length > 0;
+
+                    return (
+                        <div className="booking-list">
+                            {groups.map((group) => (
+                                <div key={group.label} style={{ display: "grid", gap: "12px" }}>
+                                    {showGroupHeadings && (
+                                        <h4 className="mc-eyebrow" style={{ margin: "4px 0 0", fontSize: "0.75rem" }}>
+                                            {group.label} ({group.items.length})
+                                        </h4>
+                                    )}
+                                    {group.items.map((appointment) => (
                             <article className="booking-card" key={appointment.appointmentId}>
                                 <div className="booking-card-heading">
                                     <div>
@@ -373,7 +488,7 @@ export function CustomerAppointmentsView({
                                     <div><dt>Fee</dt><dd>{formatFee(appointment.fee)}</dd></div>
                                     <div>
                                         <dt>Estimated time (Asia/Colombo)</dt>
-                                        <dd>{appointment.estimatedTime.replace("T", " ")}</dd>
+                                        <dd>{formatColomboTimestamp(appointment.estimatedTime)}</dd>
                                     </div>
                                     <div><dt>Booking reference</dt><dd>{appointment.bookingReference}</dd></div>
                                     {appointment.reason && (
@@ -475,9 +590,12 @@ export function CustomerAppointmentsView({
                                     </div>
                                 )}
                             </article>
-                        ))}
-                    </div>
-                )}
+                                    ))}
+                                </div>
+                            ))}
+                        </div>
+                    );
+                })()}
                 {history && history.totalPages > 1 && (
                     <PageControls
                         page={historyPage}
@@ -551,6 +669,11 @@ export default function CustomerAppointments() {
     const router = useRouter();
     const [date, setDate] = useState("");
     const [type, setType] = useState<SessionType | "">("");
+    const [specialisationId, setSpecialisationId] = useState("");
+    const [doctorId, setDoctorId] = useState("");
+    const [specialisations, setSpecialisations] = useState<{ id: number; name: string }[]>([]);
+    const [doctors, setDoctors] = useState<{ id: number; displayName: string }[]>([]);
+    const preselectSessionIdRef = useRef<number | null>(null);
     const [sessionPage, setSessionPage] = useState(0);
     const [sessionRevision, setSessionRevision] = useState(0);
     const [sessions, setSessions] = useState<PageResponse<BookableSession> | null>(null);
@@ -573,13 +696,50 @@ export default function CustomerAppointments() {
     const [activePanel, setActivePanel] = useState<AppointmentModalPanel | null>(null);
 
     useEffect(() => {
+        if (typeof window !== "undefined") {
+            const rawSessionId = new URLSearchParams(window.location.search).get("sessionId");
+            if (rawSessionId && /^[1-9]\d{0,18}$/.test(rawSessionId)) {
+                preselectSessionIdRef.current = Number(rawSessionId);
+            }
+        }
+        let active = true;
+        Promise.all([
+            apiGet<{ id: number; name: string }[]>("/public/specialisations").catch(() => []),
+            apiGet<{ content?: { id: number; displayName: string }[] }>("/public/doctors?size=50")
+                .then((res) => (Array.isArray(res?.content) ? res.content : []))
+                .catch(() => []),
+        ]).then(([specList, docList]) => {
+            if (!active) return;
+            setSpecialisations(Array.isArray(specList) ? specList : []);
+            setDoctors(docList);
+        });
+        return () => {
+            active = false;
+        };
+    }, []);
+
+    useEffect(() => {
         let current = true;
+        const parsedDoctorId = doctorId ? Number(doctorId) : undefined;
+        const parsedSpecId = specialisationId ? Number(specialisationId) : undefined;
         fetchBookableSessions(sessionPage, {
             date: date || undefined,
             type: type || undefined,
+            doctorId: parsedDoctorId,
+            specialisationId: parsedSpecId,
         }).then((result) => {
             if (current) {
                 setSessions(result);
+                if (preselectSessionIdRef.current !== null) {
+                    const targetId = preselectSessionIdRef.current;
+                    const match = result.content.find(
+                        (item) => item.sessionId === targetId && item.availableAppointments > 0,
+                    );
+                    if (match) {
+                        setBookingConfirmationId(match.sessionId);
+                        preselectSessionIdRef.current = null;
+                    }
+                }
             }
         }).catch((error: unknown) => {
             if (!current) {
@@ -598,7 +758,7 @@ export default function CustomerAppointments() {
         return () => {
             current = false;
         };
-    }, [date, router, sessionPage, sessionRevision, type]);
+    }, [date, doctorId, router, sessionPage, sessionRevision, specialisationId, type]);
 
     useEffect(() => {
         let current = true;
@@ -640,13 +800,17 @@ export default function CustomerAppointments() {
             subscribeSessionAvailability(sessionId, (payload) => {
                 setSessions((prev) => {
                     if (!prev) return prev;
+                    const closedForBooking =
+                        payload.sessionStatus === "IN_PROGRESS"
+                        || payload.sessionStatus === "COMPLETED"
+                        || payload.sessionStatus === "CANCELLED";
                     return {
                         ...prev,
                         content: prev.content.map((item) =>
                             item.sessionId === payload.sessionId
                                 ? {
                                     ...item,
-                                    availableAppointments: payload.remainingSlots,
+                                    availableAppointments: closedForBooking ? 0 : payload.remainingSlots,
                                 }
                                 : item,
                         ),
@@ -781,6 +945,26 @@ export default function CustomerAppointments() {
             }}
             onTypeChange={(value) => {
                 setType(value);
+                setSessionPage(0);
+                setBookingConfirmationId(null);
+                setSessionsLoading(true);
+                setSessionsError("");
+                setSessions(null);
+            }}
+            specialisationId={specialisationId}
+            specialisations={specialisations}
+            onSpecialisationChange={(value) => {
+                setSpecialisationId(value);
+                setSessionPage(0);
+                setBookingConfirmationId(null);
+                setSessionsLoading(true);
+                setSessionsError("");
+                setSessions(null);
+            }}
+            doctorId={doctorId}
+            doctors={doctors}
+            onDoctorChange={(value) => {
+                setDoctorId(value);
                 setSessionPage(0);
                 setBookingConfirmationId(null);
                 setSessionsLoading(true);

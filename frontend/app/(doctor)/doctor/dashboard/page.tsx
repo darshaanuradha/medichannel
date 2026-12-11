@@ -86,7 +86,7 @@ export default function DoctorDashboardPage() {
                                 {summary.today.map((session) => (
                                     <li key={session.id}>
                                         {session.startTime} · {session.sessionType} · {session.status}{" "}
-                                        <Link href="/doctor/appointments">View appointments</Link>
+                                        <Link href={`/doctor/appointments?sessionId=${session.id}`}>View appointments</Link>
                                     </li>
                                 ))}
                             </ul>

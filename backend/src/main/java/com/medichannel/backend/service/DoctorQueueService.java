@@ -170,8 +170,8 @@ public class DoctorQueueService {
     }
 
     /**
-     * Marks a patient NO_SHOW: either the patient currently IN_CONSULTATION, or an un-arrived
-     * BOOKED patient in an IN_PROGRESS physical session (who never checked in at reception).
+     * Marks a patient NO_SHOW: either the patient currently IN_CONSULTATION, or a BOOKED patient
+     * in an IN_PROGRESS session who never attended.
      */
     @Transactional
     public DoctorAppointmentResponse markNoShow(long userId, long sessionId, long appointmentId) {
@@ -181,10 +181,9 @@ public class DoctorQueueService {
         boolean isCurrentInConsultation = APPT_IN_CONSULTATION.equals(appointment.getStatus())
                 && Integer.valueOf(session.getCurrentAppointmentNumber())
                         .equals(appointment.getAppointmentNumber());
-        boolean isUnarrivedPhysicalBooked = APPT_BOOKED.equals(appointment.getStatus())
-                && "PHYSICAL".equalsIgnoreCase(session.getSessionType());
-        if (!isCurrentInConsultation && !isUnarrivedPhysicalBooked) {
-            throw conflict("Only the patient currently in consultation or an un-arrived physical booking can be marked NO_SHOW");
+        boolean isUnattendedBooked = APPT_BOOKED.equals(appointment.getStatus());
+        if (!isCurrentInConsultation && !isUnattendedBooked) {
+            throw conflict("Only the patient currently in consultation or an unattended booking can be marked NO_SHOW");
         }
         appointment.setStatus(APPT_NO_SHOW);
         appointments.saveAndFlush(appointment);
@@ -259,7 +258,9 @@ public class DoctorQueueService {
         Integer highestObj = appointments.findHighestAppointmentNumberForSession(session.getId());
         int highestNumber = highestObj != null ? highestObj : 0;
         int maxPatients = session.getMaxPatients() != null ? session.getMaxPatients() : 0;
-        int remaining = SESSION_COMPLETED.equals(session.getStatus())
+        boolean closedForOnlineBooking = SESSION_COMPLETED.equals(session.getStatus())
+                || SESSION_IN_PROGRESS.equals(session.getStatus());
+        int remaining = closedForOnlineBooking
                 ? 0
                 : Math.max(0, maxPatients - highestNumber);
         long activeCount = appointments.countActiveBySessionIds(List.of(session.getId())).stream()

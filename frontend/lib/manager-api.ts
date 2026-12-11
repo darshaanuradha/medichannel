@@ -135,6 +135,7 @@ export interface ManagerSession {
     status: ManagerSessionStatus;
     delayMinutes: number;
     currentAppointmentNumber: number;
+    remainingSlots?: number;
 }
 
 export function initialNowServingBySessionId(
@@ -216,6 +217,7 @@ export interface ManagerReceptionAppointment {
 export interface RecordManagerPaymentRequest {
     amount: number;
     paymentMethod: ManagerPaymentMethod;
+    paymentStatus?: "PAID" | "PENDING";
 }
 
 export interface CreateWalkInAppointmentRequest {

@@ -124,11 +124,12 @@ public class DoctorConsultationService {
     }
 
     /** Earlier and current versions of the notes, newest first. */
-    @Transactional(readOnly = true)
+    @Transactional
     public List<ConsultationNoteRevisionResponse> noteHistory(
             long userId, long sessionId, long appointmentId) {
         Appointment appointment = ownedAppointment(userId, sessionId, appointmentId);
         startedConsultation(appointment);
+        recordConsultationOpened(userId, appointment.getId());
         return revisions.findByAppointmentIdOrderByEditedAtDescIdDesc(
                         appointment.getId(), PageRequest.of(0, NOTE_HISTORY_LIMIT))
                 .stream()

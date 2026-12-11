@@ -15,8 +15,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 const SESSION_PAGE_SIZE = 20;
 
-// Appointments that have been called, so a consultation exists for them.
-const CONSULTED_STATUSES = ["IN_CONSULTATION", "COMPLETED", "NO_SHOW"];
+// Appointments that have an active or completed consultation record.
+const CONSULTED_STATUSES = ["IN_CONSULTATION", "COMPLETED"];
 
 function errorMessage(err: unknown, fallback: string): string {
     return err instanceof Error ? err.message : fallback;
@@ -145,7 +145,7 @@ export default function DoctorAppointmentsPage() {
             && appointment.appointmentNumber === session.currentAppointmentNumber;
     }
 
-    // A patient can be marked no-show if currently in consultation, or if a physical BOOKED patient never arrived.
+    // A patient can be marked no-show if currently in consultation, or if a BOOKED patient never attended.
     function canMarkNoShow(appointment: DoctorAppointment, session: DoctorSession): boolean {
         if (session.status.toUpperCase() !== "IN_PROGRESS") {
             return false;
@@ -153,8 +153,7 @@ export default function DoctorAppointmentsPage() {
         if (isCurrentPatient(appointment, session)) {
             return true;
         }
-        return session.sessionType.toUpperCase() === "PHYSICAL"
-            && appointment.status.toUpperCase() === "BOOKED";
+        return appointment.status.toUpperCase() === "BOOKED";
     }
 
     const waitingCountInSelected = selected && appointments
@@ -305,7 +304,8 @@ export default function DoctorAppointmentsPage() {
             {selected && (
                 <div className="content-panel">
                     <h3>
-                        Appointments on {selected.sessionDate} at {selected.startTime}
+                        Appointments on {selected.sessionDate} at {selected.startTime} ·{" "}
+                        {selected.sessionType.toUpperCase() === "ONLINE" ? "Online" : "In-Clinic"}
                     </h3>
                     <p style={{ color: "#64748b" }}>
                         Session status: {selected.status}

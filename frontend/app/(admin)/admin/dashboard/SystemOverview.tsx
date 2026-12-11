@@ -74,7 +74,18 @@ export default function SystemOverview() {
           <ul style={{ margin: 0, paddingLeft: "18px", fontSize: "14px" }}>
             {recent.items.map((item) => (
               <li key={item.id}>
-                <time dateTime={item.occurredAt}>{new Date(item.occurredAt).toLocaleString()}</time>
+                <time dateTime={item.occurredAt}>
+                  {new Date(item.occurredAt).toLocaleString("en-GB", {
+                    timeZone: "Asia/Colombo",
+                    year: "numeric",
+                    month: "short",
+                    day: "2-digit",
+                    hour: "2-digit",
+                    minute: "2-digit",
+                    second: "2-digit",
+                    hour12: false,
+                  })}
+                </time>
                 {" — "}
                 {auditActionLabel(item.action)}
                 {item.targetId

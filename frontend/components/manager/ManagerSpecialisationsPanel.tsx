@@ -1,8 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
 import {
   createSpecialisation,
+  extractManagerApiError,
   listSpecialisations,
   updateSpecialisation,
   updateSpecialisationStatus,
@@ -10,6 +12,7 @@ import {
 } from "@/lib/manager-api";
 
 export default function ManagerSpecialisationsPanel() {
+  const router = useRouter();
   const [items, setItems] = useState<ManagerSpecialisation[]>([]);
   const [page, setPage] = useState(0);
   const [totalPages, setTotalPages] = useState(0);
@@ -18,6 +21,7 @@ export default function ManagerSpecialisationsPanel() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [notice, setNotice] = useState("");
 
   const [editingId, setEditingId] = useState<number | null>(null);
@@ -37,11 +41,17 @@ export default function ManagerSpecialisationsPanel() {
       setItems(response.content);
       setTotalPages(response.totalPages);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Unable to load specialisations.");
+      const info = extractManagerApiError(err, "Unable to load specialisations.");
+      if (info.unauthorized) {
+        router.replace("/login");
+        router.refresh();
+        return;
+      }
+      setError(info.message);
     } finally {
       setLoading(false);
     }
-  }, [activeFilter, page, search]);
+  }, [activeFilter, page, router, search]);
 
   useEffect(() => {
     let active = true;
@@ -59,7 +69,13 @@ export default function ManagerSpecialisationsPanel() {
         setTotalPages(response.totalPages);
       } catch (err) {
         if (!active) return;
-        setError(err instanceof Error ? err.message : "Unable to load specialisations.");
+        const info = extractManagerApiError(err, "Unable to load specialisations.");
+        if (info.unauthorized) {
+          router.replace("/login");
+          router.refresh();
+          return;
+        }
+        setError(info.message);
       } finally {
         if (active) {
           setLoading(false);
@@ -70,17 +86,19 @@ export default function ManagerSpecialisationsPanel() {
     return () => {
       active = false;
     };
-  }, [activeFilter, page, search]);
+  }, [activeFilter, page, router, search]);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const trimmedName = name.trim();
     if (!trimmedName) {
-      setError("Specialisation name is required.");
+      setFieldErrors({ name: "Specialisation name is required." });
+      setError("Please correct the highlighted fields.");
       return;
     }
     setSaving(true);
     setError("");
+    setFieldErrors({});
     setNotice("");
     try {
       const payload = {
@@ -97,9 +115,19 @@ export default function ManagerSpecialisationsPanel() {
       setEditingId(null);
       setName("");
       setDescription("");
+      setFieldErrors({});
       await loadSpecialisations();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Unable to save specialisation.");
+      const info = extractManagerApiError(err, "Unable to save specialisation.");
+      if (info.unauthorized) {
+        router.replace("/login");
+        router.refresh();
+        return;
+      }
+      setError(info.message);
+      if (Object.keys(info.fieldErrors).length > 0) {
+        setFieldErrors(info.fieldErrors);
+      }
     } finally {
       setSaving(false);
     }
@@ -114,7 +142,13 @@ export default function ManagerSpecialisationsPanel() {
       setNotice(`Specialisation "${spec.name}" ${spec.active ? "deactivated" : "activated"}.`);
       await loadSpecialisations();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Unable to update status.");
+      const info = extractManagerApiError(err, "Unable to update status.");
+      if (info.unauthorized) {
+        router.replace("/login");
+        router.refresh();
+        return;
+      }
+      setError(info.message);
     } finally {
       setSaving(false);
     }
@@ -134,7 +168,7 @@ export default function ManagerSpecialisationsPanel() {
             {notice}
           </p>
         )}
-        <form onSubmit={(e) => void handleSubmit(e)} style={{ display: "grid", gap: "12px", maxWidth: "560px" }}>
+        <form onSubmit={(e) => void handleSubmit(e)} noValidate style={{ display: "grid", gap: "12px", maxWidth: "560px" }}>
           <label className="booking-field">
             <span>Specialisation Name</span>
             <input
@@ -142,10 +176,17 @@ export default function ManagerSpecialisationsPanel() {
               value={name}
               maxLength={150}
               required
-              onChange={(e) => setName(e.target.value)}
+              aria-invalid={Boolean(fieldErrors.name)}
+              onChange={(e) => {
+                setName(e.target.value);
+                setFieldErrors((prev) => ({ ...prev, name: "" }));
+              }}
               placeholder="e.g., Cardiology"
               disabled={saving}
             />
+            {fieldErrors.name && (
+              <span className="staff-create-field-error" role="alert">{fieldErrors.name}</span>
+            )}
           </label>
           <label className="booking-field">
             <span>Description (optional)</span>
@@ -153,10 +194,17 @@ export default function ManagerSpecialisationsPanel() {
               type="text"
               value={description}
               maxLength={500}
-              onChange={(e) => setDescription(e.target.value)}
+              aria-invalid={Boolean(fieldErrors.description)}
+              onChange={(e) => {
+                setDescription(e.target.value);
+                setFieldErrors((prev) => ({ ...prev, description: "" }));
+              }}
               placeholder="Short clinical department description"
               disabled={saving}
             />
+            {fieldErrors.description && (
+              <span className="staff-create-field-error" role="alert">{fieldErrors.description}</span>
+            )}
           </label>
           <div className="booking-actions">
             <button

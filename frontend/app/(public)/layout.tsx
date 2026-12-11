@@ -14,13 +14,13 @@ export default function PublicLayout({
             <main className="public-main">{children}</main>
 
             <footer className="public-footer-modern">
-                <div className="landing-container public-footer-grid">
+                <div className="public-footer-grid">
                     <div className="footer-brand-col">
                         <Link href="/" className="public-brand">
-                            <span className="brand-icon brand-icon-clinical" aria-hidden="true">
-                                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
-                                    <path d="M12 5v14" />
-                                    <path d="M5 12h14" />
+                            <span className="mc-brand-mark mc-brand-mark-light" aria-hidden="true">
+                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="square">
+                                    <path d="M12 4v16" />
+                                    <path d="M4 12h16" />
                                 </svg>
                             </span>
                             <span className="public-brand-text">
@@ -29,8 +29,8 @@ export default function PublicLayout({
                             </span>
                         </Link>
                         <p className="footer-tagline">
-                            Modern hospital channelling and consultation management connecting
-                            patients with specialist profiles for both in-clinic and online care.
+                            Specialist channelling and live queue coordination for in-clinic
+                            rooms and online consultations at Lanka Care Hospital.
                         </p>
                     </div>
 
@@ -39,7 +39,7 @@ export default function PublicLayout({
                         <ul>
                             <li><a href="#find-doctors">Find a Doctor</a></li>
                             <li><a href="#specialties">Medical Specialties</a></li>
-                            <li><a href="#how-it-works">How Channeling Works</a></li>
+                            <li><a href="#how-it-works">How Channelling Works</a></li>
                             <li><a href="#clinic-notices">Hospital Notices</a></li>
                         </ul>
                     </div>
@@ -56,15 +56,15 @@ export default function PublicLayout({
 
                     <div className="footer-links-col">
                         <h4>Clinic Hours</h4>
-                        <p className="footer-info-line">OPD &amp; Channeling Desk: 7:00 AM – 10:00 PM</p>
+                        <p className="footer-info-line">OPD &amp; Channelling Desk: 7:00 AM – 10:00 PM</p>
                         <p className="footer-info-line">Online Consultations: Daily (Asia/Colombo)</p>
                         <p className="footer-info-line">Lanka Care Hospital · Colombo, Sri Lanka</p>
                     </div>
                 </div>
 
-                <div className="landing-container public-footer-bottom">
-                    <span>© 2026 MediChannel · Lanka Care Hospital. All rights reserved.</span>
-                    <span>Secure Account Access · Appointment &amp; Queue Services</span>
+                <div className="public-footer-bottom">
+                    <span>© 2026 MediChannel · Lanka Care Hospital.</span>
+                    <span>All session times in Sri Lanka Time (Asia/Colombo)</span>
                 </div>
             </footer>
         </div>

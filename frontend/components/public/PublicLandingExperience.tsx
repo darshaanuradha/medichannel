@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { FormEvent, ReactNode } from "react";
+import type { FormEvent } from "react";
 import DoctorSearchSection, {
   DEFAULT_DOCTOR_FILTERS,
 } from "@/components/public/DoctorSearchSection";
@@ -10,102 +10,33 @@ import PublicFeedbackSection from "@/components/public/PublicFeedbackSection";
 import PublicNoticesSection from "@/components/public/PublicNoticesSection";
 import SessionDetailModal from "@/components/public/SessionDetailModal";
 import { apiGet } from "@/lib/api";
+import { subscribePublicSessionAvailability } from "@/lib/realtime-client";
 import {
+  formatDoctorDisplayName,
   formatFriendlySessionDate,
+  formatRoomLabel,
   formatSessionTime,
   getColomboIsoDate,
-  getDoctorInitials,
 } from "@/lib/public-discovery";
 import type {
   DoctorSearchFilters,
   PublicDoctorDiscoveryItem,
   PublicDoctorSearchResponse,
+  PublicSessionSummary,
   PublicSpecialisation,
 } from "@/lib/public-discovery";
 
-function getSpecialtyIcon(name: string): ReactNode {
-  const lower = name.toLowerCase();
-  if (lower.includes("cardio") || lower.includes("heart")) {
-    return (
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" />
-        <path d="M3.22 12H9.5l.5-1 2 4.5 2-7 1.5 3.5h5.27" />
-      </svg>
-    );
-  }
-  if (lower.includes("neuro") || lower.includes("psych") || lower.includes("brain")) {
-    return (
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M12 5a3 3 0 1 0-5.997.125 4 4 0 0 0-2.526 5.77 4 4 0 0 0 .556 6.588A4 4 0 1 0 12 18Z" />
-        <path d="M12 5a3 3 0 1 1 5.997.125 4 4 0 0 1 2.526 5.77 4 4 0 0 1-.556 6.588A4 4 0 1 1 12 18Z" />
-      </svg>
-    );
-  }
-  if (lower.includes("pediat") || lower.includes("child")) {
-    return (
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <circle cx="12" cy="8" r="5" />
-        <path d="M20 21a8 8 0 0 0-16 0" />
-      </svg>
-    );
-  }
-  if (lower.includes("derma") || lower.includes("skin")) {
-    return (
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z" />
-      </svg>
-    );
-  }
-  if (lower.includes("ortho") || lower.includes("bone") || lower.includes("surg")) {
-    return (
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M18 4a2 2 0 1 1-2.83 2.83L6.83 15.17A2 2 0 1 1 4 18a2 2 0 1 1 2.83-2.83l8.34-8.34A2 2 0 1 1 18 4Z" />
-      </svg>
-    );
-  }
-  if (lower.includes("eye") || lower.includes("ophthal")) {
-    return (
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z" />
-        <circle cx="12" cy="12" r="3" />
-      </svg>
-    );
-  }
-  return (
-    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M4.8 2.3A.3.3 0 1 0 5 2H4a2 2 0 0 0-2 2v5a6 6 0 0 0 6 6v0a6 6 0 0 0 6-6V4a2 2 0 0 0-2-2h-1a.2.2 0 1 0 .3.3" />
-      <path d="M8 15v1a6 6 0 0 0 6 6v0a6 6 0 0 0 6-6v-4" />
-      <circle cx="20" cy="10" r="2" />
-    </svg>
-  );
+interface LiveBoardEntry {
+  session: PublicSessionSummary;
+  doctorName: string;
+  specialisationName: string;
 }
-
-const BOOKING_STEPS = [
-  {
-    number: "01",
-    title: "Check Your Doctor Instantly",
-    description:
-      "Search by consultant name, SLMC number, or specialty and confirm real-time open slots in seconds.",
-  },
-  {
-    number: "02",
-    title: "Pick In-Clinic or Online",
-    description:
-      "Compare hospital consultation rooms, fees, and video sessions across dates — transparent pricing upfront.",
-  },
-  {
-    number: "03",
-    title: "Get Token & Track Live Queue",
-    description:
-      "Receive your appointment number immediately and follow its live queue status.",
-  },
-];
 
 export default function PublicLandingExperience() {
   const [specialisations, setSpecialisations] = useState<PublicSpecialisation[]>([]);
   const [sharedFilters, setSharedFilters] = useState<DoctorSearchFilters>(DEFAULT_DOCTOR_FILTERS);
 
-  // Hero instant doctor check state
+  // Instant doctor check state (above the fold)
   const [heroQuery, setHeroQuery] = useState("");
   const [heroSpec, setHeroSpec] = useState("");
   const [heroDate, setHeroDate] = useState("");
@@ -115,8 +46,9 @@ export default function PublicLandingExperience() {
   const [quickTotal, setQuickTotal] = useState(0);
   const [heroModalSessionId, setHeroModalSessionId] = useState<number | null>(null);
 
-  // Live clinic counters derived from initial discovery response
-  const [clinicStats, setClinicStats] = useState({
+  // Real data derived from initial /public/doctors load
+  const [liveSchedule, setLiveSchedule] = useState<LiveBoardEntry[]>([]);
+  const [clinicSummary, setClinicSummary] = useState({
     doctorsCount: 0,
     openSessionsCount: 0,
     loaded: false,
@@ -173,50 +105,77 @@ export default function PublicLandingExperience() {
     };
   }, []);
 
-  // Scroll-reveal observer for smooth, accessible section entrances
-  useEffect(() => {
-    if (typeof window === "undefined") {
-      return;
-    }
-    const elements = Array.from(document.querySelectorAll<HTMLElement>("[data-reveal]")).filter(
-      (el) => !el.classList.contains("is-revealed"),
-    );
-    if (elements.length === 0) {
-      return;
-    }
-    if (!("IntersectionObserver" in window)) {
-      elements.forEach((el) => el.classList.add("is-revealed"));
-      return;
-    }
-    const observer = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          if (entry.isIntersecting) {
-            entry.target.classList.add("is-revealed");
-            observer.unobserve(entry.target);
-          }
-        }
-      },
-      { threshold: 0.08, rootMargin: "0px 0px -24px 0px" },
-    );
-    elements.forEach((el) => observer.observe(el));
-    return () => observer.disconnect();
-  }, [specialisations.length]);
-
   const handleInitialResultsLoaded = useCallback((response: PublicDoctorSearchResponse) => {
-    setClinicStats((prev) => {
+    const entries: LiveBoardEntry[] = [];
+    let openCount = 0;
+
+    for (const doctor of response.items) {
+      for (const session of doctor.sessions) {
+        if (session.bookingOpen) {
+          openCount += 1;
+          entries.push({
+            session,
+            doctorName: formatDoctorDisplayName(doctor.displayName),
+            specialisationName: doctor.specialisationName,
+          });
+        }
+      }
+    }
+
+    entries.sort((a, b) => {
+      const dateCmp = a.session.sessionDate.localeCompare(b.session.sessionDate);
+      if (dateCmp !== 0) return dateCmp;
+      return a.session.startTime.localeCompare(b.session.startTime);
+    });
+
+    setClinicSummary((prev) => {
       if (prev.loaded) return prev;
-      const openSessions = response.items.reduce(
-        (sum, doc) => sum + doc.sessions.filter((s) => s.bookingOpen).length,
-        0,
-      );
       return {
         doctorsCount: response.totalItems,
-        openSessionsCount: openSessions,
+        openSessionsCount: openCount,
         loaded: true,
       };
     });
+
+    setLiveSchedule((prev) => (prev.length > 0 ? prev : entries.slice(0, 4)));
   }, []);
+
+  const liveBoardSessionIdsKey = liveSchedule
+    .map((entry) => entry.session.id)
+    .sort((a, b) => a - b)
+    .join(",");
+
+  useEffect(() => {
+    if (!liveBoardSessionIdsKey) {
+      return;
+    }
+    const cleanups = liveBoardSessionIdsKey.split(",").map((rawId) =>
+      subscribePublicSessionAvailability(Number(rawId), (payload) => {
+        setLiveSchedule((prev) =>
+          prev.map((entry) =>
+            entry.session.id === payload.sessionId
+              ? {
+                  ...entry,
+                  session: {
+                    ...entry.session,
+                    status: payload.sessionStatus,
+                    maxPatients: payload.maxPatients,
+                    numbersRemaining: payload.remainingSlots,
+                    bookingOpen:
+                      payload.remainingSlots > 0
+                      && (payload.sessionStatus === "OPEN" || payload.sessionStatus === "SCHEDULED")
+                      && entry.session.bookingOpen,
+                  },
+                }
+              : entry,
+          ),
+        );
+      }),
+    );
+    return () => {
+      cleanups.forEach((cleanup) => cleanup());
+    };
+  }, [liveBoardSessionIdsKey]);
 
   function runHeroQuickLookup(queryText: string, specId: string) {
     if (quickDebounceRef.current) {
@@ -275,7 +234,7 @@ export default function PublicLandingExperience() {
     scrollToDirectory();
   }
 
-  function handleSelectSpecialtyTile(specId: string) {
+  function handleSelectSpecialty(specId: string) {
     const nextSpec = sharedFilters.specialisation === specId ? "" : specId;
     setHeroSpec(nextSpec);
     setSharedFilters({
@@ -288,72 +247,36 @@ export default function PublicLandingExperience() {
 
   return (
     <div className="landing-page">
-      {/* HERO SECTION */}
-      <section className="hero-modern" aria-labelledby="hero-headline">
-        <div className="hero-index" aria-hidden="true">01 / BOOKING</div>
-        <div className="hero-3d-scene" aria-hidden="true">
-          <svg className="hero-3d-figure" viewBox="0 0 500 500" fill="none">
-            <g className="hero-3d-figure-orbits">
-              <ellipse cx="250" cy="250" rx="186" ry="82" transform="rotate(-18 250 250)" />
-              <ellipse cx="250" cy="250" rx="118" ry="214" transform="rotate(42 250 250)" />
-              <ellipse cx="250" cy="250" rx="78" ry="192" transform="rotate(-58 250 250)" />
-            </g>
-            <g className="hero-3d-figure-cross">
-              <path d="M219 126h62l18 18v61h61l18 18v62l-18 18h-61v61l-18 18h-62l-18-18v-61h-61l-18-18v-62l18-18h61v-61l18-18Z" />
-              <path d="M219 126h62l18 18v61h61l18 18v62l-18 18h-61v61l-18 18h-62l-18-18v-61h-61l-18-18v-62l18-18h61v-61l18-18Z" transform="translate(20 18)" />
-              <path d="M219 126h62l18 18v61h61l18 18v62l-18 18h-61v61l-18 18h-62l-18-18v-61h-61l-18-18v-62l18-18h61v-61l18-18Z" transform="translate(10 9)" />
-            </g>
-            <g className="hero-3d-figure-nodes">
-              <circle cx="118" cy="176" r="8" />
-              <circle cx="398" cy="310" r="10" />
-              <circle cx="232" cy="428" r="6" />
-            </g>
-          </svg>
-          <div className="hero-3d-orbit hero-3d-orbit-one" />
-          <div className="hero-3d-orbit hero-3d-orbit-two" />
-          <div className="hero-3d-orbit hero-3d-orbit-three" />
-          <div className="hero-3d-core">
-            <span className="hero-3d-cross hero-3d-cross-horizontal" />
-            <span className="hero-3d-cross hero-3d-cross-vertical" />
-          </div>
-          <span className="hero-3d-node hero-3d-node-one" />
-          <span className="hero-3d-node hero-3d-node-two" />
-          <span className="hero-3d-node hero-3d-node-three" />
-        </div>
-        <div className="landing-container hero-modern-inner">
-          <div className="hero-left">
-            <div className="hero-eyebrow-badge">
-              <span className="live-pulse-dot" aria-hidden="true" />
-              LANKA CARE HOSPITAL · DIGITAL CHANNELLING
-            </div>
+      {/* HERO — Editorial Asymmetric Split + Live Clinic Schedule Board */}
+      <section className="mc-hero" aria-labelledby="hero-headline">
+        <div className="mc-container mc-hero-grid">
+          <div>
+            <p className="mc-eyebrow">
+              <span className="mc-eyebrow-rule" aria-hidden="true" />
+              Lanka Care Hospital · Colombo
+            </p>
 
-            <h1 id="hero-headline" className="hero-headline">
-              Book the Right Doctor,{" "}
-              <span className="hero-headline-accent">Without the Wait.</span>
+            <h1 id="hero-headline" className="mc-hero-title">
+              Book the Right Doctor, <em>Without the Wait.</em>
             </h1>
 
-            <p className="hero-subcopy">
+            <p className="mc-hero-lead">
               Check instantly if your preferred specialist is available, compare in-clinic and
               online sessions with live remaining slots, and track your queue token in real time.
             </p>
 
-            {/* ABOVE-THE-FOLD INSTANT DOCTOR CHECKER */}
-            <div ref={heroSearchContainerRef} className="hero-finder-wrapper">
-              <form className="hero-finder-bar" onSubmit={handleHeroSubmit} aria-label="Quick doctor availability checker">
-                <div className="hero-finder-field hero-finder-input-col">
-                  <label htmlFor="hero-doctor-check" className="sr-only">
-                    Check if your doctor is available
-                  </label>
-                  <span className="hero-field-icon" aria-hidden="true">
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                      <circle cx="11" cy="11" r="8" />
-                      <path d="m21 21-4.35-4.35" />
-                    </svg>
-                  </span>
+            <div ref={heroSearchContainerRef} className="mc-search-wrap">
+              <form
+                className="mc-search-ledger"
+                onSubmit={handleHeroSubmit}
+                aria-label="Doctor availability search"
+              >
+                <div className="mc-search-cell">
+                  <label htmlFor="hero-doctor-check">Doctor or SLMC</label>
                   <input
                     id="hero-doctor-check"
                     type="text"
-                    placeholder="Is my doctor available? Type name (e.g. Dr. Perera)..."
+                    placeholder="e.g. Dr. Perera or SLMC"
                     value={heroQuery}
                     onFocus={() => {
                       if (heroQuery.trim().length >= 2 || heroSpec) {
@@ -369,12 +292,8 @@ export default function PublicLandingExperience() {
                   />
                 </div>
 
-                <div className="hero-finder-divider" aria-hidden="true" />
-
-                <div className="hero-finder-field hero-finder-select-col">
-                  <label htmlFor="hero-specialty-select" className="sr-only">
-                    Specialisation
-                  </label>
+                <div className="mc-search-cell">
+                  <label htmlFor="hero-specialty-select">Specialisation</label>
                   <select
                     id="hero-specialty-select"
                     value={heroSpec}
@@ -384,7 +303,7 @@ export default function PublicLandingExperience() {
                       runHeroQuickLookup(heroQuery, val);
                     }}
                   >
-                    <option value="">All Specialties</option>
+                    <option value="">All specialties</option>
                     {specialisations.map((spec) => (
                       <option key={spec.id} value={String(spec.id)}>
                         {spec.name}
@@ -393,46 +312,42 @@ export default function PublicLandingExperience() {
                   </select>
                 </div>
 
-                <div className="hero-finder-divider" aria-hidden="true" />
-
-                <div className="hero-finder-field hero-finder-date-col">
-                  <label htmlFor="hero-date-select" className="sr-only">
-                    Preferred date
-                  </label>
+                <div className="mc-search-cell">
+                  <label htmlFor="hero-date-select">Preferred Date</label>
                   <input
                     id="hero-date-select"
                     type="date"
                     min={todayColombo || undefined}
                     value={heroDate}
                     onChange={(event) => setHeroDate(event.target.value)}
-                    aria-label="Preferred date"
                   />
                 </div>
 
-                <button type="submit" className="primary-button hero-finder-submit">
+                <button type="submit" className="mc-search-submit">
                   Check Availability
                 </button>
               </form>
 
-              {/* LIVE INSTANT DOCTOR CHECK DROPDOWN */}
               {quickCheckOpen && (
-                <div className="hero-quick-dropdown" role="region" aria-label="Instant doctor availability results">
-                  <div className="quick-dropdown-header">
+                <div
+                  className="mc-quick-popover"
+                  role="region"
+                  aria-label="Instant doctor availability results"
+                >
+                  <div className="mc-quick-head">
                     {quickChecking ? (
-                      <span>Checking hospital roster...</span>
+                      <span>Checking active hospital roster...</span>
                     ) : quickTotal > 0 ? (
                       <span>
                         <strong>{quickTotal}</strong> matching specialist
-                        {quickTotal === 1 ? "" : "s"} on roster
+                        {quickTotal === 1 ? "" : "s"}
                       </span>
                     ) : (
-                      <span>
-                        No doctor found matching &ldquo;{heroQuery.trim()}&rdquo;
-                      </span>
+                      <span>No specialist found for &ldquo;{heroQuery.trim()}&rdquo;</span>
                     )}
                     <button
                       type="button"
-                      className="quick-dropdown-close"
+                      className="mc-quick-close"
                       onClick={() => setQuickCheckOpen(false)}
                     >
                       Close
@@ -440,12 +355,9 @@ export default function PublicLandingExperience() {
                   </div>
 
                   {quickChecking ? (
-                    <div className="quick-dropdown-loading">
-                      <div className="skeleton-line skeleton-w-80" />
-                      <div className="skeleton-line skeleton-w-60" />
-                    </div>
+                    <div className="mc-quick-empty">Searching live schedule...</div>
                   ) : quickMatches.length > 0 ? (
-                    <ul className="quick-dropdown-list">
+                    <ul className="mc-quick-list">
                       {quickMatches.map((doc) => {
                         const openSession = doc.sessions.find(
                           (s) => s.bookingOpen && s.numbersRemaining > 0,
@@ -454,10 +366,10 @@ export default function PublicLandingExperience() {
                           ? formatFriendlySessionDate(openSession.sessionDate, todayColombo)
                           : null;
                         return (
-                          <li key={doc.id} className="quick-match-item">
+                          <li key={doc.id} className="mc-quick-item">
                             <button
                               type="button"
-                              className="quick-match-main"
+                              className="mc-quick-doc-btn"
                               onClick={() => {
                                 setQuickCheckOpen(false);
                                 setHeroQuery(doc.displayName);
@@ -469,155 +381,214 @@ export default function PublicLandingExperience() {
                                 scrollToDirectory();
                               }}
                             >
-                              <span className="doctor-avatar doctor-avatar-sm" aria-hidden="true">
-                                {getDoctorInitials(doc.displayName)}
-                              </span>
-                              <span className="quick-match-text">
-                                <strong>{doc.displayName}</strong>
-                                <small>
-                                  {doc.specialisationName} · SLMC {doc.slmcNumber}
-                                </small>
-                              </span>
+                              <strong>{formatDoctorDisplayName(doc.displayName)}</strong>
+                              <small>
+                                {doc.specialisationName} · SLMC {doc.slmcNumber}
+                              </small>
                             </button>
-                            <div className="quick-match-status">
-                              {openSession ? (
-                                <button
-                                  type="button"
-                                  className="quick-match-slot-btn"
-                                  onClick={() => {
-                                    setQuickCheckOpen(false);
-                                    setHeroModalSessionId(openSession.id);
-                                  }}
-                                >
-                                  <span className="avail-dot" aria-hidden="true" />
-                                  {nextFriendly?.relativeTag ?? nextFriendly?.label} ·{" "}
-                                  {formatSessionTime(openSession.startTime)} ({openSession.numbersRemaining} left)
-                                </button>
-                              ) : (
-                                <span className="quick-match-none">No open slots yet</span>
-                              )}
-                            </div>
+                            {openSession ? (
+                              <button
+                                type="button"
+                                className="mc-quick-slot-btn"
+                                onClick={() => {
+                                  setQuickCheckOpen(false);
+                                  setHeroModalSessionId(openSession.id);
+                                }}
+                              >
+                                {nextFriendly?.relativeTag ?? nextFriendly?.label} ·{" "}
+                                {formatSessionTime(openSession.startTime)} ·{" "}
+                                {openSession.numbersRemaining} left
+                              </button>
+                            ) : (
+                              <span style={{ fontSize: "12px", color: "var(--muted)" }}>
+                                No open slots
+                              </span>
+                            )}
                           </li>
                         );
                       })}
                     </ul>
                   ) : (
-                    <div className="quick-dropdown-empty">
-                      <p>
-                        Try searching by last name (e.g., &ldquo;Perera&rdquo;), specialty, or browse all departments below.
-                      </p>
+                    <div className="mc-quick-empty">
+                      Try searching by surname, SLMC number, or browse clinical departments below.
                     </div>
                   )}
                 </div>
               )}
             </div>
 
-            {/* QUICK SPECIALTY CHIPS BELOW HERO SEARCH */}
-            {specialisations.length > 0 && (
-              <div className="hero-popular-row">
-                <span>Popular:</span>
-                {specialisations.slice(0, 5).map((spec) => (
-                  <button
-                    key={spec.id}
-                    type="button"
-                    className="hero-popular-chip"
-                    onClick={() => handleSelectSpecialtyTile(String(spec.id))}
-                  >
-                    {spec.name}
-                  </button>
-                ))}
+            {clinicSummary.loaded && (
+              <div className="mc-hero-facts" aria-label="Hospital roster overview">
+                <div className="mc-hero-fact">
+                  <strong>{clinicSummary.doctorsCount}</strong>
+                  <span>Active consultants on roster</span>
+                </div>
+                {specialisations.length > 0 && (
+                  <div className="mc-hero-fact">
+                    <strong>{specialisations.length}</strong>
+                    <span>Clinical departments</span>
+                  </div>
+                )}
+                <div className="mc-hero-fact">
+                  <strong>In-Clinic &amp; Online</strong>
+                  <span>Direct token booking</span>
+                </div>
               </div>
             )}
-
-            <div className="hero-trust-strip">
-              <div className="hero-trust-metric">
-                <strong>{clinicStats.loaded && clinicStats.doctorsCount > 0 ? `${clinicStats.doctorsCount}` : "Live"}</strong>
-                <span>Active Consultants</span>
-              </div>
-              <div className="hero-trust-sep" aria-hidden="true" />
-              <div className="hero-trust-metric">
-                <strong>{specialisations.length > 0 ? specialisations.length : "Multi"}</strong>
-                <span>Medical Departments</span>
-              </div>
-              <div className="hero-trust-sep" aria-hidden="true" />
-              <div className="hero-trust-metric">
-                <strong>Physical &amp; Online</strong>
-                <span>Channelling Modes</span>
-              </div>
-            </div>
           </div>
 
-          <aside className="hero-booking-note" aria-label="How booking works">
-            <span className="section-eyebrow">THE BOOKING ROUTE</span>
-            <h2>Know what happens before you arrive.</h2>
-            <p>
-              Search the live schedule, choose the consultation type that suits you,
-              and keep the appointment number with you.
-            </p>
-            <ol className="hero-booking-route">
-              <li>
-                <div>
-                  <strong>Find a specialist</strong>
-                  <span>Filter by name, specialty, date, or session mode.</span>
-                </div>
-              </li>
-              <li>
-                <div>
-                  <strong>Compare the session</strong>
-                  <span>Review fee, room, time, and remaining slots.</span>
-                </div>
-              </li>
-              <li>
-                <div>
-                  <strong>Book and follow the queue</strong>
-                  <span>Receive your reference and track your token.</span>
-                </div>
-              </li>
-            </ol>
+          {/* RIGHT COLUMN: Real-Time Hospital Schedule Board (real API sessions only) */}
+          <aside className="mc-live-board" aria-label="Next open clinic sessions">
+            <div className="mc-live-board-head">
+              <h2>Next Open Sessions</h2>
+              <span className="mc-live-tag">
+                <span className="mc-live-dot" aria-hidden="true" />
+                Live Roster
+              </span>
+            </div>
+
+            {!clinicSummary.loaded ? (
+              <div className="mc-sessions-empty" role="status">
+                Loading live clinic schedule...
+              </div>
+            ) : liveSchedule.length === 0 ? (
+              <div className="mc-sessions-empty">
+                No sessions are currently open for booking. Browse the full directory below to
+                check upcoming dates.
+              </div>
+            ) : (
+              <ul className="mc-live-board-list">
+                {liveSchedule.map(({ session, doctorName, specialisationName }) => {
+                  const dateInfo = formatFriendlySessionDate(session.sessionDate, todayColombo);
+                  const pct =
+                    session.maxPatients > 0
+                      ? Math.max(
+                          0,
+                          Math.min(
+                            100,
+                            Math.round((session.numbersRemaining / session.maxPatients) * 100),
+                          ),
+                        )
+                      : 0;
+                  const tone =
+                    session.numbersRemaining === 0
+                      ? "full"
+                      : session.numbersRemaining <= 3
+                        ? "low"
+                        : "open";
+                  return (
+                    <li key={session.id}>
+                      <button
+                        type="button"
+                        className="mc-live-board-row"
+                        onClick={() => setHeroModalSessionId(session.id)}
+                      >
+                        <span>
+                          <span className="mc-live-row-doc">{doctorName}</span>
+                          <span className="mc-live-row-meta">
+                            {specialisationName} · {dateInfo.relativeTag ?? dateInfo.label},{" "}
+                            {formatSessionTime(session.startTime)}
+                            {session.sessionType === "PHYSICAL" && session.roomNumber
+                              ? ` · ${formatRoomLabel(session.roomNumber)}`
+                              : ""}
+                          </span>
+                        </span>
+                        <span className="mc-live-row-right">
+                          <span
+                            className={`mc-mode-tag ${
+                              session.sessionType === "ONLINE"
+                                ? "mc-mode-online"
+                                : "mc-mode-physical"
+                            }`}
+                          >
+                            {session.sessionType === "ONLINE" ? "Online" : "In-Clinic"}
+                          </span>
+                          <span className={`mc-slot-status mc-slot-${tone}`}>
+                            <span className="mc-slot-label">
+                              <span>
+                                {session.numbersRemaining} / {session.maxPatients} left
+                              </span>
+                            </span>
+                            <span className="mc-slot-meter" aria-hidden="true">
+                              <span
+                                className="mc-slot-meter-fill"
+                                style={{ width: `${pct}%` }}
+                              />
+                            </span>
+                          </span>
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+
+            <div className="mc-live-board-foot">
+              <span>Asia/Colombo clinic time</span>
+              <button type="button" className="mc-text-link" onClick={scrollToDirectory}>
+                Browse full roster →
+              </button>
+            </div>
           </aside>
         </div>
       </section>
 
-      {/* BROWSE BY SPECIALTY / DEPARTMENT */}
+      {/* ARCHITECTURAL DEPARTMENT INDEX */}
       {specialisations.length > 0 && (
-        <section id="specialties" className="landing-section specialties-section" data-reveal aria-labelledby="specialties-heading">
-          <div className="landing-container">
-            <div className="section-heading-block section-heading-row">
-              <div>
-                <span className="section-eyebrow">CLINICAL DEPARTMENTS</span>
-                <h2 id="specialties-heading">Browse by Medical Specialisation</h2>
-                <p>Select a department to immediately view its specialists and upcoming session times.</p>
-              </div>
+        <section
+          id="specialties"
+          className="mc-section mc-section-paper"
+          aria-labelledby="specialties-heading"
+        >
+          <div className="mc-container mc-dept-layout">
+            <div>
+              <p className="mc-eyebrow">
+                <span className="mc-eyebrow-rule" aria-hidden="true" />
+                Clinical Departments
+              </p>
+              <h2 id="specialties-heading" className="mc-section-title">
+                Browse by Medical Specialisation
+              </h2>
+              <p className="mc-section-copy">
+                Select a clinical department to filter active specialists and compare their
+                in-clinic and online session schedules immediately.
+              </p>
               {sharedFilters.specialisation && (
-                <button
-                  type="button"
-                  className="secondary-button"
-                  onClick={() => handleSelectSpecialtyTile(sharedFilters.specialisation)}
-                >
-                  Clear Department Filter
-                </button>
+                <div style={{ marginTop: "20px" }}>
+                  <button
+                    type="button"
+                    className="secondary-button"
+                    onClick={() => handleSelectSpecialty(sharedFilters.specialisation)}
+                  >
+                    Clear Department Filter
+                  </button>
+                </div>
               )}
             </div>
 
-            <div className="specialties-grid">
-              {specialisations.map((spec) => {
+            <div className="mc-dept-index">
+              {specialisations.map((spec, index) => {
                 const isSelected = sharedFilters.specialisation === String(spec.id);
+                const idx = String(index + 1).padStart(2, "0");
                 return (
                   <button
                     key={spec.id}
                     type="button"
-                    className={`specialty-tile${isSelected ? " specialty-tile-active" : ""}`}
+                    className={`mc-dept-row${isSelected ? " mc-dept-row-active" : ""}`}
                     aria-pressed={isSelected}
-                    onClick={() => handleSelectSpecialtyTile(String(spec.id))}
+                    onClick={() => handleSelectSpecialty(String(spec.id))}
                   >
-                    <span className="specialty-tile-icon" aria-hidden="true">
-                      {getSpecialtyIcon(spec.name)}
+                    <span className="mc-dept-num">{idx}</span>
+                    <span>
+                      <span className="mc-dept-name">{spec.name}</span>
+                      <span className="mc-dept-desc">
+                        {spec.description || "View available consultants and sessions"}
+                      </span>
                     </span>
-                    <span className="specialty-tile-body">
-                      <strong>{spec.name}</strong>
-                      <small>{spec.description || "View consultants & sessions"}</small>
+                    <span className="mc-dept-arrow" aria-hidden="true">
+                      →
                     </span>
-                    <span className="specialty-tile-arrow" aria-hidden="true">→</span>
                   </button>
                 );
               })}
@@ -626,7 +597,7 @@ export default function PublicLandingExperience() {
         </section>
       )}
 
-      {/* MAIN INTERACTIVE DOCTOR & SESSION DISCOVERY */}
+      {/* MAIN INTERACTIVE DOCTOR ROSTER & SESSION COMPARISON */}
       <DoctorSearchSection
         specialisations={specialisations}
         controlledFilters={sharedFilters}
@@ -634,59 +605,33 @@ export default function PublicLandingExperience() {
         onResultsLoaded={handleInitialResultsLoaded}
       />
 
-      {/* HOW IT WORKS - 3 STEP JOURNEY */}
-      <section id="how-it-works" className="landing-section steps-section" data-reveal aria-labelledby="steps-heading">
-        <div className="landing-container">
-          <div className="section-heading-block section-heading-center">
-            <span className="section-eyebrow">SIMPLE 3-STEP EXPERIENCE</span>
-            <h2 id="steps-heading">Hospital Appointments Made Effortless</h2>
-            <p>
-              From verifying your doctor&apos;s schedule to stepping into the consultation room — clear at every step.
-            </p>
-          </div>
-
-          <div className="steps-grid">
-            {BOOKING_STEPS.map((step) => (
-              <article key={step.number} className="step-card">
-                <span className="step-number">{step.number}</span>
-                <h3>{step.title}</h3>
-                <p>{step.description}</p>
-              </article>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* TRUST PILLARS & VERIFIED PATIENT REVIEWS */}
-      <div data-reveal>
-        <PublicFeedbackSection />
-      </div>
+      {/* PATIENT JOURNEY & MODERATED PATIENT EXPERIENCES */}
+      <PublicFeedbackSection />
 
       {/* HOSPITAL & CLINIC NOTICES */}
-      <div data-reveal>
-        <PublicNoticesSection />
-      </div>
+      <PublicNoticesSection />
 
-      {/* BOTTOM CONVERSION CTA */}
-      <section className="landing-section cta-banner-section" data-reveal aria-labelledby="cta-heading">
-        <div className="landing-container">
-          <div className="cta-banner-card">
-            <div className="cta-banner-content">
-              <span className="cta-eyebrow">START YOUR CARE JOURNEY</span>
-              <h2 id="cta-heading">Ready to reserve your appointment number?</h2>
-              <p>
-                Create your MediChannel patient account to book sessions, receive queue alerts,
-                and keep your appointment details organized.
-              </p>
-            </div>
-            <div className="cta-banner-actions">
-              <Link href="/register" className="cta-btn-white">
-                Create Free Account
-              </Link>
-              <Link href="/login" className="cta-btn-outline">
-                Patient Sign In
-              </Link>
-            </div>
+      {/* DIGNIFIED CLOSING BAND */}
+      <section className="mc-closing-band" aria-labelledby="cta-heading">
+        <div className="mc-container mc-closing-grid">
+          <div>
+            <p className="mc-eyebrow">
+              <span className="mc-eyebrow-rule" aria-hidden="true" />
+              Patient Account Access
+            </p>
+            <h2 id="cta-heading">Ready to reserve your appointment number?</h2>
+            <p>
+              Sign in or register once to book physical or online sessions, follow live queue
+              progress, and keep consultation summaries in one place.
+            </p>
+          </div>
+          <div className="mc-closing-actions">
+            <Link href="/register" className="mc-btn-paper">
+              Create Patient Account
+            </Link>
+            <Link href="/login" className="mc-btn-ghost-light">
+              Sign In
+            </Link>
           </div>
         </div>
       </section>

@@ -8,6 +8,13 @@ import { AuthRequestError, submitAuthRequest } from "@/lib/auth-client";
 import { PASSWORD_CHANGE_REQUIRED, roleHome } from "@/lib/auth-contract";
 import FirstLoginPasswordForm from "./FirstLoginPasswordForm";
 
+function resolveSafeCustomerNext(raw: string | null): string | null {
+    if (!raw || !raw.startsWith("/patient/") || raw.startsWith("//")) {
+        return null;
+    }
+    return raw;
+}
+
 export default function LoginPage() {
     const router = useRouter();
     const [email, setEmail] = useState("");
@@ -46,7 +53,11 @@ export default function LoginPage() {
             if (!user || !("role" in user)) {
                 throw new Error("Unable to sign in. Please try again.");
             }
-            router.replace(roleHome[user.role]);
+            const nextTarget =
+                user.role === "CUSTOMER" && typeof window !== "undefined"
+                    ? resolveSafeCustomerNext(new URLSearchParams(window.location.search).get("next"))
+                    : null;
+            router.replace(nextTarget ?? roleHome[user.role]);
             router.refresh();
         } catch (requestError) {
             // AD-03: correct temporary password; switch to the first-login password change.
