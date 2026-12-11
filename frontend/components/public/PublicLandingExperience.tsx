@@ -291,7 +291,18 @@ export default function PublicLandingExperience() {
       {/* HERO SECTION */}
       <section className="hero-modern" aria-labelledby="hero-headline">
         <div className="hero-index" aria-hidden="true">01 / BOOKING</div>
-
+        <div className="hero-3d-scene" aria-hidden="true">
+          <div className="hero-3d-orbit hero-3d-orbit-one" />
+          <div className="hero-3d-orbit hero-3d-orbit-two" />
+          <div className="hero-3d-orbit hero-3d-orbit-three" />
+          <div className="hero-3d-core">
+            <span className="hero-3d-cross hero-3d-cross-horizontal" />
+            <span className="hero-3d-cross hero-3d-cross-vertical" />
+          </div>
+          <span className="hero-3d-node hero-3d-node-one" />
+          <span className="hero-3d-node hero-3d-node-two" />
+          <span className="hero-3d-node hero-3d-node-three" />
+        </div>
         <div className="landing-container hero-modern-inner">
           <div className="hero-left">
             <div className="hero-eyebrow-badge">

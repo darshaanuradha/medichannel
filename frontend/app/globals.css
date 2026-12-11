@@ -4067,8 +4067,8 @@ button {
     --warning-soft: #f3e5c8;
     --danger: #9f3030;
     --danger-soft: #f3dddd;
-    --display-font: "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Palatino, Georgia, serif;
-    --ui-font: "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+    --display-font: "Fraunces Variable", Georgia, serif;
+    --ui-font: "DM Sans Variable", "Segoe UI", sans-serif;
     --content-width: 1240px;
 }
 
@@ -4852,6 +4852,122 @@ body {
     padding: 76px 0 82px;
 }
 
+.hero-3d-scene {
+    position: absolute;
+    top: 48%;
+    right: clamp(-80px, 4vw, 76px);
+    width: clamp(280px, 31vw, 470px);
+    aspect-ratio: 1;
+    pointer-events: none;
+    perspective: 900px;
+    transform: translateY(-50%);
+    transform-style: preserve-3d;
+    opacity: 0.38;
+}
+
+.hero-3d-core,
+.hero-3d-orbit,
+.hero-3d-node {
+    position: absolute;
+    transform-style: preserve-3d;
+}
+
+.hero-3d-core {
+    top: 50%;
+    left: 50%;
+    width: 112px;
+    height: 112px;
+    border: 1px solid rgba(23, 77, 60, 0.26);
+    background: rgba(255, 253, 248, 0.3);
+    box-shadow:
+        inset 18px 18px 28px rgba(255, 255, 255, 0.56),
+        inset -16px -16px 24px rgba(23, 77, 60, 0.12),
+        24px 28px 44px rgba(23, 77, 60, 0.12);
+    transform: translate(-50%, -50%) rotateX(58deg) rotateZ(45deg);
+    animation: heroCoreFloat 7s ease-in-out infinite;
+}
+
+.hero-3d-cross {
+    position: absolute;
+    display: block;
+    border-radius: 2px;
+    background: var(--primary);
+    box-shadow: 8px 10px 18px rgba(23, 77, 60, 0.22);
+}
+
+.hero-3d-cross-horizontal {
+    top: 43px;
+    left: 18px;
+    width: 76px;
+    height: 26px;
+}
+
+.hero-3d-cross-vertical {
+    top: 18px;
+    left: 43px;
+    width: 26px;
+    height: 76px;
+}
+
+.hero-3d-orbit {
+    top: 50%;
+    left: 50%;
+    border: 1px solid rgba(23, 77, 60, 0.28);
+    border-radius: 50%;
+}
+
+.hero-3d-orbit-one {
+    width: 82%;
+    height: 32%;
+    transform: translate(-50%, -50%) rotateX(66deg) rotateZ(-18deg);
+    animation: heroOrbitOne 14s linear infinite;
+}
+
+.hero-3d-orbit-two {
+    width: 68%;
+    height: 68%;
+    border-color: rgba(181, 90, 51, 0.24);
+    transform: translate(-50%, -50%) rotateY(68deg) rotateZ(24deg);
+    animation: heroOrbitTwo 18s linear infinite reverse;
+}
+
+.hero-3d-orbit-three {
+    width: 46%;
+    height: 92%;
+    transform: translate(-50%, -50%) rotateX(48deg) rotateY(48deg);
+    animation: heroOrbitThree 21s linear infinite;
+}
+
+.hero-3d-node {
+    width: 12px;
+    height: 12px;
+    border: 2px solid var(--surface);
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 6px 16px rgba(181, 90, 51, 0.28);
+}
+
+.hero-3d-node-one {
+    top: 19%;
+    left: 27%;
+    animation: heroNodePulse 3.2s ease-in-out infinite;
+}
+
+.hero-3d-node-two {
+    right: 15%;
+    bottom: 31%;
+    background: var(--primary);
+    animation: heroNodePulse 4.1s ease-in-out infinite 0.8s;
+}
+
+.hero-3d-node-three {
+    bottom: 11%;
+    left: 38%;
+    width: 8px;
+    height: 8px;
+    animation: heroNodePulse 3.7s ease-in-out infinite 1.4s;
+}
+
 .hero-index {
     position: absolute;
     top: 28px;
@@ -4860,6 +4976,55 @@ body {
     font-size: 10px;
     font-weight: 800;
     letter-spacing: 0.14em;
+}
+
+@keyframes heroCoreFloat {
+    0%,
+    100% {
+        transform: translate(-50%, -50%) rotateX(58deg) rotateZ(45deg) translateZ(0);
+    }
+    50% {
+        transform: translate(-50%, -52%) rotateX(64deg) rotateZ(63deg) translateZ(18px);
+    }
+}
+
+@keyframes heroOrbitOne {
+    from {
+        transform: translate(-50%, -50%) rotateX(66deg) rotateZ(-18deg);
+    }
+    to {
+        transform: translate(-50%, -50%) rotateX(66deg) rotateZ(342deg);
+    }
+}
+
+@keyframes heroOrbitTwo {
+    from {
+        transform: translate(-50%, -50%) rotateY(68deg) rotateZ(24deg);
+    }
+    to {
+        transform: translate(-50%, -50%) rotateY(68deg) rotateZ(384deg);
+    }
+}
+
+@keyframes heroOrbitThree {
+    from {
+        transform: translate(-50%, -50%) rotateX(48deg) rotateY(48deg) rotateZ(0);
+    }
+    to {
+        transform: translate(-50%, -50%) rotateX(48deg) rotateY(48deg) rotateZ(360deg);
+    }
+}
+
+@keyframes heroNodePulse {
+    0%,
+    100% {
+        transform: translateZ(10px) scale(1);
+        opacity: 0.55;
+    }
+    50% {
+        transform: translateZ(42px) scale(1.35);
+        opacity: 1;
+    }
 }
 
 .hero-ambient-bg,
@@ -5417,6 +5582,13 @@ body {
         display: none;
     }
 
+    .hero-3d-scene {
+        top: 46%;
+        right: -110px;
+        width: 420px;
+        opacity: 0.18;
+    }
+
     .specialties-grid {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
@@ -5464,6 +5636,13 @@ body {
 
     .hero-headline {
         font-size: clamp(42px, 12vw, 64px);
+    }
+
+    .hero-3d-scene {
+        top: 42%;
+        right: -150px;
+        width: 360px;
+        opacity: 0.12;
     }
 
     .hero-finder-bar {

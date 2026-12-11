@@ -25,7 +25,7 @@ These are project progress statuses, not claims that assignment requirements are
 ## Frontend editorial redesign — 11 December 2026
 
 - **Status:** COMPLETED — source, tests, build, and local browser scope.
-- Replaced decorative blobs, glassmorphism, gradients, floating cards, repeated rounded cards, and generic blue SaaS styling with an editorial healthcare system using warm neutrals, forest teal, muted amber accents, display typography, grid-based structure, clear dividers, and purposeful status treatment.
+- Replaced decorative blobs, glassmorphism, gradients, floating cards, repeated rounded cards, and generic blue SaaS styling with an editorial healthcare system using warm neutrals, forest teal, muted amber accents, Fraunces display typography, DM Sans interface typography, grid-based structure, clear dividers, and purposeful status treatment.
 - Reworked the public hero as an asymmetric booking workspace with a real search form and an operational three-step booking route; preserved live doctor/session APIs and realtime availability subscriptions.
 - Applied shared styling to authentication, role navigation, dashboard shells, patient appointments, doctor queue, availability, confirmations, loading/error/empty states, and responsive layouts.
 - Added explicit available/limited/full appointment cues using real remaining-slot values and status tones for queue states.
