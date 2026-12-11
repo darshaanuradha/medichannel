@@ -56,7 +56,7 @@ class DoctorConsultationServiceTest {
     void notesRoundTripAndAreStoredOnlyAsCiphertext() {
         long[] doctor = createDoctor();
         long session = createSession(doctor[1], "PHYSICAL", "IN_PROGRESS");
-        long appointment = addAppointment(session, 1, "BOOKED");
+        long appointment = addAppointment(session, 1, "ARRIVED");
         queue.callNext(doctor[0], session);
 
         consultations.saveNotes(doctor[0], session, appointment, new ConsultationNotesRequest(
@@ -78,7 +78,7 @@ class DoctorConsultationServiceTest {
     void noteCopiedToAnotherFieldFailsInsteadOfPassingAsGenuine() {
         long[] doctor = createDoctor();
         long session = createSession(doctor[1], "PHYSICAL", "IN_PROGRESS");
-        long appointment = addAppointment(session, 1, "BOOKED");
+        long appointment = addAppointment(session, 1, "ARRIVED");
         queue.callNext(doctor[0], session);
         consultations.saveNotes(doctor[0], session, appointment, new ConsultationNotesRequest(
                 "Viral fever", "Drink fluids", "Paracetamol 500mg"));
@@ -100,7 +100,7 @@ class DoctorConsultationServiceTest {
     void nullNoteClearsThatField() {
         long[] doctor = createDoctor();
         long session = createSession(doctor[1], "PHYSICAL", "IN_PROGRESS");
-        long appointment = addAppointment(session, 1, "BOOKED");
+        long appointment = addAppointment(session, 1, "ARRIVED");
         queue.callNext(doctor[0], session);
         consultations.saveNotes(doctor[0], session, appointment,
                 new ConsultationNotesRequest("first", "advice", "rx"));
@@ -143,7 +143,7 @@ class DoctorConsultationServiceTest {
     void chatIsOnlyForOnlineSessionsAndOnlyDuringConsultation() {
         long[] doctor = createDoctor();
         long physical = createSession(doctor[1], "PHYSICAL", "IN_PROGRESS");
-        long physicalAppointment = addAppointment(physical, 1, "BOOKED");
+        long physicalAppointment = addAppointment(physical, 1, "ARRIVED");
         queue.callNext(doctor[0], physical);
         assertConflict(() -> consultations.sendChatMessage(doctor[0], physical, physicalAppointment, "hi"));
 
@@ -186,7 +186,7 @@ class DoctorConsultationServiceTest {
     void everySaveIsKeptInHistoryNewestFirst() {
         long[] doctor = createDoctor();
         long session = createSession(doctor[1], "PHYSICAL", "IN_PROGRESS");
-        long appointment = addAppointment(session, 1, "BOOKED");
+        long appointment = addAppointment(session, 1, "ARRIVED");
         queue.callNext(doctor[0], session);
         consultations.saveNotes(doctor[0], session, appointment,
                 new ConsultationNotesRequest("First diagnosis", null, null));
@@ -207,7 +207,7 @@ class DoctorConsultationServiceTest {
     void revisionRowsCannotBeChangedOrDeleted() {
         long[] doctor = createDoctor();
         long session = createSession(doctor[1], "PHYSICAL", "IN_PROGRESS");
-        long appointment = addAppointment(session, 1, "BOOKED");
+        long appointment = addAppointment(session, 1, "ARRIVED");
         queue.callNext(doctor[0], session);
         consultations.saveNotes(doctor[0], session, appointment,
                 new ConsultationNotesRequest("Only version", null, null));
