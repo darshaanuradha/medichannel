@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRef, useState } from "react";
 import type { FormEvent } from "react";
+import PasswordField from "@/components/auth/PasswordField";
 import { ApiError, apiPost } from "@/lib/api";
 import { meetsPasswordPolicy } from "@/lib/password-validation";
 
@@ -131,7 +132,7 @@ export default function ActivateStaffPage() {
         try {
             await activateStaffAccount({
                 email: values.email.trim(),
-                activationCode: values.activationCode,
+                activationCode: values.activationCode.trim(),
                 password: values.password,
             });
             setValues({
@@ -150,128 +151,138 @@ export default function ActivateStaffPage() {
         }
     }
 
+    const hasLength = values.password.length >= 8;
+    const hasLetter = /[A-Za-z]/.test(values.password);
+    const hasDigit = /\d/.test(values.password);
+    const hasSymbol = /[^A-Za-z0-9\s]/.test(values.password);
+
     return (
         <>
+            <span className="auth-card-eyebrow">Staff Onboarding</span>
             <h2>Activate Staff Account</h2>
             <p className="auth-description">
-                Enter the email address and one-time activation code provided by your administrator.
+                Enter your email and one-time activation code from the administrator, then set your password.
             </p>
 
             {success ? (
-                <p className="auth-success" role="status">
-                    Your account is activated.{" "}
-                    <Link href="/login">Sign in</Link>
-                </p>
+                <div className="auth-success" role="status">
+                    Your staff account is now activated.{" "}
+                    <Link href="/login">Sign in to continue.</Link>
+                </div>
             ) : (
                 <form className="auth-form" onSubmit={handleSubmit} noValidate>
-                    <label htmlFor="activation-email">Email Address</label>
-                    <input
-                        id="activation-email"
-                        name="email"
-                        type="email"
-                        autoComplete="email"
-                        maxLength={254}
-                        required
-                        value={values.email}
-                        onChange={(event) => updateField("email", event.target.value)}
-                        aria-invalid={Boolean(fieldErrors.email)}
-                        aria-describedby={fieldErrors.email ? "activation-email-error" : undefined}
-                    />
-                    {fieldErrors.email && (
-                        <p id="activation-email-error" className="auth-error">
-                            {fieldErrors.email}
-                        </p>
-                    )}
+                    <div className="auth-field">
+                        <label htmlFor="activation-email">Staff Email Address</label>
+                        <input
+                            id="activation-email"
+                            name="email"
+                            type="email"
+                            autoComplete="email"
+                            placeholder="doctor@lankacare.lk"
+                            maxLength={254}
+                            required
+                            value={values.email}
+                            onChange={(event) => updateField("email", event.target.value)}
+                            aria-invalid={Boolean(fieldErrors.email)}
+                            aria-describedby={fieldErrors.email ? "activation-email-error" : undefined}
+                            className={fieldErrors.email ? "input-invalid" : undefined}
+                        />
+                        {fieldErrors.email && (
+                            <p id="activation-email-error" className="auth-field-error" role="alert">
+                                {fieldErrors.email}
+                            </p>
+                        )}
+                    </div>
 
-                    <label htmlFor="activation-code">One-time Activation Code</label>
-                    <input
-                        id="activation-code"
-                        name="activationCode"
-                        type="text"
-                        autoComplete="one-time-code"
-                        maxLength={43}
-                        required
-                        value={values.activationCode}
-                        onChange={(event) => updateField("activationCode", event.target.value)}
-                        aria-invalid={Boolean(fieldErrors.activationCode)}
-                        aria-describedby={
-                            fieldErrors.activationCode ? "activation-code-error" : undefined
-                        }
-                    />
-                    {fieldErrors.activationCode && (
-                        <p id="activation-code-error" className="auth-error">
-                            {fieldErrors.activationCode}
-                        </p>
-                    )}
+                    <div className="auth-field">
+                        <label htmlFor="activation-code">One-Time Activation Code</label>
+                        <input
+                            id="activation-code"
+                            name="activationCode"
+                            type="text"
+                            autoComplete="one-time-code"
+                            placeholder="Paste single-use activation code"
+                            maxLength={43}
+                            required
+                            value={values.activationCode}
+                            onChange={(event) => updateField("activationCode", event.target.value)}
+                            aria-invalid={Boolean(fieldErrors.activationCode)}
+                            aria-describedby={
+                                fieldErrors.activationCode ? "activation-code-error" : undefined
+                            }
+                            className={
+                                fieldErrors.activationCode
+                                    ? "auth-code-input input-invalid"
+                                    : "auth-code-input"
+                            }
+                        />
+                        {fieldErrors.activationCode && (
+                            <p id="activation-code-error" className="auth-field-error" role="alert">
+                                {fieldErrors.activationCode}
+                            </p>
+                        )}
+                    </div>
 
-                    <label htmlFor="activation-password">Password</label>
-                    <input
-                        id="activation-password"
-                        name="password"
-                        type="password"
-                        autoComplete="new-password"
-                        maxLength={1024}
-                        required
-                        value={values.password}
-                        onChange={(event) => updateField("password", event.target.value)}
-                        aria-invalid={Boolean(fieldErrors.password)}
-                        aria-describedby={
-                            fieldErrors.password
-                                ? "activation-password-error"
-                                : "activation-password-hint"
-                        }
-                    />
-                    <p id="activation-password-hint" className="auth-hint">
-                        At least 8 characters, including a letter, a number, and a symbol.
-                    </p>
-                    {fieldErrors.password && (
-                        <p id="activation-password-error" className="auth-error">
-                            {fieldErrors.password}
-                        </p>
-                    )}
+                    <div className="auth-row">
+                        <PasswordField
+                            id="activation-password"
+                            name="password"
+                            label="New Password"
+                            autoComplete="new-password"
+                            placeholder="Strong password"
+                            maxLength={1024}
+                            value={values.password}
+                            onChange={(nextValue) => updateField("password", nextValue)}
+                            error={fieldErrors.password}
+                            errorId="activation-password-error"
+                        />
 
-                    <label htmlFor="activation-confirm-password">Confirm Password</label>
-                    <input
-                        id="activation-confirm-password"
-                        name="confirmPassword"
-                        type="password"
-                        autoComplete="new-password"
-                        maxLength={1024}
-                        required
-                        value={values.confirmPassword}
-                        onChange={(event) =>
-                            updateField("confirmPassword", event.target.value)
-                        }
-                        aria-invalid={Boolean(fieldErrors.confirmPassword)}
-                        aria-describedby={
-                            fieldErrors.confirmPassword
-                                ? "activation-confirm-password-error"
-                                : undefined
-                        }
-                    />
-                    {fieldErrors.confirmPassword && (
-                        <p id="activation-confirm-password-error" className="auth-error">
-                            {fieldErrors.confirmPassword}
-                        </p>
-                    )}
+                        <PasswordField
+                            id="activation-confirm-password"
+                            name="confirmPassword"
+                            label="Confirm Password"
+                            autoComplete="new-password"
+                            placeholder="Re-enter password"
+                            maxLength={1024}
+                            value={values.confirmPassword}
+                            onChange={(nextValue) => updateField("confirmPassword", nextValue)}
+                            error={fieldErrors.confirmPassword}
+                            errorId="activation-confirm-password-error"
+                        />
+                    </div>
+
+                    <ul className="auth-policy-list" aria-label="Password strength checklist">
+                        <li className={hasLength ? "met" : undefined}>8+ chars</li>
+                        <li className={hasLetter ? "met" : undefined}>Letter</li>
+                        <li className={hasDigit ? "met" : undefined}>Number</li>
+                        <li className={hasSymbol ? "met" : undefined}>Symbol</li>
+                    </ul>
 
                     {formError && <p className="auth-error" role="alert">{formError}</p>}
 
-                    <button
-                        type="submit"
-                        className="primary-button"
-                        disabled={submitting}
-                    >
-                        {submitting ? "Activating Account..." : "Activate Account"}
-                    </button>
+                    <div className="auth-form-actions">
+                        <button
+                            type="submit"
+                            className="primary-button"
+                            disabled={submitting}
+                        >
+                            {submitting ? "Activating Account..." : "Activate Account"}
+                        </button>
+                    </div>
                 </form>
             )}
 
             {!success && (
-                <p className="auth-switch">
-                    Already activated?{" "}
-                    <Link href="/login">Sign in</Link>
-                </p>
+                <div className="auth-footer-links">
+                    <p className="auth-switch">
+                        Already activated?{" "}
+                        <Link href="/login">Sign in</Link>
+                    </p>
+                    <p className="auth-switch">
+                        Are you a patient?{" "}
+                        <Link href="/register">Create a patient account</Link>
+                    </p>
+                </div>
             )}
         </>
     );

@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
-import "@fontsource-variable/dm-sans";
-import "@fontsource-variable/fraunces";
+import "@fontsource-variable/source-sans-3";
 import "./globals.css";
 import "./design-system.css";
 

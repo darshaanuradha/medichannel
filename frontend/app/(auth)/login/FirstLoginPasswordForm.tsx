@@ -2,13 +2,8 @@
 
 import { useState } from "react";
 import type { FormEvent } from "react";
+import PasswordField from "@/components/auth/PasswordField";
 import { submitAuthRequest } from "@/lib/auth-client";
-
-/*
- * AD-03 (proposed — pending TL-01 approval): shown when login reports that an ADMIN-issued
- * temporary password must be replaced. No session exists yet; after success the user signs in
- * again with the new password. Passwords are cleared from state after every attempt.
- */
 
 interface Props {
   email: string;
@@ -55,48 +50,44 @@ export default function FirstLoginPasswordForm({ email, temporaryPassword, onDon
 
   return (
     <>
+      <span className="auth-card-eyebrow">First-Time Sign In</span>
       <h2>Set a New Password</h2>
       <p className="auth-description">
-        You signed in with a temporary password. Choose a new password to continue.
+        Replace your administrator-issued temporary password to activate your access.
       </p>
 
       <form className="auth-form" onSubmit={handleSubmit}>
-        <label htmlFor="first-login-new-password">New Password</label>
-        <input
+        <PasswordField
           id="first-login-new-password"
           name="newPassword"
-          type="password"
+          label="New Password"
           autoComplete="new-password"
-          required
-          maxLength={128}
-          aria-describedby="first-login-password-rule"
+          placeholder="Create a strong password"
           value={newPassword}
-          onChange={(event) => setNewPassword(event.target.value)}
+          onChange={setNewPassword}
+          showPolicyChecklist
         />
-        <small id="first-login-password-rule">
-          At least 8 characters with a letter, a digit and a symbol.
-        </small>
 
-        <label htmlFor="first-login-confirm-password">Confirm New Password</label>
-        <input
+        <PasswordField
           id="first-login-confirm-password"
           name="confirmPassword"
-          type="password"
+          label="Confirm New Password"
           autoComplete="new-password"
-          required
-          maxLength={128}
+          placeholder="Re-enter your new password"
           value={confirmPassword}
-          onChange={(event) => setConfirmPassword(event.target.value)}
+          onChange={setConfirmPassword}
         />
 
         {error && <p className="auth-error" role="alert">{error}</p>}
 
-        <button type="submit" className="primary-button" disabled={submitting}>
-          {submitting ? "Saving..." : "Set Password"}
-        </button>
-        <button type="button" className="secondary-button" onClick={onCancel} disabled={submitting}>
-          Back to Sign In
-        </button>
+        <div className="auth-form-actions auth-form-actions-row">
+          <button type="button" className="secondary-button" onClick={onCancel} disabled={submitting}>
+            Back to Sign In
+          </button>
+          <button type="submit" className="primary-button" disabled={submitting}>
+            {submitting ? "Saving..." : "Set Password"}
+          </button>
+        </div>
       </form>
     </>
   );
