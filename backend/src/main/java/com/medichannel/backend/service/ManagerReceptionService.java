@@ -3,6 +3,7 @@ package com.medichannel.backend.service;
 import com.medichannel.backend.dto.AppointmentResponse;
 import com.medichannel.backend.dto.BookAppointmentRequest;
 import com.medichannel.backend.dto.CreateWalkInAppointmentRequest;
+import com.medichannel.backend.dto.ManagerPatientSearchResponse;
 import com.medichannel.backend.dto.ManagerReceptionAppointmentResponse;
 import com.medichannel.backend.dto.PageResponse;
 import com.medichannel.backend.dto.RecordManagerPaymentRequest;
@@ -27,6 +28,7 @@ import com.medichannel.backend.repository.PaymentRepository;
 import com.medichannel.backend.repository.RoomRepository;
 import com.medichannel.backend.repository.SessionRepository;
 import com.medichannel.backend.repository.SpecialisationRepository;
+import com.medichannel.backend.repository.UserRepository;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.net.InetAddress;
@@ -35,6 +37,8 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -44,6 +48,8 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.core.env.Environment;
+import org.springframework.core.env.Profiles;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -74,6 +80,18 @@ public class ManagerReceptionService {
     private final AppointmentService appointmentService;
     private final Clock clock;
     private final ApplicationEventPublisher eventPublisher;
+
+    @Autowired(required = false)
+    private Environment environment;
+
+    @Autowired(required = false)
+    private NicHmacService nicHmacService;
+
+    @Autowired(required = false)
+    private EmailHmacService emailHmacService;
+
+    @Autowired(required = false)
+    private UserRepository userRepository;
 
     @Autowired
     public ManagerReceptionService(
@@ -280,7 +298,8 @@ public class ManagerReceptionService {
             String ipAddress) {
         Appointment appointment = appointmentRepository.findByIdForUpdate(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Appointment was not found"));
-        Session session = sessionRepository.findById(appointment.getSessionId())
+        Session session = sessionRepository.findByIdForUpdate(appointment.getSessionId())
+                .or(() -> sessionRepository.findById(appointment.getSessionId()))
                 .orElseThrow(() -> new ResourceNotFoundException("Session was not found"));
 
         if ("ONLINE".equalsIgnoreCase(session.getSessionType())) {
@@ -328,9 +347,10 @@ public class ManagerReceptionService {
 
         Appointment appointment = appointmentRepository.findByIdForUpdate(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Appointment was not found"));
-        if ("CANCELLED".equalsIgnoreCase(appointment.getStatus())) {
+        if ("CANCELLED".equalsIgnoreCase(appointment.getStatus())
+                || "NO_SHOW".equalsIgnoreCase(appointment.getStatus())) {
             throw new ResourceConflictException(
-                    "Cannot record payment for a cancelled appointment");
+                    "Cannot record payment for a cancelled or no-show appointment");
         }
         if ("paid".equalsIgnoreCase(appointment.getPaymentStatus())
                 || paymentRepository.existsByAppointmentId(id)) {
@@ -405,6 +425,93 @@ public class ManagerReceptionService {
                 .orElseThrow(() -> new ResourceNotFoundException("Session was not found"));
 
         return enrichSingleAppointment(appointment, session, null);
+    }
+
+    @Transactional(readOnly = true)
+    public List<ManagerPatientSearchResponse> searchPatients(String rawQuery) {
+        if (rawQuery == null || rawQuery.isBlank()) {
+            return List.of();
+        }
+        String trimmed = rawQuery.trim();
+        if (trimmed.length() > 120) {
+            throw new InvalidRequestException("Search query must be at most 120 characters");
+        }
+
+        Map<Long, Patient> matches = new LinkedHashMap<>();
+
+        if (trimmed.matches("^[1-9]\\d{0,18}$")) {
+            long numericId = Long.parseLong(trimmed);
+            patientRepository.findByUserId(numericId).ifPresent(p -> matches.put(p.getId(), p));
+            patientRepository.findById(numericId).ifPresent(p -> matches.put(p.getId(), p));
+        }
+
+        if (nicHmacService != null) {
+            patientRepository.findByNicHmac(nicHmacService.computeNicHmac(trimmed))
+                    .ifPresent(p -> matches.put(p.getId(), p));
+        }
+
+        if (trimmed.contains("@") && emailHmacService != null && userRepository != null) {
+            userRepository.findByEmailHmac(emailHmacService.computeEmailHmac(trimmed))
+                    .flatMap(user -> patientRepository.findByUserId(user.getId()))
+                    .ifPresent(p -> matches.put(p.getId(), p));
+        }
+
+        if (matches.size() < 15) {
+            String lowerNeedle = trimmed.toLowerCase(Locale.ROOT);
+            for (Patient candidate : patientRepository.findAll()) {
+                if (matches.containsKey(candidate.getId())) {
+                    continue;
+                }
+                String fullName = safeDecryptForSearch(candidate.getFullNameCiphertext());
+                String phone = safeDecryptForSearch(candidate.getPhoneCiphertext());
+                String nic = safeDecryptForSearch(candidate.getNicCiphertext());
+                boolean matched = (fullName != null && fullName.toLowerCase(Locale.ROOT).contains(lowerNeedle))
+                        || (phone != null && phone.toLowerCase(Locale.ROOT).contains(lowerNeedle))
+                        || (nic != null && nic.toLowerCase(Locale.ROOT).contains(lowerNeedle));
+                if (matched) {
+                    matches.put(candidate.getId(), candidate);
+                    if (matches.size() >= 15) {
+                        break;
+                    }
+                }
+            }
+        }
+
+        List<ManagerPatientSearchResponse> responses = new ArrayList<>(matches.size());
+        for (Patient patient : matches.values()) {
+            String fullName = safeDecryptForSearch(patient.getFullNameCiphertext());
+            String phone = safeDecryptForSearch(patient.getPhoneCiphertext());
+            String nic = safeDecryptForSearch(patient.getNicCiphertext());
+            responses.add(new ManagerPatientSearchResponse(
+                    patient.getUserId(),
+                    patient.getId(),
+                    fullName != null ? fullName : "Patient #" + patient.getId(),
+                    maskPhone(phone),
+                    maskNic(nic)));
+        }
+        return responses;
+    }
+
+    private String safeDecryptForSearch(String ciphertext) {
+        if (ciphertext == null || ciphertext.isBlank()) {
+            return null;
+        }
+        try {
+            return decryptOptional(ciphertext);
+        } catch (IllegalArgumentException | IllegalStateException exception) {
+            return null;
+        }
+    }
+
+    private static String maskNic(String nic) {
+        if (nic == null || nic.isBlank()) {
+            return null;
+        }
+        String trimmed = nic.trim();
+        if (trimmed.length() <= 4) {
+            return "****";
+        }
+        return "*".repeat(trimmed.length() - 4) + trimmed.substring(trimmed.length() - 4);
     }
 
     private ManagerReceptionAppointmentResponse enrichSingleAppointment(
@@ -529,10 +636,14 @@ public class ManagerReceptionService {
         if (ciphertext == null || ciphertext.isBlank()) {
             return null;
         }
-        if (ciphertext.startsWith("dev-seed:")) {
+        if (ciphertext.startsWith("dev-seed:") && isDevProfileActive()) {
             return ciphertext.substring("dev-seed:".length());
         }
         return personalDataEncryptionService.decrypt(ciphertext);
+    }
+
+    private boolean isDevProfileActive() {
+        return environment != null && environment.acceptsProfiles(Profiles.of("dev"));
     }
 
     private static String maskPhone(String phone) {

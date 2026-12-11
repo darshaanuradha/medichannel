@@ -29,6 +29,8 @@ public interface SessionRepository extends JpaRepository<Session, Long> {
 
     Page<Session> findByDoctorIdOrderBySessionDateAscStartTimeAscIdAsc(Long doctorId, Pageable pageable);
 
+    Page<Session> findByDoctorIdOrderBySessionDateDescStartTimeDescIdDesc(Long doctorId, Pageable pageable);
+
     Optional<Session> findByIdAndDoctorId(Long id, Long doctorId);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)

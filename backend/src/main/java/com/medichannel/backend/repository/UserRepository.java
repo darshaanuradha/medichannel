@@ -27,7 +27,10 @@ public interface UserRepository extends JpaRepository<User, Long> {
     @Query("""
             select new com.medichannel.backend.repository.AuthenticatedUserView(
                 user.role,
-                user.accountStatus
+                user.accountStatus,
+                user.mustChangePassword,
+                user.locked,
+                user.lockedUntil
             )
             from User user
             where user.id = :userId

@@ -40,6 +40,8 @@ public class SecurityConfig {
                         .permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/auth/me")
                         .hasAnyRole("ADMIN", "CUSTOMER", "DOCTOR", "MANAGER")
+                        .requestMatchers(HttpMethod.POST, "/api/v1/auth/ws-token")
+                        .hasAnyRole("ADMIN", "CUSTOMER", "DOCTOR", "MANAGER")
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/logout")
                         .authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/v1/sessions")

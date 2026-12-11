@@ -48,10 +48,37 @@ export async function GET(request: NextRequest) {
       );
     }
 
+    const wsTokenResponse = await requestBackend("auth/ws-token", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (wsTokenResponse.status === 401) {
+      const response = noStoreJson({ error: "Authentication required" }, 401);
+      clearSessionCookie(response);
+      return response;
+    }
+    const wsTokenBody: unknown = wsTokenResponse.ok
+      ? await wsTokenResponse.json().catch(() => null)
+      : null;
+    const wsToken =
+      wsTokenBody
+      && typeof wsTokenBody === "object"
+      && "token" in wsTokenBody
+      && typeof wsTokenBody.token === "string"
+      && wsTokenBody.token.length > 0
+        ? wsTokenBody.token
+        : null;
+    if (!wsToken) {
+      return noStoreJson(
+        { error: "Unable to establish realtime session" },
+        502,
+      );
+    }
+
     return noStoreJson(
       {
         wsUrl: backendWebSocketUrl(),
-        token,
+        token: wsToken,
         userId: numericUserId,
         role: currentUser.role,
       },

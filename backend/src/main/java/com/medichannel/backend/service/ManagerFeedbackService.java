@@ -24,6 +24,9 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.env.Environment;
+import org.springframework.core.env.Profiles;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
@@ -46,6 +49,9 @@ public class ManagerFeedbackService {
     private final PatientRepository patientRepository;
     private final PersonalDataEncryptionService personalDataEncryptionService;
     private final AuditLogRepository auditLogRepository;
+
+    @Autowired(required = false)
+    private Environment environment;
 
     public ManagerFeedbackService(
             FeedbackRepository feedbackRepository,
@@ -219,10 +225,14 @@ public class ManagerFeedbackService {
         if (ciphertext == null || ciphertext.isBlank()) {
             return null;
         }
-        if (ciphertext.startsWith("dev-seed:")) {
+        if (ciphertext.startsWith("dev-seed:") && isDevProfileActive()) {
             return ciphertext.substring("dev-seed:".length());
         }
         return personalDataEncryptionService.decrypt(ciphertext);
+    }
+
+    private boolean isDevProfileActive() {
+        return environment != null && environment.acceptsProfiles(Profiles.of("dev"));
     }
 
     private void recordAudit(

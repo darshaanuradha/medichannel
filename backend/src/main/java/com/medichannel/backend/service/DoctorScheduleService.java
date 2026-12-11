@@ -6,12 +6,16 @@ import com.medichannel.backend.dto.PageResponse;
 import com.medichannel.backend.entity.Appointment;
 import com.medichannel.backend.entity.Doctor;
 import com.medichannel.backend.entity.Patient;
+import com.medichannel.backend.entity.Room;
+import com.medichannel.backend.entity.Session;
 import com.medichannel.backend.repository.AppointmentRepository;
 import com.medichannel.backend.repository.DoctorRepository;
 import com.medichannel.backend.repository.PatientRepository;
+import com.medichannel.backend.repository.RoomRepository;
 import com.medichannel.backend.repository.SessionRepository;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -31,12 +35,16 @@ import org.springframework.web.server.ResponseStatusException;
 public class DoctorScheduleService {
 
     static final int MAX_PAGE_SIZE = 50;
+    static final int MAX_APPOINTMENT_PAGE_SIZE = 60;
 
     private final DoctorRepository doctors;
     private final SessionRepository sessions;
     private final AppointmentRepository appointments;
     private final PatientRepository patients;
     private final PersonalDataEncryptionService personalDataEncryptionService;
+
+    @Autowired(required = false)
+    private RoomRepository rooms;
 
     @Autowired
     public DoctorScheduleService(
@@ -54,17 +62,21 @@ public class DoctorScheduleService {
 
     @Transactional(readOnly = true)
     public PageResponse<DoctorSessionResponse> listSessions(long userId, int page, int size) {
-        Pageable pageable = pageable(page, size);
+        Pageable pageable = pageable(page, size, MAX_PAGE_SIZE);
         long doctorId = doctorIdFor(userId);
-        return PageResponse.from(sessions
-                .findByDoctorIdOrderBySessionDateAscStartTimeAscIdAsc(doctorId, pageable)
-                .map(DoctorSessionResponse::from));
+        Page<Session> sessionPage = sessions
+                .findByDoctorIdOrderBySessionDateDescStartTimeDescIdDesc(doctorId, pageable);
+        Map<Long, String> roomNumbers = resolveRoomNumbers(sessionPage);
+        return PageResponse.from(sessionPage.map(session ->
+                DoctorSessionResponse.from(
+                        session,
+                        session.getRoomId() != null ? roomNumbers.get(session.getRoomId()) : null)));
     }
 
     @Transactional(readOnly = true)
     public PageResponse<DoctorAppointmentResponse> listAppointments(
             long userId, long sessionId, int page, int size) {
-        Pageable pageable = pageable(page, size);
+        Pageable pageable = pageable(page, size, MAX_APPOINTMENT_PAGE_SIZE);
         long doctorId = doctorIdFor(userId);
         sessions.findByIdAndDoctorId(sessionId, doctorId)
                 .orElseThrow(() -> new ResponseStatusException(
@@ -76,7 +88,8 @@ public class DoctorScheduleService {
         return PageResponse.from(appointmentPage.map(appointment ->
                 DoctorAppointmentResponse.from(
                         appointment,
-                        patientNames.get(appointment.getPatientId()))));
+                        patientNames.get(appointment.getPatientId()),
+                        decryptReasonSafely(appointment))));
     }
 
     long doctorIdFor(long userId) {
@@ -112,8 +125,42 @@ public class DoctorScheduleService {
         }
     }
 
+    private Map<Long, String> resolveRoomNumbers(Page<Session> page) {
+        if (rooms == null) {
+            return Map.of();
+        }
+        Set<Long> roomIds = page.getContent().stream()
+                .map(Session::getRoomId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        if (roomIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, String> result = new HashMap<>();
+        for (Room room : rooms.findAllById(roomIds)) {
+            result.put(room.getId(), room.getRoomNumber());
+        }
+        return result;
+    }
+
+    private String decryptReasonSafely(Appointment appointment) {
+        String cipher = appointment.getReasonCiphertext();
+        if (cipher == null || cipher.isBlank() || personalDataEncryptionService == null) {
+            return null;
+        }
+        try {
+            return personalDataEncryptionService.decrypt(cipher);
+        } catch (IllegalArgumentException | IllegalStateException failure) {
+            return null;
+        }
+    }
+
     static Pageable pageable(int page, int size) {
-        if (page < 0 || size < 1 || size > MAX_PAGE_SIZE) {
+        return pageable(page, size, MAX_PAGE_SIZE);
+    }
+
+    static Pageable pageable(int page, int size, int maxSize) {
+        if (page < 0 || size < 1 || size > maxSize) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST, "Invalid page or size");
         }

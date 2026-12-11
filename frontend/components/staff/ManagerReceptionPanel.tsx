@@ -10,7 +10,9 @@ import {
     listSessions,
     markAppointmentArrived,
     recordAppointmentPayment,
+    searchReceptionPatients,
     type ManagerAppointmentStatus,
+    type ManagerPatientSearchHit,
     type ManagerPaymentMethod,
     type ManagerReceptionAppointment,
     type ManagerSession,
@@ -92,6 +94,7 @@ export default function ManagerReceptionPanel() {
     const [paymentFilter, setPaymentFilter] = useState<PaymentFilter>("ALL");
     const [tokenInput, setTokenInput] = useState("");
     const [appliedToken, setAppliedToken] = useState<number | undefined>(undefined);
+    const [patientTextFilter, setPatientTextFilter] = useState("");
     const [refreshKey, setRefreshKey] = useState(0);
 
     const [appointmentsPage, setAppointmentsPage] =
@@ -113,6 +116,11 @@ export default function ManagerReceptionPanel() {
     const [walkInOpen, setWalkInOpen] = useState(false);
     const [walkInSessionId, setWalkInSessionId] = useState("");
     const [walkInPatientUserId, setWalkInPatientUserId] = useState("");
+    const [walkInSelectedPatient, setWalkInSelectedPatient] = useState<ManagerPatientSearchHit | null>(null);
+    const [walkInPatientQuery, setWalkInPatientQuery] = useState("");
+    const [walkInPatientResults, setWalkInPatientResults] = useState<ManagerPatientSearchHit[]>([]);
+    const [walkInPatientSearching, setWalkInPatientSearching] = useState(false);
+    const [walkInPatientSearchError, setWalkInPatientSearchError] = useState("");
     const [walkInReason, setWalkInReason] = useState("");
     const [walkInFieldErrors, setWalkInFieldErrors] = useState<Record<string, string>>({});
     const [walkInError, setWalkInError] = useState("");
@@ -399,10 +407,42 @@ export default function ManagerReceptionPanel() {
     function openWalkInModal() {
         setWalkInSessionId(sessionFilter || (walkInSessions[0] ? String(walkInSessions[0].id) : ""));
         setWalkInPatientUserId("");
+        setWalkInSelectedPatient(null);
+        setWalkInPatientQuery("");
+        setWalkInPatientResults([]);
+        setWalkInPatientSearchError("");
         setWalkInReason("");
         setWalkInFieldErrors({});
         setWalkInError("");
         setWalkInOpen(true);
+    }
+
+    async function handleWalkInPatientLookup() {
+        const trimmed = walkInPatientQuery.trim();
+        if (!trimmed) {
+            setWalkInPatientResults([]);
+            setWalkInPatientSearchError("Enter a patient name, NIC, phone, email, or user ID.");
+            return;
+        }
+        setWalkInPatientSearching(true);
+        setWalkInPatientSearchError("");
+        try {
+            const hits = await searchReceptionPatients(trimmed);
+            setWalkInPatientResults(hits);
+            if (hits.length === 0) {
+                setWalkInPatientSearchError("No registered patients matched that search.");
+            }
+        } catch (error: unknown) {
+            const info = extractManagerApiError(error, "Unable to search patients right now.");
+            if (info.unauthorized) {
+                router.replace("/login");
+                router.refresh();
+                return;
+            }
+            setWalkInPatientSearchError(info.message);
+        } finally {
+            setWalkInPatientSearching(false);
+        }
     }
 
     async function handleWalkInSubmit(event: FormEvent<HTMLFormElement>) {
@@ -480,11 +520,24 @@ export default function ManagerReceptionPanel() {
     const visibleAppointments = appointmentsPage
         ? appointmentsPage.content.filter((row) => {
               const isPaid = row.paymentStatus.toLowerCase() === "paid";
-              if (paymentFilter === "paid") {
-                  return isPaid;
+              if (paymentFilter === "paid" && !isPaid) {
+                  return false;
               }
-              if (paymentFilter === "unpaid") {
-                  return !isPaid;
+              if (paymentFilter === "unpaid" && isPaid) {
+                  return false;
+              }
+              const needle = patientTextFilter.trim().toLowerCase();
+              if (needle) {
+                  const hay = [
+                      row.patientName ?? "",
+                      row.patientPhone ?? "",
+                      row.doctorName ?? "",
+                      row.patientUserId != null ? String(row.patientUserId) : "",
+                      String(row.appointmentNumber),
+                  ]
+                      .join(" ")
+                      .toLowerCase();
+                  return hay.includes(needle);
               }
               return true;
           })
@@ -538,7 +591,7 @@ export default function ManagerReceptionPanel() {
                     </button>
                 </div>
 
-                <div className="grid gap-3 md:grid-cols-5">
+                <div className="grid gap-3 md:grid-cols-6">
                     <div className="staff-create-field">
                         <label htmlFor="reception-date-filter">Date</label>
                         <div className="flex gap-2">
@@ -634,6 +687,17 @@ export default function ManagerReceptionPanel() {
                             </button>
                         </div>
                     </form>
+
+                    <div className="staff-create-field">
+                        <label htmlFor="reception-patient-search">Patient / Doctor</label>
+                        <input
+                            id="reception-patient-search"
+                            type="search"
+                            placeholder="Name, phone, or user ID"
+                            value={patientTextFilter}
+                            onChange={(event) => setPatientTextFilter(event.target.value)}
+                        />
+                    </div>
                 </div>
 
                 {listError && (
@@ -933,7 +997,81 @@ export default function ManagerReceptionPanel() {
                             </div>
 
                             <div className="staff-create-field">
-                                <label htmlFor="walkin-patient-id-input">Patient user ID</label>
+                                <label htmlFor="walkin-patient-lookup">Find registered patient</label>
+                                <div className="flex gap-2">
+                                    <input
+                                        id="walkin-patient-lookup"
+                                        type="search"
+                                        placeholder="Name, NIC, phone, email, or user ID"
+                                        value={walkInPatientQuery}
+                                        onChange={(event) => setWalkInPatientQuery(event.target.value)}
+                                        onKeyDown={(event) => {
+                                            if (event.key === "Enter") {
+                                                event.preventDefault();
+                                                void handleWalkInPatientLookup();
+                                            }
+                                        }}
+                                        disabled={walkInSubmitting || walkInPatientSearching}
+                                    />
+                                    <button
+                                        type="button"
+                                        className="booking-button shrink-0"
+                                        onClick={() => void handleWalkInPatientLookup()}
+                                        disabled={walkInSubmitting || walkInPatientSearching}
+                                    >
+                                        {walkInPatientSearching ? "Searching..." : "Search"}
+                                    </button>
+                                </div>
+                                {walkInPatientSearchError && (
+                                    <p className="staff-create-field-error">{walkInPatientSearchError}</p>
+                                )}
+                                {walkInPatientResults.length > 0 && (
+                                    <div
+                                        className="mt-2 max-h-40 overflow-y-auto rounded-lg border border-slate-200 divide-y divide-slate-100"
+                                        role="listbox"
+                                        aria-label="Matching patients"
+                                    >
+                                        {walkInPatientResults.map((hit) => {
+                                            const isSelected = walkInSelectedPatient?.userId === hit.userId;
+                                            return (
+                                                <button
+                                                    key={hit.patientId}
+                                                    type="button"
+                                                    role="option"
+                                                    aria-selected={isSelected}
+                                                    className={`w-full px-3 py-2 text-left text-sm transition ${
+                                                        isSelected
+                                                            ? "bg-teal-50 text-teal-900 font-medium"
+                                                            : "hover:bg-slate-50 text-slate-800"
+                                                    }`}
+                                                    onClick={() => {
+                                                        setWalkInSelectedPatient(hit);
+                                                        setWalkInPatientUserId(String(hit.userId));
+                                                        setWalkInFieldErrors((current) => ({
+                                                            ...current,
+                                                            patientUserId: "",
+                                                        }));
+                                                    }}
+                                                >
+                                                    <div>{hit.fullName} (User #{hit.userId})</div>
+                                                    <div className="text-xs text-slate-500">
+                                                        {hit.maskedPhone ? `Phone: ${hit.maskedPhone}` : "No phone"}
+                                                        {hit.maskedNic ? ` · NIC: ${hit.maskedNic}` : ""}
+                                                    </div>
+                                                </button>
+                                            );
+                                        })}
+                                    </div>
+                                )}
+                                {walkInSelectedPatient && (
+                                    <p className="mt-1 text-xs font-medium text-teal-700">
+                                        Selected: {walkInSelectedPatient.fullName} (User #{walkInSelectedPatient.userId})
+                                    </p>
+                                )}
+                            </div>
+
+                            <div className="staff-create-field">
+                                <label htmlFor="walkin-patient-id-input">Patient user ID (auto-filled or direct)</label>
                                 <input
                                     id="walkin-patient-id-input"
                                     type="number"
@@ -942,6 +1080,7 @@ export default function ManagerReceptionPanel() {
                                     value={walkInPatientUserId}
                                     onChange={(event) => {
                                         setWalkInPatientUserId(event.target.value);
+                                        setWalkInSelectedPatient(null);
                                         setWalkInFieldErrors((current) => ({
                                             ...current,
                                             patientUserId: "",

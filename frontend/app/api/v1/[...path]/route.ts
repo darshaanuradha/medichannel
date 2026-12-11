@@ -280,6 +280,10 @@ function isAllowedApiRequest(
     && path[0] === "manager"
     && path[1] === "appointments"
     && path[2] === "walk-in";
+  const managerPatientSearch = path.length === 3
+    && path[0] === "manager"
+    && path[1] === "appointments"
+    && path[2] === "patients";
   const managerAppointmentArrive = path.length === 4
     && path[0] === "manager"
     && path[1] === "appointments"
@@ -356,6 +360,7 @@ function isAllowedApiRequest(
     || (managerSessionResource && method === "PUT")
     || (managerSessionAction && method === "PATCH")
     || (managerAppointmentsCollection && method === "GET")
+    || (managerPatientSearch && method === "GET")
     || (managerWalkInAppointment && method === "POST")
     || (managerAppointmentArrive && method === "PATCH")
     || (managerAppointmentPayment && method === "POST")

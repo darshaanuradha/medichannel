@@ -20,6 +20,8 @@ interface ConsultationPanelProps {
     appointmentId: number;
     isOnline: boolean;
     canSendMessages: boolean;
+    patientName?: string | null;
+    patientReason?: string | null;
 }
 
 function errorText(err: unknown, fallback: string): string {
@@ -31,6 +33,8 @@ export default function ConsultationPanel({
     appointmentId,
     isOnline,
     canSendMessages,
+    patientName,
+    patientReason,
 }: ConsultationPanelProps) {
     const base = `/doctor/sessions/${sessionId}/appointments/${appointmentId}`;
 
@@ -193,7 +197,21 @@ export default function ConsultationPanel({
 
     return (
         <section aria-label="Consultation" style={{ marginTop: "16px" }}>
-            <h4>Consultation notes</h4>
+            <h4>Consultation notes{patientName ? ` — ${patientName}` : ""}</h4>
+            {patientReason && (
+                <div
+                    style={{
+                        marginBottom: "12px",
+                        padding: "10px 12px",
+                        borderRadius: "8px",
+                        background: "#f8fafc",
+                        border: "1px solid #e2e8f0",
+                    }}
+                >
+                    <strong style={{ fontSize: "13px", color: "#334155" }}>Reason for visit:</strong>
+                    <p style={{ margin: "4px 0 0", color: "#0f172a" }}>{patientReason}</p>
+                </div>
+            )}
             {notesError && <p role="alert" style={{ color: "#b91c1c" }}>{notesError}</p>}
             {!notes && !notesError && <p role="status">Loading notes...</p>}
             {notes && (

@@ -97,10 +97,12 @@ public class StaffPasswordService {
         }
 
         String temporaryPassword = generateTemporaryPassword();
-        OffsetDateTime expiresAt = OffsetDateTime.now(clock).plus(TEMPORARY_PASSWORD_LIFETIME);
+        OffsetDateTime now = OffsetDateTime.now(clock);
+        OffsetDateTime expiresAt = now.plus(TEMPORARY_PASSWORD_LIFETIME);
         user.setPasswordHash(passwordEncoder.encode(temporaryPassword));
         user.setMustChangePassword(true);
         user.setTemporaryPasswordExpiresAt(expiresAt);
+        user.setUpdatedAt(now);
         resetLockout(user);
         userRepository.saveAndFlush(user);
         auditWriter.recordUserEvent(actingAdminId, AdminAuditAction.STAFF_PASSWORD_RESET, user.getId());
@@ -161,6 +163,7 @@ public class StaffPasswordService {
         user.setPasswordHash(passwordEncoder.encode(newPassword));
         user.setMustChangePassword(false);
         user.setTemporaryPasswordExpiresAt(null);
+        user.setUpdatedAt(now);
         resetLockout(user);
         userRepository.saveAndFlush(user);
         // The staff member is both actor and target. Failed attempts are not recorded here (TL-02).

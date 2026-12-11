@@ -12,6 +12,7 @@ import com.medichannel.backend.service.JwtService;
 import com.medichannel.backend.service.RevokedTokenService;
 import com.nimbusds.jwt.JWTClaimsSet;
 import java.text.ParseException;
+import java.time.Instant;
 import java.util.Date;
 import java.util.List;
 import java.util.Objects;
@@ -128,7 +129,7 @@ public class WebSocketAuthChannelInterceptor implements ChannelInterceptor {
 
         Matcher userQueueMatcher = USER_SCOPED_NOTIFICATION_QUEUE.matcher(destination);
         if (userQueueMatcher.matches()) {
-            long targetUserId = Long.parseLong(userQueueMatcher.group(1));
+            long targetUserId = parsePositiveLong(userQueueMatcher.group(1));
             if (targetUserId != actor.userId()) {
                 throw new AccessDeniedException("Cannot subscribe to another user's notifications");
             }
@@ -137,19 +138,20 @@ public class WebSocketAuthChannelInterceptor implements ChannelInterceptor {
 
         Matcher availabilityMatcher = SESSION_AVAILABILITY_TOPIC.matcher(destination);
         if (availabilityMatcher.matches()) {
+            parsePositiveLong(availabilityMatcher.group(1));
             return;
         }
 
         Matcher queueMatcher = SESSION_QUEUE_TOPIC.matcher(destination);
         if (queueMatcher.matches()) {
-            long sessionId = Long.parseLong(queueMatcher.group(1));
+            long sessionId = parsePositiveLong(queueMatcher.group(1));
             authorizeSessionQueueSubscription(actor, sessionId);
             return;
         }
 
         Matcher consultationMatcher = CONSULTATION_TOPIC.matcher(destination);
         if (consultationMatcher.matches()) {
-            long appointmentId = Long.parseLong(consultationMatcher.group(1));
+            long appointmentId = parsePositiveLong(consultationMatcher.group(1));
             authorizeConsultationSubscription(actor, appointmentId, false);
             return;
         }
@@ -165,7 +167,7 @@ public class WebSocketAuthChannelInterceptor implements ChannelInterceptor {
         }
         Matcher typingMatcher = CONSULTATION_APP_SEND.matcher(destination);
         if (typingMatcher.matches()) {
-            long appointmentId = Long.parseLong(typingMatcher.group(1));
+            long appointmentId = parsePositiveLong(typingMatcher.group(1));
             authorizeConsultationSubscription(actor, appointmentId, true);
             return;
         }
@@ -183,7 +185,7 @@ public class WebSocketAuthChannelInterceptor implements ChannelInterceptor {
             if (doctorRepository == null || sessionRepository == null) {
                 throw new AccessDeniedException("Access denied");
             }
-            Doctor doctor = doctorRepository.findByUserId(actor.userId())
+            Doctor doctor = doctorRepository.findByUserIdAndActiveTrue(actor.userId())
                     .orElseThrow(() -> new AccessDeniedException("Access denied"));
             Session session = sessionRepository.findById(sessionId)
                     .orElseThrow(() -> new AccessDeniedException("Access denied"));
@@ -226,7 +228,7 @@ public class WebSocketAuthChannelInterceptor implements ChannelInterceptor {
         } else if (hasRole(actor.auth(), "ROLE_DOCTOR")
                 && doctorRepository != null
                 && sessionRepository != null) {
-            Doctor doctor = doctorRepository.findByUserId(actor.userId())
+            Doctor doctor = doctorRepository.findByUserIdAndActiveTrue(actor.userId())
                     .orElseThrow(() -> new AccessDeniedException("Access denied"));
             appointment = appointmentRepository.findById(appointmentId)
                     .orElseThrow(() -> new AccessDeniedException("Access denied"));
@@ -248,18 +250,60 @@ public class WebSocketAuthChannelInterceptor implements ChannelInterceptor {
             if (!"IN_CONSULTATION".equals(status)) {
                 throw new AccessDeniedException("Consultation room is not active");
             }
-        } else if ("BOOKED".equals(status) || "ARRIVED".equals(status) || "CANCELLED".equals(status)) {
+        } else if (!"IN_CONSULTATION".equals(status) && !"COMPLETED".equals(status)) {
             throw new AccessDeniedException("Consultation room has not been opened by the doctor");
         }
     }
 
-    private static AuthenticatedActor requireAuthenticatedActor(StompHeaderAccessor accessor) {
+    private AuthenticatedActor requireAuthenticatedActor(StompHeaderAccessor accessor) {
         if (!(accessor.getUser() instanceof UsernamePasswordAuthenticationToken auth)
                 || !(auth.getPrincipal() instanceof Long userId)
                 || userId <= 0) {
             throw new AccessDeniedException("Authentication required");
         }
+        Object detailsObj = auth.getDetails();
+        if (detailsObj instanceof WebSocketAuthDetails wsDetails) {
+            verifySessionStillValid(userId, auth, wsDetails.jti(), wsDetails.sessionJti(), wsDetails.expiresAt());
+        } else if (detailsObj instanceof JwtAuthenticationDetails jwtDetails) {
+            verifySessionStillValid(userId, auth, jwtDetails.jti(), null, jwtDetails.expiresAt());
+        }
         return new AuthenticatedActor(auth, userId);
+    }
+
+    private void verifySessionStillValid(
+            long userId,
+            UsernamePasswordAuthenticationToken auth,
+            String jti,
+            String sessionJti,
+            Instant expiresAt) {
+        Instant now = Instant.now();
+        if (expiresAt == null || !expiresAt.isAfter(now)) {
+            throw new AccessDeniedException("Session expired");
+        }
+        if ((jti != null && revokedTokenService.isRevoked(jti))
+                || (sessionJti != null && revokedTokenService.isRevoked(sessionJti))) {
+            throw new AccessDeniedException("Revoked token");
+        }
+        var userView = userRepository.findAuthenticationViewById(userId)
+                .orElseThrow(() -> new AccessDeniedException("User not found"));
+        if (userView.accountStatus() != AccountStatus.ACTIVE
+                || userView.mustChangePassword()
+                || userView.isCurrentlyLocked(now)
+                || !hasRole(auth, "ROLE_" + userView.role())) {
+            throw new AccessDeniedException("Inactive account");
+        }
+    }
+
+    private static long parsePositiveLong(String raw) {
+        try {
+            long value = Long.parseLong(raw);
+            if (value <= 0) {
+                throw new AccessDeniedException("Invalid destination identifier");
+            }
+            return value;
+        } catch (NumberFormatException exception) {
+            throw new AccessDeniedException("Invalid destination identifier", exception);
+        }
     }
 
     private static boolean hasRole(UsernamePasswordAuthenticationToken auth, String role) {
@@ -272,29 +316,37 @@ public class WebSocketAuthChannelInterceptor implements ChannelInterceptor {
             JWTClaimsSet claims = jwtService.validateToken(token);
             String subject = claims.getSubject();
             String jti = claims.getJWTID();
+            String sessionJti = claims.getStringClaim(JwtService.SESSION_JTI_CLAIM);
             String role = claims.getStringClaim("role");
             Date expiresAt = claims.getExpirationTime();
             if (subject == null || jti == null || role == null || expiresAt == null) {
                 throw new AccessDeniedException("Invalid token");
             }
-            if (revokedTokenService.isRevoked(jti)) {
+            if (revokedTokenService.isRevoked(jti)
+                    || (sessionJti != null && !sessionJti.isBlank() && revokedTokenService.isRevoked(sessionJti))) {
                 throw new AccessDeniedException("Revoked token");
             }
-            long userId = Long.parseLong(subject);
+            long userId = parsePositiveLong(subject);
             var userView = userRepository.findAuthenticationViewById(userId)
                     .orElseThrow(() -> new AccessDeniedException("User not found"));
-            if (userView.accountStatus() != AccountStatus.ACTIVE || !role.equals(userView.role())) {
+            if (userView.accountStatus() != AccountStatus.ACTIVE
+                    || userView.mustChangePassword()
+                    || userView.isCurrentlyLocked(Instant.now())
+                    || !role.equals(userView.role())) {
                 throw new AccessDeniedException("Inactive account");
             }
             UsernamePasswordAuthenticationToken auth = new UsernamePasswordAuthenticationToken(
                     userId,
                     null,
                     List.of(new SimpleGrantedAuthority("ROLE_" + role)));
-            auth.setDetails(new JwtAuthenticationDetails(jti, expiresAt.toInstant()));
+            auth.setDetails(new WebSocketAuthDetails(jti, sessionJti, expiresAt.toInstant()));
             return auth;
-        } catch (ParseException | NumberFormatException exception) {
+        } catch (JwtService.TokenValidationException | ParseException | NumberFormatException exception) {
             throw new AccessDeniedException("Invalid token", exception);
         }
+    }
+
+    private record WebSocketAuthDetails(String jti, String sessionJti, Instant expiresAt) {
     }
 
     private record AuthenticatedActor(UsernamePasswordAuthenticationToken auth, long userId) {

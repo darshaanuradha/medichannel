@@ -1,6 +1,7 @@
 package com.medichannel.backend.controller;
 
 import com.medichannel.backend.dto.CreateWalkInAppointmentRequest;
+import com.medichannel.backend.dto.ManagerPatientSearchResponse;
 import com.medichannel.backend.dto.ManagerReceptionAppointmentResponse;
 import com.medichannel.backend.dto.PageResponse;
 import com.medichannel.backend.dto.RecordManagerPaymentRequest;
@@ -12,6 +13,7 @@ import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Positive;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Objects;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.CacheControl;
@@ -94,6 +96,14 @@ public class ManagerReceptionController {
         return ResponseEntity.status(HttpStatus.CREATED)
                 .cacheControl(CacheControl.noStore())
                 .body(receptionService.recordPayment(id, request, actorUserId, clientIp));
+    }
+
+    @GetMapping("/patients")
+    public ResponseEntity<List<ManagerPatientSearchResponse>> searchPatients(
+            @RequestParam("q") String query) {
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .body(receptionService.searchPatients(query));
     }
 
     @PostMapping("/walk-in")

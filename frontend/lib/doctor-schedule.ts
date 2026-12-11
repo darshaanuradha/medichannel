@@ -17,6 +17,8 @@ export interface DoctorSession {
     maxPatients: number;
     currentAppointmentNumber: number;
     status: string;
+    roomNumber?: string | null;
+    delayMinutes?: number;
 }
 
 export interface DoctorAppointment {
@@ -24,12 +26,14 @@ export interface DoctorAppointment {
     appointmentNumber: number;
     bookingReference: string;
     patientName?: string | null;
+    reason?: string | null;
     status: string;
     paymentStatus: string;
 }
 
-// The page size the UI requests implicitly (backend default and maximum).
+// Page sizes matching backend DoctorScheduleService limits.
 export const DOCTOR_PAGE_SIZE = 50;
+export const DOCTOR_APPOINTMENT_PAGE_SIZE = 60;
 
 // Consultation notes for one appointment (DR-04). Text is decrypted by the backend for the treating doctor only.
 export interface ConsultationNotes {

@@ -1,13 +1,16 @@
 package com.medichannel.backend.service;
 
+import com.medichannel.backend.config.CacheConfig;
 import com.medichannel.backend.dto.DoctorAppointmentResponse;
 import com.medichannel.backend.dto.DoctorSessionResponse;
+import com.medichannel.backend.dto.SessionAvailabilityUpdatePayload;
 import com.medichannel.backend.dto.SessionQueueUpdatePayload;
 import com.medichannel.backend.entity.Appointment;
 import com.medichannel.backend.entity.Consultation;
 import com.medichannel.backend.entity.Notification;
 import com.medichannel.backend.entity.Patient;
 import com.medichannel.backend.entity.Session;
+import com.medichannel.backend.realtime.SessionAvailabilityUpdateEvent;
 import com.medichannel.backend.realtime.SessionQueueUpdateEvent;
 import com.medichannel.backend.realtime.UserNotificationEvent;
 import com.medichannel.backend.repository.AppointmentRepository;
@@ -20,6 +23,7 @@ import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
@@ -80,6 +84,7 @@ public class DoctorQueueService {
     }
 
     /** OPEN/SCHEDULED -> IN_PROGRESS. */
+    @CacheEvict(cacheNames = CacheConfig.CACHE_PUBLIC_DOCTORS, allEntries = true)
     @Transactional
     public DoctorSessionResponse startSession(long userId, long sessionId) {
         Session session = lockOwnedSession(userId, sessionId);
@@ -90,6 +95,7 @@ public class DoctorQueueService {
         session.setStatus(SESSION_IN_PROGRESS);
         sessions.saveAndFlush(session);
         publishQueueUpdate(session, null);
+        publishAvailabilityUpdate(session);
         return DoctorSessionResponse.from(session);
     }
 
@@ -163,13 +169,35 @@ public class DoctorQueueService {
         return finishCurrent(userId, sessionId, appointmentId, APPT_COMPLETED);
     }
 
-    /** IN_CONSULTATION -> NO_SHOW, for the patient currently called. */
+    /**
+     * Marks a patient NO_SHOW: either the patient currently IN_CONSULTATION, or an un-arrived
+     * BOOKED patient in an IN_PROGRESS physical session (who never checked in at reception).
+     */
     @Transactional
     public DoctorAppointmentResponse markNoShow(long userId, long sessionId, long appointmentId) {
-        return finishCurrent(userId, sessionId, appointmentId, APPT_NO_SHOW);
+        Session session = lockOwnedSession(userId, sessionId);
+        requireSessionStatus(session, SESSION_IN_PROGRESS, "Session is not in progress");
+        Appointment appointment = appointmentIn(sessionId, appointmentId);
+        boolean isCurrentInConsultation = APPT_IN_CONSULTATION.equals(appointment.getStatus())
+                && Integer.valueOf(session.getCurrentAppointmentNumber())
+                        .equals(appointment.getAppointmentNumber());
+        boolean isUnarrivedPhysicalBooked = APPT_BOOKED.equals(appointment.getStatus())
+                && "PHYSICAL".equalsIgnoreCase(session.getSessionType());
+        if (!isCurrentInConsultation && !isUnarrivedPhysicalBooked) {
+            throw conflict("Only the patient currently in consultation or an un-arrived physical booking can be marked NO_SHOW");
+        }
+        appointment.setStatus(APPT_NO_SHOW);
+        appointments.saveAndFlush(appointment);
+        if (isCurrentInConsultation) {
+            consultations.findByAppointmentId(appointment.getId())
+                    .ifPresent(consultation -> consultation.end(OffsetDateTime.now(clock)));
+        }
+        publishQueueUpdate(session, appointment);
+        return DoctorAppointmentResponse.from(appointment);
     }
 
-    /** IN_PROGRESS -> COMPLETED. */
+    /** IN_PROGRESS -> COMPLETED; transitions remaining waiting appointments to NO_SHOW. */
+    @CacheEvict(cacheNames = CacheConfig.CACHE_PUBLIC_DOCTORS, allEntries = true)
     @Transactional
     public DoctorSessionResponse endSession(long userId, long sessionId) {
         Session session = lockOwnedSession(userId, sessionId);
@@ -177,9 +205,18 @@ public class DoctorQueueService {
         if (currentPatientInConsultation(session)) {
             throw conflict("Finish the current consultation first");
         }
+        List<Appointment> remainingWaiting = appointments.findBySessionIdAndStatusInForUpdate(
+                sessionId, WAITING_STATUSES);
+        if (!remainingWaiting.isEmpty()) {
+            for (Appointment waiting : remainingWaiting) {
+                waiting.setStatus(APPT_NO_SHOW);
+            }
+            appointments.saveAll(remainingWaiting);
+        }
         session.setStatus(SESSION_COMPLETED);
         sessions.saveAndFlush(session);
         publishQueueUpdate(session, null);
+        publishAvailabilityUpdate(session);
         return DoctorSessionResponse.from(session);
     }
 
@@ -212,6 +249,29 @@ public class DoctorQueueService {
                 appointment == null ? null : appointment.getId(),
                 appointment == null ? null : appointment.getAppointmentNumber(),
                 appointment == null ? null : appointment.getStatus(),
+                OffsetDateTime.now(clock))));
+    }
+
+    private void publishAvailabilityUpdate(Session session) {
+        if (eventPublisher == null || session.getId() == null) {
+            return;
+        }
+        Integer highestObj = appointments.findHighestAppointmentNumberForSession(session.getId());
+        int highestNumber = highestObj != null ? highestObj : 0;
+        int maxPatients = session.getMaxPatients() != null ? session.getMaxPatients() : 0;
+        int remaining = SESSION_COMPLETED.equals(session.getStatus())
+                ? 0
+                : Math.max(0, maxPatients - highestNumber);
+        long activeCount = appointments.countActiveBySessionIds(List.of(session.getId())).stream()
+                .mapToLong(row -> row.getBookedCount() != null ? row.getBookedCount() : 0L)
+                .sum();
+        eventPublisher.publishEvent(new SessionAvailabilityUpdateEvent(new SessionAvailabilityUpdatePayload(
+                session.getId(),
+                session.getStatus(),
+                maxPatients,
+                highestNumber,
+                activeCount,
+                remaining,
                 OffsetDateTime.now(clock))));
     }
 

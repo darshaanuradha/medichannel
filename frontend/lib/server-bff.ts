@@ -188,7 +188,7 @@ function isValidProductionHttpsBackendUrl(configuredUrl: string): boolean {
 }
 
 function isAllowedBackendPath(path: string): boolean {
-  return /^(?:auth\/(?:login|register|me|logout|activate-staff|first-login-password)|customers\/me\/(?:profile|dashboard)|public\/(?:specialisations|doctors|notices|feedback|availability\/stream|sessions\/[1-9]\d{0,18})|admin\/staff-accounts(?:\/[1-9]\d{0,18}\/activation-code)?|admin\/accounts(?:\/[1-9]\d{0,18}\/(?:activate|deactivate|unlock|reset-password))?|admin\/(?:audit-events|system-overview)|manager\/(?:specialisations(?:\/[1-9]\d{0,18}(?:\/status)?)?|rooms(?:\/[1-9]\d{0,18}(?:\/status)?)?|doctors(?:\/eligible-users|\/[1-9]\d{0,18}(?:\/status)?)?|sessions(?:\/[1-9]\d{0,18}(?:\/(?:delay|cancel))?)?|appointments(?:\/walk-in|\/[1-9]\d{0,18}\/(?:arrive|payment))?|reports\/(?:daily-revenue|doctor-load|operational-summary)|notices(?:\/[1-9]\d{0,18}(?:\/publish)?)?|feedback(?:\/[1-9]\d{0,18}(?:\/(?:approve|hide))?)?)|notifications(?:\/(?:unread-count|read-all|[1-9]\d{0,18}\/read))?|crud-tests(?:\/[1-9]\d{0,18})?|sessions|appointments(?:\/me|\/[1-9]\d{0,18}\/(?:cancel|consultation|messages|feedback))?|doctor\/sessions(?:\/[1-9]\d{0,18}\/appointments|\/[1-9]\d{0,18}\/(?:start|call-next|end)|\/[1-9]\d{0,18}\/appointments\/[1-9]\d{0,18}\/(?:arrive|complete|no-show|consultation|consultation\/history|messages))?|doctor\/appointments\/[1-9]\d{0,18}\/status)$/.test(path);
+  return /^(?:auth\/(?:login|register|me|logout|ws-token|activate-staff|first-login-password)|customers\/me\/(?:profile|dashboard)|public\/(?:specialisations|doctors|notices|feedback|availability\/stream|sessions\/[1-9]\d{0,18})|admin\/staff-accounts(?:\/[1-9]\d{0,18}\/activation-code)?|admin\/accounts(?:\/[1-9]\d{0,18}\/(?:activate|deactivate|unlock|reset-password))?|admin\/(?:audit-events|system-overview)|manager\/(?:specialisations(?:\/[1-9]\d{0,18}(?:\/status)?)?|rooms(?:\/[1-9]\d{0,18}(?:\/status)?)?|doctors(?:\/eligible-users|\/[1-9]\d{0,18}(?:\/status)?)?|sessions(?:\/[1-9]\d{0,18}(?:\/(?:delay|cancel))?)?|appointments(?:\/walk-in|\/patients|\/[1-9]\d{0,18}\/(?:arrive|payment))?|reports\/(?:daily-revenue|doctor-load|operational-summary)|notices(?:\/[1-9]\d{0,18}(?:\/publish)?)?|feedback(?:\/[1-9]\d{0,18}(?:\/(?:approve|hide))?)?)|notifications(?:\/(?:unread-count|read-all|[1-9]\d{0,18}\/read))?|crud-tests(?:\/[1-9]\d{0,18})?|sessions|appointments(?:\/me|\/[1-9]\d{0,18}\/(?:cancel|consultation|messages|feedback))?|doctor\/sessions(?:\/[1-9]\d{0,18}\/appointments|\/[1-9]\d{0,18}\/(?:start|call-next|end)|\/[1-9]\d{0,18}\/appointments\/[1-9]\d{0,18}\/(?:arrive|complete|no-show|consultation|consultation\/history|messages))?|doctor\/appointments\/[1-9]\d{0,18}\/status)$/.test(path);
 }
 
 export function backendWebSocketUrl(): string {
@@ -221,6 +221,16 @@ export function backendWebSocketUrl(): string {
     return parsedWs.toString();
   }
 
+  if (IS_PRODUCTION && DEMO_HTTP_ENABLED) {
+    const publicOrigin = readProductionPublicOrigin();
+    if (publicOrigin) {
+      const parsedPublic = new URL(publicOrigin);
+      const wsProtocol = parsedPublic.protocol === "https:" ? "wss:" : "ws:";
+      return `${wsProtocol}//${parsedPublic.host}/ws`;
+    }
+    throw new BackendConfigurationError();
+  }
+
   const baseApiUrl = backendUrl("auth/me");
   const wsProtocol = baseApiUrl.protocol === "https:" ? "wss:" : "ws:";
   return `${wsProtocol}//${baseApiUrl.host}/ws`;
@@ -251,6 +261,9 @@ function allowedBackendQueryKeys(path: string): Set<string> | null {
   if (path === "manager/appointments") {
     return new Set(["date", "sessionId", "status", "appointmentNumber", "page", "size"]);
   }
+  if (path === "manager/appointments/patients") {
+    return new Set(["q"]);
+  }
   if (path === "manager/reports/daily-revenue"
     || path === "manager/reports/operational-summary") {
     return new Set(["fromDate", "toDate"]);
@@ -274,6 +287,7 @@ function allowedBackendQueryKeys(path: string): Set<string> | null {
     return new Set(["doctorId", "specialisationId", "date", "type", "page", "size"]);
   }
   if (path === "appointments/me"
+    || path === "doctor/sessions"
     || /^doctor\/sessions\/[1-9]\d{0,18}\/appointments$/.test(path)) {
     return new Set(["page", "size"]);
   }
@@ -318,6 +332,9 @@ function isValidBookingQueryValue(key: string, value: string, path: string): boo
   }
   if (key === "active" || key === "published" || key === "unreadOnly") {
     return value === "true" || value === "false";
+  }
+  if (key === "q") {
+    return value.length <= 120 && !/[\u0000-\u001f\u007f]/.test(value);
   }
   if (key === "search") {
     return value.trim().length > 0 && value.trim().length <= 150;

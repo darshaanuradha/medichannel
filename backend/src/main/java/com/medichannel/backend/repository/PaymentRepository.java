@@ -35,6 +35,8 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
             JOIN public.appointments a ON a.id = p.appointment_id
             JOIN public.sessions s ON s.id = a.session_id
             WHERE p.payment_status = 'paid'
+              AND a.status <> 'CANCELLED'
+              AND s.status <> 'CANCELLED'
               AND CAST(COALESCE(CAST(timezone('Asia/Colombo', p.paid_at) AS date), s.session_date) AS date) >= :fromDate
               AND CAST(COALESCE(CAST(timezone('Asia/Colombo', p.paid_at) AS date), s.session_date) AS date) <= :toDate
             GROUP BY CAST(COALESCE(CAST(timezone('Asia/Colombo', p.paid_at) AS date), s.session_date) AS date)

@@ -35,19 +35,20 @@ export default function ConsultationRoomView({ appointmentId }: ConsultationRoom
   const typingResetRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const localTypingRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const loadRoom = useCallback(async () => {
+  const summaryStatusRef = useRef<string | null>(null);
+
+  const refreshMessagesOnly = useCallback(async () => {
     try {
-      const [summaryData, chatData] = await Promise.all([
-        fetchConsultationSummary(appointmentId),
-        fetchChatMessages(appointmentId),
-      ]);
-      setSummary(summaryData);
+      const chatData = await fetchChatMessages(appointmentId);
       setChat(chatData);
       setError("");
+      if (summaryStatusRef.current && summaryStatusRef.current !== chatData.appointmentStatus) {
+        const updatedSummary = await fetchConsultationSummary(appointmentId);
+        summaryStatusRef.current = updatedSummary.appointmentStatus;
+        setSummary(updatedSummary);
+      }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Unable to load consultation room.");
-    } finally {
-      setLoading(false);
+      setError(err instanceof Error ? err.message : "Unable to refresh consultation messages.");
     }
   }, [appointmentId]);
 
@@ -60,6 +61,7 @@ export default function ConsultationRoomView({ appointmentId }: ConsultationRoom
           fetchChatMessages(appointmentId),
         ]);
         if (!active) return;
+        summaryStatusRef.current = summaryData.appointmentStatus;
         setSummary(summaryData);
         setChat(chatData);
         setError("");
@@ -75,6 +77,32 @@ export default function ConsultationRoomView({ appointmentId }: ConsultationRoom
     void fetchInitialRoom();
 
     const unsubState = sharedRealtimeClient.onConnectionStateChange(setConnectionState);
+
+    const intervalId = window.setInterval(() => {
+      if (typeof document === "undefined" || document.visibilityState === "visible") {
+        void refreshMessagesOnly();
+      }
+    }, 15000);
+
+    return () => {
+      active = false;
+      unsubState();
+      window.clearInterval(intervalId);
+      if (typingResetRef.current) clearTimeout(typingResetRef.current);
+      if (localTypingRef.current) clearTimeout(localTypingRef.current);
+    };
+  }, [appointmentId, refreshMessagesOnly]);
+
+  const canSubscribeRealtime =
+    summary?.sessionType === "ONLINE"
+    && (summary.appointmentStatus === "IN_CONSULTATION"
+      || summary.appointmentStatus === "COMPLETED");
+
+  useEffect(() => {
+    if (!canSubscribeRealtime) {
+      return;
+    }
+    let active = true;
     const unsubMessages = subscribeConsultationMessages(appointmentId, (incoming) => {
       if (!active) return;
       setChat((prev) => {
@@ -107,22 +135,12 @@ export default function ConsultationRoomView({ appointmentId }: ConsultationRoom
       }
     });
 
-    const intervalId = window.setInterval(() => {
-      if (typeof document === "undefined" || document.visibilityState === "visible") {
-        void loadRoom();
-      }
-    }, 15000);
-
     return () => {
       active = false;
-      unsubState();
       unsubMessages();
       unsubTyping();
-      window.clearInterval(intervalId);
-      if (typingResetRef.current) clearTimeout(typingResetRef.current);
-      if (localTypingRef.current) clearTimeout(localTypingRef.current);
     };
-  }, [appointmentId, loadRoom]);
+  }, [appointmentId, canSubscribeRealtime]);
 
   async function handleSend(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -136,7 +154,7 @@ export default function ConsultationRoomView({ appointmentId }: ConsultationRoom
       await sendChatMessage(appointmentId, trimmed);
       sendConsultationTyping(appointmentId, false);
       setDraft("");
-      await loadRoom();
+      await refreshMessagesOnly();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unable to send message.");
     } finally {

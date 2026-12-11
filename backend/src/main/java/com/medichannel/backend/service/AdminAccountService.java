@@ -106,8 +106,10 @@ public class AdminAccountService {
 
         User user = userCreationService.createUser(email, password, role);
         // FR-020: Admin-issued initial staff passwords must be changed at first login.
+        OffsetDateTime now = OffsetDateTime.now(clock);
         user.setMustChangePassword(true);
-        user.setTemporaryPasswordExpiresAt(OffsetDateTime.now(clock).plus(INITIAL_PASSWORD_TTL));
+        user.setTemporaryPasswordExpiresAt(now.plus(INITIAL_PASSWORD_TTL));
+        user.setUpdatedAt(now);
         // AD-04: the event commits or rolls back with the new account.
         auditWriter.recordUserEvent(actingAdminId, AdminAuditAction.STAFF_ACCOUNT_CREATED, user.getId());
         return toResponse(user);
@@ -261,6 +263,7 @@ public class AdminAccountService {
         user.setLocked(false);
         user.setLockedUntil(null);
         user.setFailedLoginAttempts(0);
+        user.setUpdatedAt(OffsetDateTime.now(clock));
         user = userRepository.saveAndFlush(user);
         auditWriter.recordUserEvent(actingAdminId, AdminAuditAction.ACCOUNT_UNLOCKED, user.getId());
         return toResponse(user);
@@ -295,6 +298,7 @@ public class AdminAccountService {
 
         if (isActive(user) != active) {
             user.setAccountStatus(active ? AccountStatus.ACTIVE : AccountStatus.DEACTIVATED);
+            user.setUpdatedAt(OffsetDateTime.now(clock));
             user = userRepository.saveAndFlush(user);
             // AD-04: only a real change is recorded; repeating the same request writes nothing.
             auditWriter.recordUserEvent(

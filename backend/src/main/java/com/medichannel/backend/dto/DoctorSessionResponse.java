@@ -11,9 +11,15 @@ public record DoctorSessionResponse(
         String sessionType,
         int maxPatients,
         int currentAppointmentNumber,
-        String status) {
+        String status,
+        String roomNumber,
+        int delayMinutes) {
 
     public static DoctorSessionResponse from(Session session) {
+        return from(session, null);
+    }
+
+    public static DoctorSessionResponse from(Session session, String roomNumber) {
         return new DoctorSessionResponse(
                 session.getId(),
                 session.getSessionDate(),
@@ -21,6 +27,8 @@ public record DoctorSessionResponse(
                 session.getSessionType(),
                 session.getMaxPatients(),
                 session.getCurrentAppointmentNumber(),
-                session.getStatus());
+                session.getStatus(),
+                roomNumber,
+                session.getDelayMinutes() != null ? session.getDelayMinutes() : 0);
     }
 }

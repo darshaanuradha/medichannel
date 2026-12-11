@@ -89,7 +89,7 @@ describe("doctor BFF routes", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("rejects writes and query strings on doctor paths", async () => {
+  it("rejects writes and unapproved query strings on doctor paths", async () => {
     const route = await loadRoute();
     const fetchMock = vi.fn<typeof fetch>();
     vi.stubGlobal("fetch", fetchMock);
@@ -99,7 +99,13 @@ describe("doctor BFF routes", () => {
       context(["doctor", "sessions", "7", "appointments"]),
     );
     const queryResponse = await route.GET(
-      new NextRequest("http://localhost/api/v1/doctor/sessions?page=0", {
+      new NextRequest("http://localhost/api/v1/doctor/sessions?doctorId=5", {
+        headers: { cookie: `medichannel_session=${SESSION_TOKEN}` },
+      }),
+      context(["doctor", "sessions"]),
+    );
+    const oversizedPageResponse = await route.GET(
+      new NextRequest("http://localhost/api/v1/doctor/sessions?page=0&size=500", {
         headers: { cookie: `medichannel_session=${SESSION_TOKEN}` },
       }),
       context(["doctor", "sessions"]),
@@ -107,7 +113,30 @@ describe("doctor BFF routes", () => {
 
     expect(deleteResponse.status).toBe(404);
     expect(queryResponse.status).toBe(404);
+    expect(oversizedPageResponse.status).toBe(404);
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("forwards approved page and size parameters for the doctor session list", async () => {
+    const route = await loadRoute();
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(JSON.stringify({ content: [], page: 1, size: 20, totalElements: 0, totalPages: 0 }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const response = await route.GET(
+      new NextRequest("http://localhost/api/v1/doctor/sessions?page=1&size=20", {
+        headers: { cookie: `medichannel_session=${SESSION_TOKEN}` },
+      }),
+      context(["doctor", "sessions"]),
+    );
+
+    expect(response.status).toBe(200);
+    expect(fetchMock).toHaveBeenCalledOnce();
+    expect(String(fetchMock.mock.calls[0][0])).toContain("/doctor/sessions?page=1&size=20");
   });
 
   it("accepts only the named queue actions as POST", async () => {

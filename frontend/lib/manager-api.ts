@@ -486,6 +486,19 @@ export function recordAppointmentPayment(
     return apiPost<ManagerReceptionAppointment>(`/manager/appointments/${id}/payment`, request);
 }
 
+export interface ManagerPatientSearchHit {
+    userId: number;
+    patientId: number;
+    fullName: string;
+    maskedPhone: string | null;
+    maskedNic: string | null;
+}
+
+export function searchReceptionPatients(query: string): Promise<ManagerPatientSearchHit[]> {
+    const qs = buildQueryString({ q: query.trim() });
+    return apiGet<ManagerPatientSearchHit[]>(`/manager/appointments/patients${qs}`);
+}
+
 export function createWalkInAppointment(
     request: CreateWalkInAppointmentRequest,
 ): Promise<ManagerReceptionAppointment> {

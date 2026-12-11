@@ -13,6 +13,7 @@ import com.medichannel.backend.entity.AuditLog;
 import com.medichannel.backend.entity.Doctor;
 import com.medichannel.backend.entity.Notification;
 import com.medichannel.backend.entity.Patient;
+import com.medichannel.backend.entity.Payment;
 import com.medichannel.backend.entity.Room;
 import com.medichannel.backend.entity.Session;
 import com.medichannel.backend.entity.Specialisation;
@@ -24,9 +25,11 @@ import com.medichannel.backend.realtime.SessionQueueUpdateEvent;
 import com.medichannel.backend.realtime.UserNotificationEvent;
 import com.medichannel.backend.repository.AppointmentRepository;
 import com.medichannel.backend.repository.AuditLogRepository;
+import com.medichannel.backend.repository.ConsultationRepository;
 import com.medichannel.backend.repository.DoctorRepository;
 import com.medichannel.backend.repository.NotificationRepository;
 import com.medichannel.backend.repository.PatientRepository;
+import com.medichannel.backend.repository.PaymentRepository;
 import com.medichannel.backend.repository.RoomRepository;
 import com.medichannel.backend.repository.SessionRepository;
 import com.medichannel.backend.repository.SpecialisationRepository;
@@ -82,6 +85,12 @@ public class ManagerSessionService {
     private final NotificationRepository notificationRepository;
     private final ApplicationEventPublisher eventPublisher;
     private final Clock clock;
+
+    @Autowired(required = false)
+    private PaymentRepository paymentRepository;
+
+    @Autowired(required = false)
+    private ConsultationRepository consultationRepository;
 
     @Autowired
     public ManagerSessionService(
@@ -333,13 +342,16 @@ public class ManagerSessionService {
         long bookedCount = appointmentRepository.countActiveBySessionIds(List.of(id)).stream()
                 .mapToLong(row -> row.getBookedCount() != null ? row.getBookedCount() : 0L)
                 .sum();
-        if (request.maxPatients() < bookedCount
-                || (session.getCurrentAppointmentNumber() != null
-                        && request.maxPatients() < session.getCurrentAppointmentNumber())) {
+        Integer highestObj = appointmentRepository.findHighestAppointmentNumberForSession(id);
+        int highestIssued = highestObj != null ? highestObj : 0;
+        long minimumCapacity = Math.max(
+                Math.max(bookedCount, highestIssued),
+                session.getCurrentAppointmentNumber() != null ? session.getCurrentAppointmentNumber() : 0);
+        if (request.maxPatients() < minimumCapacity) {
             throw new ResourceConflictException(
-                    "Maximum patients cannot be less than active booked appointments",
+                    "Maximum patients cannot be less than issued appointment numbers",
                     Map.of("maxPatients",
-                            "Maximum patients cannot be below current booked count (" + bookedCount + ")"));
+                            "Maximum patients cannot be below highest issued appointment number (" + minimumCapacity + ")"));
         }
 
         if (sessionRepository.existsDoctorOverlapExcludingSession(
@@ -449,8 +461,31 @@ public class ManagerSessionService {
                 id,
                 ACTIVE_APPOINTMENT_STATUSES);
         for (Appointment appointment : activeAppointments) {
+            boolean wasInConsultation = "IN_CONSULTATION".equals(appointment.getStatus());
             appointment.setStatus("CANCELLED");
             appointment.setCancelledAt(cancelledAt);
+            if ("paid".equalsIgnoreCase(appointment.getPaymentStatus())) {
+                appointment.setPaymentStatus("refunded");
+                if (paymentRepository != null && appointment.getId() != null) {
+                    paymentRepository.findByAppointmentIdForUpdate(appointment.getId())
+                            .ifPresent(payment -> {
+                                payment.setPaymentStatus("refunded");
+                                paymentRepository.save(payment);
+                            });
+                }
+            } else if (paymentRepository != null && appointment.getId() != null) {
+                paymentRepository.findByAppointmentIdForUpdate(appointment.getId())
+                        .ifPresent(payment -> {
+                            if ("pending".equalsIgnoreCase(payment.getPaymentStatus())) {
+                                payment.setPaymentStatus("cancelled");
+                                paymentRepository.save(payment);
+                            }
+                        });
+            }
+            if (wasInConsultation && consultationRepository != null && appointment.getId() != null) {
+                consultationRepository.findByAppointmentId(appointment.getId())
+                        .ifPresent(consultation -> consultation.end(cancelledAt));
+            }
         }
         appointmentRepository.saveAll(activeAppointments);
 
