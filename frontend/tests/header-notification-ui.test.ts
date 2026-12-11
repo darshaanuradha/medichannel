@@ -82,4 +82,29 @@ describe("top bar notification icon", () => {
         expect(sidebarMarkup).toContain("<strong>ADMIN</strong>");
         expect(sidebarMarkup).not.toContain("Account #5");
     });
+
+    it("renders the portal badge, workspace kicker, and active section pill for portal titles", () => {
+        const patientMarkup = renderToStaticMarkup(createElement(Header, {
+            title: "Patient Portal",
+            role: "patient",
+            onMenuClick: () => undefined,
+            user: { userId: "5", role: "CUSTOMER", displayName: "Anuradha Perera" },
+        }));
+        expect(patientMarkup).toContain("topbar-badge-patient");
+        expect(patientMarkup).toContain("MediChannel · Patient Care");
+        expect(patientMarkup).toContain("<h1>Patient Portal</h1>");
+        expect(patientMarkup).toContain("topbar-section-pill");
+        expect(patientMarkup).toContain(">Dashboard<");
+
+        const adminMarkup = renderToStaticMarkup(createElement(Header, {
+            title: "Administration Portal",
+            role: "admin",
+            onMenuClick: () => undefined,
+            user: { userId: "1", role: "ADMIN" },
+        }));
+        expect(adminMarkup).toContain("topbar-badge-admin");
+        expect(adminMarkup).toContain("MediChannel · System Governance");
+        expect(adminMarkup).toContain("<h1>Administration Portal</h1>");
+        expect(adminMarkup).not.toContain("topbar-section-pill");
+    });
 });

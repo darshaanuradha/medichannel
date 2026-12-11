@@ -1945,17 +1945,275 @@ pre {
 }
 
 .topbar {
-    height: 70px;
-    background: var(--surface);
-    border-bottom: 1px solid var(--border);
-    padding: 0 34px;
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    min-height: 74px;
+    height: auto;
+    padding: 12px 34px;
+    gap: 20px;
+    background: rgba(255, 255, 255, 0.92);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border-bottom: 1px solid #dbe5f1;
+    box-shadow: 0 2px 12px rgba(13, 32, 61, 0.04);
+}
+
+.topbar-title {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    min-width: 0;
+    flex: 1 1 auto;
+}
+
+.topbar-identity {
+    display: flex;
+    align-items: center;
+    gap: 13px;
+    min-width: 0;
+}
+
+.topbar-portal-badge {
+    width: 40px;
+    height: 40px;
+    border-radius: 11px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    border: 1px solid transparent;
+    box-shadow: 0 2px 6px rgba(13, 32, 61, 0.06);
+}
+
+.topbar-badge-admin {
+    background: linear-gradient(145deg, #eef4fc 0%, #dce7f7 100%);
+    border-color: rgba(22, 50, 92, 0.16);
+    color: #16325c;
+}
+
+.topbar-badge-doctor {
+    background: linear-gradient(145deg, #eaf7f3 0%, #d4eee6 100%);
+    border-color: rgba(22, 109, 91, 0.18);
+    color: #166d5b;
+}
+
+.topbar-badge-staff {
+    background: linear-gradient(145deg, #edf4ff 0%, #dae8ff 100%);
+    border-color: rgba(37, 99, 235, 0.16);
+    color: #1d4ed8;
+}
+
+.topbar-badge-patient {
+    background: linear-gradient(145deg, #fdf4eb 0%, #f8e5d2 100%);
+    border-color: rgba(194, 106, 45, 0.2);
+    color: #b45b1e;
+}
+
+.topbar-heading-group {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.topbar-kicker {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--accent);
+    line-height: 1.15;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.topbar-title-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
 }
 
 .topbar-title h1 {
+    margin: 0;
     font-family: var(--display-font);
-    font-size: 21px;
-    font-weight: 500;
+    font-size: 19.5px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    line-height: 1.2;
+    color: var(--primary-dark);
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.topbar-breadcrumb {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+}
+
+.topbar-breadcrumb-sep {
+    color: #94a8c4;
+}
+
+.topbar-section-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 10px;
+    border-radius: 999px;
+    background: #edf3fa;
+    border: 1px solid #d5e2f2;
+    color: var(--primary);
+    font-size: 11.5px;
+    font-weight: 600;
+    line-height: 1.35;
+    letter-spacing: 0.01em;
+    white-space: nowrap;
+}
+
+.topbar-actions {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-shrink: 0;
+}
+
+.topbar .notification-button {
+    width: 38px;
+    height: 38px;
+    padding: 0;
+    border: 1px solid #dbe5f1;
+    border-radius: 10px;
+    background: #ffffff;
+    color: var(--primary);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
+}
+
+.topbar .notification-button:hover {
+    background: #f1f6fd;
+    border-color: #b7cae2;
+    color: var(--primary-dark);
+    box-shadow: 0 2px 6px rgba(13, 32, 61, 0.06);
+}
+
+.topbar-divider {
+    width: 1px;
+    height: 24px;
+    background: #dbe5f1;
+    flex-shrink: 0;
+}
+
+.topbar-profile {
+    border-left: 0;
+    padding-left: 0;
+}
+
+.topbar-profile-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    padding: 4px 12px 4px 5px;
+    border-radius: 10px;
+    border: 1px solid #e2eaf4;
+    background: #f8fafd;
+    text-decoration: none;
     color: var(--foreground);
+    transition: background-color 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.topbar-profile-link:hover {
+    background: #edf3fa;
+    border-color: #bfd0e6;
+    box-shadow: 0 2px 8px rgba(13, 32, 61, 0.06);
+}
+
+.topbar-profile .user-avatar {
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+    background: linear-gradient(145deg, #16325c 0%, #244b82 100%);
+    color: #ffffff;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    flex-shrink: 0;
+}
+
+.topbar-profile-meta strong {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--primary-dark);
+}
+
+.topbar-profile-meta span {
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.07em;
+    color: var(--muted);
+}
+
+.topbar .topbar-logout-button {
+    height: 38px;
+    padding: 0 14px;
+    border-radius: 10px;
+    border: 1px solid #cbd8e8;
+    background: #ffffff;
+    color: var(--primary);
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.topbar .topbar-logout-button:hover:not(:disabled) {
+    background: #fff5f5;
+    border-color: #eab3b0;
+    color: #a62b2b;
+}
+
+.topbar .mobile-menu-button {
+    height: 38px;
+    padding: 0 12px;
+    border-radius: 10px;
+    border: 1px solid #cbd8e8;
+    background: #ffffff;
+    color: var(--primary);
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    flex-shrink: 0;
+    transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.topbar .mobile-menu-button:hover {
+    background: #f0f5fb;
+    border-color: #9cb4d2;
+    color: var(--primary-dark);
+}
+
+.topbar-error-banner {
+    position: absolute;
+    right: 34px;
+    top: calc(100% + 8px);
+    z-index: 40;
+    padding: 8px 14px;
+    border-radius: 10px;
+    background: #fff5f5;
+    border: 1px solid #f5c2c0;
+    color: #8f1d1d;
+    font-size: 12.5px;
+    font-weight: 600;
+    box-shadow: 0 10px 24px rgba(15, 27, 45, 0.1);
 }
 
 .dashboard-content {
@@ -2261,9 +2519,48 @@ pre {
         backdrop-filter: blur(2px);
         -webkit-backdrop-filter: blur(2px);
     }
+
+    .topbar-breadcrumb {
+        display: none;
+    }
 }
 
 @media (max-width: 860px) {
+    .sidebar {
+        transform: translateX(-100%);
+        transition: transform 0.25s ease;
+    }
+
+    .sidebar.sidebar-open {
+        transform: translateX(0);
+    }
+
+    .sidebar-overlay {
+        display: block;
+        position: fixed;
+        inset: 0;
+        background: rgba(15, 23, 42, 0.45);
+        z-index: 40;
+    }
+
+    .topbar {
+        min-height: 66px;
+        padding: 10px 18px;
+        gap: 12px;
+    }
+
+    .topbar .mobile-menu-button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+    }
+
+    .topbar-divider,
+    .topbar-profile {
+        display: none;
+    }
+
     .mc-container,
     .public-footer-grid,
     .public-footer-bottom {
@@ -2372,6 +2669,62 @@ pre {
     .public-footer-grid {
         grid-template-columns: 1fr;
         gap: 28px;
+    }
+
+    .topbar {
+        padding: 10px 14px;
+        gap: 10px;
+    }
+
+    .topbar-title {
+        gap: 10px;
+    }
+
+    .topbar-identity {
+        gap: 10px;
+    }
+
+    .topbar-portal-badge {
+        width: 34px;
+        height: 34px;
+        border-radius: 9px;
+    }
+
+    .topbar-kicker {
+        display: none;
+    }
+
+    .topbar-title h1 {
+        font-size: 16.5px;
+    }
+
+    .topbar .mobile-menu-button {
+        width: 38px;
+        min-width: 38px;
+        padding: 0;
+    }
+
+    .topbar .mobile-menu-button span {
+        display: none;
+    }
+
+    .topbar-actions {
+        gap: 8px;
+    }
+
+    .topbar .topbar-logout-button {
+        padding: 0 11px;
+    }
+}
+
+@media (max-width: 480px) {
+    .topbar .topbar-logout-button {
+        width: 38px;
+        padding: 0;
+    }
+
+    .topbar .topbar-logout-button span {
+        display: none;
     }
 }
 
