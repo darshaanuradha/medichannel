@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import AppIcon from "@/components/common/AppIcon";
 import PageHeader from "@/components/common/PageHeader";
 import StatCard from "@/components/common/StatCard";
 import {
@@ -219,19 +220,24 @@ export default function StaffDashboardPage() {
 
                 <div className="flex flex-wrap gap-3">
                     <Link href="/staff/appointments" className="primary-button">
-                        Open Reception Queue
+                        <AppIcon name="reception" size={15} />
+                        <span>Open Reception Queue</span>
                     </Link>
                     <Link href="/staff/sessions" className="secondary-button">
-                        Manage Sessions
+                        <AppIcon name="calendar-clock" size={15} />
+                        <span>Manage Sessions</span>
                     </Link>
                     <Link href="/staff/doctors" className="secondary-button">
-                        Manage Doctors
+                        <AppIcon name="doctors" size={15} />
+                        <span>Manage Doctors</span>
                     </Link>
                     <Link href="/staff/rooms" className="secondary-button">
-                        Manage Rooms
+                        <AppIcon name="rooms" size={15} />
+                        <span>Manage Rooms</span>
                     </Link>
                     <Link href="/staff/reports" className="secondary-button">
-                        View Reports
+                        <AppIcon name="reports" size={15} />
+                        <span>View Reports</span>
                     </Link>
                 </div>
             </section>
@@ -293,9 +299,16 @@ export default function StaffDashboardPage() {
                                             {formatTimeShort(session.endTime)}
                                         </td>
                                         <td data-label="Mode / Room">
-                                            {session.sessionType === "ONLINE"
-                                                ? "Online"
-                                                : session.roomNumber ?? "Physical"}
+                                            <span className={`doc-mode-pill ${session.sessionType === "ONLINE" ? "doc-mode-online" : "doc-mode-physical"}`}>
+                                                <AppIcon name={session.sessionType === "ONLINE" ? "video" : "building"} size={13} />
+                                                <span>
+                                                    {session.sessionType === "ONLINE"
+                                                        ? "Online"
+                                                        : session.roomNumber
+                                                            ? `In-Clinic · ${session.roomNumber}`
+                                                            : "In-Clinic"}
+                                                </span>
+                                            </span>
                                         </td>
                                         <td data-label="Booked">
                                             {session.bookedCount} / {session.maxPatients}
